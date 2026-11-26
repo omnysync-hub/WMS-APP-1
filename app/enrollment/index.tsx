@@ -110,6 +110,8 @@ export default function EnrollmentScreen() {
     active && !busy && shots.length < FACE_THRESHOLDS.enrollmentShots;
   const photoLabel = `Photo ${Math.min(shots.length + 1, FACE_THRESHOLDS.enrollmentShots)} of ${FACE_THRESHOLDS.enrollmentShots}`;
 
+  const isLocked = Boolean(status.data?.faceEnrolled && !status.data?.allowFaceReenrollment && !justEnrolled);
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -127,11 +129,17 @@ export default function EnrollmentScreen() {
           detail="You can check in with your face. Photos stayed on this phone."
           tone="success"
         />
-      ) : status.data?.faceEnrolled ? (
+      ) : isLocked ? (
         <InlineBanner
-          title="Already enrolled"
-          detail="Starting again replaces your current face code."
-          tone="info"
+          title="Face Already Registered"
+          detail="Your face is already enrolled. Re-registration is locked. To scan new face photos, an administrator must unlock face re-registration for your account in the software."
+          tone="warn"
+        />
+      ) : status.data?.faceEnrolled && status.data?.allowFaceReenrollment ? (
+        <InlineBanner
+          title="Re-Registration Unlocked"
+          detail="Administrator authorization granted. Tap below to take new photos and update your face template."
+          tone="success"
         />
       ) : (
         <InlineBanner
@@ -145,7 +153,7 @@ export default function EnrollmentScreen() {
         <InlineBanner title="Couldn’t save" detail={saveError} tone="error" />
       )}
 
-      {!justEnrolled && (
+      {!justEnrolled && !isLocked && (
         <Card style={{ marginBottom: space.lg }}>
           <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
             {busy ? busyLabel : showCamera ? photoLabel : "Ready when you are"}
@@ -173,6 +181,11 @@ export default function EnrollmentScreen() {
           <Button title="Go to check-in" onPress={() => router.replace("/(tabs)/attendance")} />
           <Button title="Done" variant="secondary" onPress={() => router.back()} />
         </View>
+      ) : isLocked ? (
+        <View style={{ gap: space.md }}>
+          <Button title="Go to check-in" onPress={() => router.replace("/(tabs)/attendance")} />
+          <Button title="Back" variant="secondary" onPress={() => router.back()} />
+        </View>
       ) : showCamera ? (
         <FaceCaptureCamera
           mode="enroll"
@@ -186,7 +199,7 @@ export default function EnrollmentScreen() {
       ) : (
         <View style={{ gap: space.md }}>
           <Button
-            title={busy ? busyLabel : status.data?.faceEnrolled ? "Replace face photos" : "Start photos"}
+            title={busy ? busyLabel : status.data?.faceEnrolled ? "Re-register face photos" : "Start photos"}
             loading={busy || submit.isPending}
             disabled={busy || submit.isPending}
             onPress={() => {

@@ -18,7 +18,7 @@ import {
   submitAttendancePunch,
 } from "@/services/attendanceService";
 import { evaluateCheckInFace } from "@/services/face/pipeline";
-import { hydrateEnrollmentEmbedding } from "@/services/face/enrollmentService";
+import { hydrateEnrollmentEmbedding, fetchEnrollmentStatus } from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
 import { useSyncStore } from "@/store/syncStore";
@@ -90,6 +90,12 @@ export default function AttendanceScreen() {
     queryKey: ["attendance", employee?.id],
     enabled: !!employee?.id,
     queryFn: () => fetchAttendance(employee!.id),
+  });
+
+  const enrollmentStatus = useQuery({
+    queryKey: ["enrollment", employee?.id],
+    enabled: !!employee?.id,
+    queryFn: () => fetchEnrollmentStatus(employee!.id),
   });
 
   // Calculate today's status
@@ -668,11 +674,13 @@ export default function AttendanceScreen() {
             </>
           )}
 
-          <Button
-            title="Set up face photos"
-            variant="ghost"
-            onPress={() => router.push("/enrollment")}
-          />
+          {(!enrollmentStatus.data?.faceEnrolled || enrollmentStatus.data?.allowFaceReenrollment) && (
+            <Button
+              title={enrollmentStatus.data?.faceEnrolled ? "Re-register face photos" : "Set up face photos"}
+              variant="ghost"
+              onPress={() => router.push("/enrollment")}
+            />
+          )}
         </View>
       )}
 

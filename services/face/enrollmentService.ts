@@ -29,6 +29,7 @@ export async function fetchEnrollmentStatus(employeeId: string) {
     hasEmbedding: boolean;
     enrollmentCount?: number;
     enrolledAt?: string;
+    allowFaceReenrollment?: boolean;
   };
 }
 
