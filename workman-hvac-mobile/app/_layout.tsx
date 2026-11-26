@@ -8,6 +8,10 @@ import { useAuthStore } from "@/store/authStore";
 // Safeguard for NativeWind on web
 if (Platform.OS === "web") {
   try {
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.style.setProperty("--css-interop-darkMode", "class dark");
+      document.documentElement.classList.add("dark");
+    }
     const { StyleSheet } = require("react-native-css-interop");
     if (StyleSheet && typeof StyleSheet.setFlag === "function") {
       StyleSheet.setFlag("darkMode", "class dark");
