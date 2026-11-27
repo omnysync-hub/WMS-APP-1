@@ -26,15 +26,15 @@ type Draft = {
   amount: string;
   note: string;
   category: ExpenseCategory;
-  /** Optional receipt photo as an inline data:image URL (sent as receiptUrl). */
-  receiptPhoto: string | null;
+  /** Optional receipt photos as inline data:image URLs (sent as photos/receiptUrls). */
+  receiptPhotos: string[];
 };
 
 const CATEGORIES = ["Food", "Fuel", "Parking & Tolls", "Transport", "Materials", "Lodging", "Communication", "Other"] as const;
 type ExpenseCategory = (typeof CATEGORIES)[number];
 
 function blankDraft(): Draft {
-  return { key: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, amount: "", note: "", category: "Food", receiptPhoto: null };
+  return { key: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, amount: "", note: "", category: "Food", receiptPhotos: [] };
 }
 
 const MAX_RECEIPT_PHOTO_BYTES = 2_000_000;
@@ -86,7 +86,9 @@ export default function NewExpenseScreen() {
         amount: Number(r.amount.trim()),
         category: r.category,
         note: r.note.trim() || `${r.category} expense`,
-        receiptUrl: r.receiptPhoto ?? undefined,
+        receiptUrl: r.receiptPhotos[0] ?? undefined,
+        receiptUrls: r.receiptPhotos.length > 0 ? r.receiptPhotos : undefined,
+        photos: r.receiptPhotos.length > 0 ? r.receiptPhotos : undefined,
       }));
 
       if (valid.some((r) => !Number.isFinite(r.amount) || r.amount <= 0)) {
@@ -111,6 +113,8 @@ export default function NewExpenseScreen() {
           note: row.note,
           expenseDate: todayOnDevice(),
           receiptUrl: row.receiptUrl,
+          receiptUrls: row.receiptUrls,
+          photos: row.photos,
         });
         results.push(res);
       }
@@ -146,16 +150,40 @@ export default function NewExpenseScreen() {
     setRows((prev) => (prev.length <= 1 ? [blankDraft()] : prev.filter((r) => r.key !== key)));
   }
 
-  async function attachReceiptPhoto(key: string, uri: string) {
+  async function attachReceiptPhotos(key: string, uris: string[]) {
     try {
-      const dataUrl = await uriToDataUrl(uri);
-      updateRow(key, { receiptPhoto: dataUrl });
+      const dataUrls = await Promise.all(uris.map((uri) => uriToDataUrl(uri)));
+      setRows((prev) =>
+        prev.map((r) => {
+          if (r.key !== key) return r;
+          const merged = [...r.receiptPhotos, ...dataUrls].slice(0, 10);
+          return { ...r, receiptPhotos: merged };
+        })
+      );
     } catch (e) {
       Alert.alert("Couldn't attach photo", e instanceof Error ? e.message : "Please try again.");
     }
   }
 
+  function removeReceiptPhoto(key: string, photoIndex: number) {
+    void haptic.select();
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.key !== key) return r;
+        return {
+          ...r,
+          receiptPhotos: r.receiptPhotos.filter((_, idx) => idx !== photoIndex),
+        };
+      })
+    );
+  }
+
   async function addReceiptFromCamera(key: string) {
+    const row = rows.find((r) => r.key === key);
+    if (row && row.receiptPhotos.length >= 10) {
+      Alert.alert("Photo limit", "You can attach up to 10 photos per expense.");
+      return;
+    }
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       Alert.alert("Camera blocked", "Allow camera access to photograph the receipt.");
@@ -168,23 +196,31 @@ export default function NewExpenseScreen() {
     });
     if (result.canceled || !result.assets?.[0]?.uri) return;
     void haptic.press();
-    await attachReceiptPhoto(key, result.assets[0].uri);
+    await attachReceiptPhotos(key, [result.assets[0].uri]);
   }
 
   async function addReceiptFromLibrary(key: string) {
+    const row = rows.find((r) => r.key === key);
+    const remaining = 10 - (row?.receiptPhotos.length ?? 0);
+    if (remaining <= 0) {
+      Alert.alert("Photo limit", "You can attach up to 10 photos per expense.");
+      return;
+    }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Photos blocked", "Allow photo access to attach a receipt picture.");
+      Alert.alert("Photos blocked", "Allow photo access to attach receipt pictures.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.45,
-      allowsEditing: false,
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
     });
-    if (result.canceled || !result.assets?.[0]?.uri) return;
+    if (result.canceled || !result.assets?.length) return;
     void haptic.press();
-    await attachReceiptPhoto(key, result.assets[0].uri);
+    const uris = result.assets.map((a) => a.uri).filter(Boolean);
+    await attachReceiptPhotos(key, uris);
   }
 
   const filledCount = rows.filter((r) => r.amount.trim() || r.note.trim()).length;
@@ -294,49 +330,88 @@ export default function NewExpenseScreen() {
             style={field}
           />
 
-          <Text
+          <View
             style={{
-              color: colors.textDim,
               marginTop: space.md,
               marginBottom: space.xs,
-              ...type.label,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
             }}
           >
-            Receipt photo (optional)
-          </Text>
-          {row.receiptPhoto ? (
-            <View>
-              <Image
-                source={{ uri: row.receiptPhoto }}
-                style={{ width: "100%", height: 160, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
-                resizeMode="cover"
-              />
-              <Pressable
-                onPress={() => updateRow(row.key, { receiptPhoto: null })}
-                style={{ minHeight: tapMin, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 }}
-              >
-                <X size={16} color={colors.danger} />
-                <Text style={{ color: colors.danger, fontWeight: "700" }}>Remove photo</Text>
-              </Pressable>
-            </View>
-          ) : (
+            <Text style={{ color: colors.textDim, ...type.label }}>
+              Receipt photos {row.receiptPhotos.length > 0 ? `(${row.receiptPhotos.length}/10)` : "(optional)"}
+            </Text>
+          </View>
+
+          {row.receiptPhotos.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: space.sm, paddingVertical: space.xs, marginBottom: space.sm }}
+            >
+              {row.receiptPhotos.map((photoUri, pIdx) => (
+                <View
+                  key={pIdx}
+                  style={{
+                    position: "relative",
+                    width: 96,
+                    height: 96,
+                    borderRadius: radius.md,
+                    overflow: "hidden",
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Image
+                    source={{ uri: photoUri }}
+                    style={{ width: "100%", height: "100%", backgroundColor: colors.surfaceElevated }}
+                    resizeMode="cover"
+                  />
+                  <Pressable
+                    onPress={() => removeReceiptPhoto(row.key, pIdx)}
+                    style={{
+                      position: "absolute",
+                      top: 4,
+                      right: 4,
+                      backgroundColor: "rgba(0,0,0,0.7)",
+                      borderRadius: 12,
+                      width: 24,
+                      height: 24,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                    hitSlop={8}
+                  >
+                    <X size={14} color="#ffffff" />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+          ) : null}
+
+          {row.receiptPhotos.length < 10 ? (
             <View style={{ flexDirection: "row", gap: space.sm }}>
               <Pressable
                 onPress={() => void addReceiptFromCamera(row.key)}
                 style={[receiptButton, { flex: 1 }]}
               >
                 <Camera size={17} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: "700" }}>Camera</Text>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>
+                  {row.receiptPhotos.length === 0 ? "Camera" : "+ Camera"}
+                </Text>
               </Pressable>
               <Pressable
                 onPress={() => void addReceiptFromLibrary(row.key)}
                 style={[receiptButton, { flex: 1 }]}
               >
                 <ImagePlus size={17} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: "700" }}>Gallery</Text>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>
+                  {row.receiptPhotos.length === 0 ? "Gallery" : "+ Gallery"}
+                </Text>
               </Pressable>
             </View>
-          )}
+          ) : null}
         </View>
       ))}
 

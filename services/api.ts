@@ -295,6 +295,8 @@ export const api = {
     note?: string;
     expenseDate?: string;
     receiptUrl?: string;
+    receiptUrls?: string[];
+    photos?: string[];
   }) =>
     apiRequest<{
       id: string;

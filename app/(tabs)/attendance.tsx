@@ -105,6 +105,12 @@ export default function AttendanceScreen() {
     queryFn: () => fetchAttendance(employee!.id),
   });
 
+  const enrollmentStatus = useQuery({
+    queryKey: ["enrollment", employee?.id],
+    enabled: !!employee?.id,
+    queryFn: () => fetchEnrollmentStatus(employee!.id),
+  });
+
   // Calculate today's status
   const todayLogs = useMemo(() => {
     if (!history.data?.length) return [];
@@ -499,10 +505,11 @@ export default function AttendanceScreen() {
       contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
       refreshControl={
         <RefreshControl
-          refreshing={history.isRefetching}
+          refreshing={history.isRefetching || enrollmentStatus.isRefetching}
           onRefresh={() => {
             void refreshLocation();
             void history.refetch();
+            void enrollmentStatus.refetch();
           }}
           tintColor={colors.primary}
         />
@@ -714,11 +721,19 @@ export default function AttendanceScreen() {
             />
           )}
 
-          <Button
-            title="Set up face photos"
-            variant="ghost"
-            onPress={() => router.push("/enrollment")}
-          />
+          {!enrollmentStatus.data?.faceEnrolled ? (
+            <Button
+              title="Set up face photos"
+              variant="ghost"
+              onPress={() => router.push("/enrollment")}
+            />
+          ) : enrollmentStatus.data?.allowFaceReenrollment ? (
+            <Button
+              title="Re-register face photos"
+              variant="ghost"
+              onPress={() => router.push("/enrollment")}
+            />
+          ) : null}
         </View>
       )}
 
