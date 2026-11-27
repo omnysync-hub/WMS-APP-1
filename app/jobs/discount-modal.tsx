@@ -16,7 +16,7 @@ import type { JobDiscountRequest, JobItem } from "@/types";
 type DiscountType = "percent" | "amount";
 
 /** Statuses where the server accepts a technician discount request (job not finalized). */
-const REQUESTABLE = new Set(["Accepted", "InProgress", "Paused"]);
+const REQUESTABLE = new Set(["InProgress", "Paused"]);
 
 function lineGross(it: JobItem) {
   const line = parseJobLine(it);

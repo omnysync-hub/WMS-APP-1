@@ -243,8 +243,16 @@ export const api = {
     policyVersion?: string;
   }) => apiClient.post("/api/mobile/consent", data),
 
+  // Lite list mode (?view=mobile): the ERP returns an explicit select
+  // whitelist — no completionPhotos base64, no full Employee record, no
+  // unbounded hisaab/inventory/stock-return/history collections — as a
+  // { jobs, nextCursor } envelope. Limit 200 covers a technician's active
+  // + recent jobs in one page; the full payload for one job still comes
+  // from getJob (GET /api/jobs/[id]) on the detail screen.
   getJobs: (technicianId: string, status?: string) =>
-    apiClient.get(`/api/jobs`, { params: { technicianId, status } }),
+    apiClient.get(`/api/jobs`, {
+      params: { technicianId, status, view: "mobile", limit: 200 },
+    }),
 
   getJob: (jobId: string) => apiClient.get(`/api/jobs/${jobId}`),
 

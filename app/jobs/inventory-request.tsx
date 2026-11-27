@@ -16,6 +16,7 @@ import { Check, ChevronDown, Minus, Package, Plus, Search, Trash2, X } from "luc
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import {
+  fetchJob,
   fetchPhysicalInventoryProducts,
   isPhysicalInventoryProduct,
   requestJobInventory,
@@ -50,6 +51,17 @@ export default function InventoryRequestModal() {
     queryKey: ["physical-warehouse-products"],
     queryFn: fetchPhysicalInventoryProducts,
   });
+
+  // Store/material requests open only once the job has started — the ERP
+  // route enforces the same rule; this blocks direct navigation here too.
+  const jobQuery = useQuery({
+    queryKey: ["job", jobId],
+    enabled: Boolean(jobId),
+    queryFn: () => fetchJob(jobId!),
+  });
+  const jobStarted =
+    jobQuery.data != null &&
+    ["InProgress", "Paused"].includes(String(jobQuery.data.status));
 
   const products = useMemo(() => {
     return (productsQuery.data ?? []).filter(isPhysicalInventoryProduct);
@@ -146,6 +158,52 @@ export default function InventoryRequestModal() {
       delete next[id];
       return next;
     });
+  }
+
+  if (jobQuery.isLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (!jobStarted) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: space.lg }}>
+        <ScreenHeader
+          title="Request inventory"
+          subtitle={`Job ${jobNumber || jobId} — request stock from warehouse`}
+        />
+        <View style={{ gap: 10, marginTop: space.md }}>
+          <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", lineHeight: 21 }}>
+            {jobQuery.data
+              ? "Materials open once the job starts"
+              : "Couldn't load this job"}
+          </Text>
+          <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
+            {jobQuery.data
+              ? "This job hasn't started yet, so the store is closed for it. Start the job first, then come back to request materials."
+              : "We couldn't confirm this job's status. Check your connection and try again."}
+          </Text>
+          <Button title="Back to job" onPress={() => router.back()} />
+          {!jobQuery.data ? (
+            <Button
+              title="Try again"
+              variant="secondary"
+              onPress={() => void jobQuery.refetch()}
+            />
+          ) : null}
+        </View>
+      </View>
+    );
   }
 
   return (

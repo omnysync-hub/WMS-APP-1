@@ -1,8 +1,8 @@
-import { useMemo } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Receipt } from "lucide-react-native";
+import { Plus, Receipt, X } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineBanner } from "@/components/ui/InlineBanner";
@@ -18,6 +18,7 @@ function money(value: number) {
 
 export default function ExpensesScreen() {
   const router = useRouter();
+  const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
   const query = useQuery({
@@ -35,6 +36,7 @@ export default function ExpensesScreen() {
       note: string;
       category: string;
       createdAt?: string | null;
+      receiptUrl?: string | null;
       jobNumbers: string[];
       pending: boolean;
     }>();
@@ -47,6 +49,7 @@ export default function ExpensesScreen() {
         existing.amount += Number(claim.amount || 0);
         existing.jobNumbers.push(claim.jobNumber);
         existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
+        existing.receiptUrl = existing.receiptUrl || claim.receiptUrl || null;
       } else {
         groups.set(id, {
           id,
@@ -54,6 +57,7 @@ export default function ExpensesScreen() {
           note,
           category,
           createdAt: claim.createdAt,
+          receiptUrl: claim.receiptUrl ?? null,
           jobNumbers: [claim.jobNumber],
           pending: (claim.status ?? "pending").toLowerCase() !== "paid",
         });
@@ -101,13 +105,33 @@ export default function ExpensesScreen() {
           <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.md }}>Recent expenses</Text>
           {data.expenses.length === 0 ? <EmptyState title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map((expense) => (
               <Card key={expense.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
-                <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
+                {expense.receiptUrl ? (
+                  <Pressable onPress={() => setViewingReceipt(expense.receiptUrl!)} accessibilityLabel="View receipt photo">
+                    <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
+                  </Pressable>
+                ) : (
+                  <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
+                )}
                 <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length} {expense.jobNumbers.length === 1 ? "job" : "jobs"} · {expense.pending ? "pending" : "paid"}</Text></View>
                 <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
               </Card>
           ))}
         </>
       )}
+      <Modal visible={!!viewingReceipt} transparent animationType="fade" onRequestClose={() => setViewingReceipt(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: space.lg }}>
+          <Pressable
+            onPress={() => setViewingReceipt(null)}
+            accessibilityLabel="Close receipt photo"
+            style={{ alignSelf: "flex-end", minHeight: tapMin, minWidth: tapMin, alignItems: "center", justifyContent: "center" }}
+          >
+            <X size={26} color="#fff" />
+          </Pressable>
+          {viewingReceipt ? (
+            <Image source={{ uri: viewingReceipt }} style={{ flex: 1 }} resizeMode="contain" />
+          ) : null}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

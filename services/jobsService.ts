@@ -4,6 +4,9 @@ import type { Job } from "@/types";
 
 export async function fetchJobs(technicianId: string, status?: string) {
   try {
+    // api.getJobs requests the ERP's lite list mode (?view=mobile), which
+    // answers with a { jobs, nextCursor } envelope — the data?.jobs branch
+    // below unwraps it (the array branch stays for older cached responses).
     const { data } = await api.getJobs(technicianId, status);
     const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
     // Cache in the background (one batched transaction) — the list must

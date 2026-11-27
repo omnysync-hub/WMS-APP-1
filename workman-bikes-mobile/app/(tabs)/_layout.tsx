@@ -1,6 +1,6 @@
 import React from "react";
 import { Tabs } from "expo-router";
-import { Bike, Wrench, RotateCcw, User, BarChart3 } from "lucide-react-native";
+import { Bike, Wrench, RotateCcw, User, Gauge } from "lucide-react-native";
 
 export default function TabsLayout() {
   return (
@@ -23,7 +23,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Bike Job Cards",
+          title: "My Jobs",
           tabBarLabel: "Jobs",
           tabBarIcon: ({ color, size }) => <Bike color={color} size={size} />,
         }}
@@ -45,17 +45,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="reports"
+        name="meter"
         options={{
-          title: "Workshop Reports",
-          tabBarLabel: "Reports",
-          tabBarIcon: ({ color, size }) => <BarChart3 color={color} size={size} />,
+          title: "Bike Meter Readings",
+          tabBarLabel: "Meter",
+          tabBarIcon: ({ color, size }) => <Gauge color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: "My Profile",
+          title: "Mechanic Profile",
           tabBarLabel: "Profile",
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}

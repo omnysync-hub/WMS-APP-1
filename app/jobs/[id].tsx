@@ -156,7 +156,9 @@ export default function JobDetailScreen() {
   const discountRequests = job.discountRequests ?? [];
   const pendingDiscount = discountRequests.find((r) => r.status === "pending");
   const lastDecided = discountRequests.find((r) => r.status !== "pending");
-  const canAskDiscount = !job.isFoc && ["Accepted", "InProgress", "Paused"].includes(String(job.status));
+  // Store/materials and discount open only once the job has started.
+  const jobStarted = ["InProgress", "Paused"].includes(String(job.status));
+  const canAskDiscount = !job.isFoc && jobStarted;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -297,7 +299,8 @@ export default function JobDetailScreen() {
           )}
         </Card>
 
-        {/* Inventory Section */}
+        {/* Inventory Section — hidden until the job has started */}
+        {jobStarted && (
         <Card style={{ marginTop: 18, borderRadius: 18, gap: 12 }}>
           <View style={{ gap: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -383,6 +386,7 @@ export default function JobDetailScreen() {
             </View>
           </View>
         </Card>
+        )}
 
         {/* Job Billing & Total Summary Card */}
         <Card style={{ marginTop: 18, borderRadius: 18, gap: 12 }}>
@@ -504,9 +508,11 @@ export default function JobDetailScreen() {
           ) : null}
         </Card>
 
-        <View style={{ marginTop: 18 }}>
-          <JobInventorySections job={job} items={items} />
-        </View>
+        {jobStarted && (
+          <View style={{ marginTop: 18 }}>
+            <JobInventorySections job={job} items={items} />
+          </View>
+        )}
       </ScrollView>
 
       {!isReassigned && (

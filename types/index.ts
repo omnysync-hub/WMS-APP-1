@@ -161,6 +161,8 @@ export type Job = {
     note?: string | null;
     category?: string | null;
     allocationGroupId?: string | null;
+    /** Hosted receipt URL or inline data:image photo attached to the expense. */
+    receiptUrl?: string | null;
     status?: string | null;
     createdAt?: string | null;
   }[];
