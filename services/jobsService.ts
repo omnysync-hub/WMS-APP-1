@@ -1,24 +1,24 @@
 import { api } from "@/services/api";
-import { cacheJob } from "@/services/syncService";
+import { cacheJobs } from "@/services/syncService";
 import type { Job } from "@/types";
 
 export async function fetchJobs(technicianId: string, status?: string) {
   try {
     const { data } = await api.getJobs(technicianId, status);
     const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
-    for (const job of jobs) {
-      try {
-        await cacheJob({
-          id: job.id,
-          jobNumber: job.jobNumber,
-          status: job.status,
-          customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
-          itemsJson: JSON.stringify(job.items ?? []),
-        });
-      } catch {
-        /* SQLite cache failure must never prevent jobs from loading */
-      }
-    }
+    // Cache in the background (one batched transaction) — the list must
+    // never wait on SQLite writes before it can render.
+    void cacheJobs(
+      jobs.map((job) => ({
+        id: job.id,
+        jobNumber: job.jobNumber,
+        status: job.status,
+        customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
+        itemsJson: JSON.stringify(job.items ?? []),
+      }))
+    ).catch(() => {
+      /* SQLite cache failure must never prevent jobs from loading */
+    });
     return jobs;
   } catch (err) {
     try {

@@ -50,12 +50,14 @@ export default function JobsScreen() {
     queryKey: ["jobs", employee?.id],
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchJobs(employee!.id),
+    retry: false,
   });
 
   const requestsQuery = useQuery({
     queryKey: ["requests", employee?.id],
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchRequests(employee!.id),
+    retry: false,
   });
 
   const unread = requestsQuery.data?.unreadCount ?? 0;

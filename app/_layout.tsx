@@ -2,6 +2,7 @@ import "@/services/telemetryBackgroundTask";
 import "@/services/backgroundNotificationTask";
 import "../global.css";
 import { useEffect, type ReactNode } from "react";
+import { AppState } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import {
   registerForPushNotifications,
 } from "@/services/pushNotificationService";
 import { startJobDispatchWatcher } from "@/services/jobDispatchWatcher";
+import { processSyncQueue } from "@/services/syncService";
 import { configureAudioForCriticalAlerts } from "@/services/jobAssignmentAlert";
 import { bootstrapFaceModels } from "@/services/face/modelBootstrap";
 import { ensureDevSession } from "@/services/authService";
@@ -28,7 +30,7 @@ import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, staleTime: 15_000 },
+    queries: { retry: 1, staleTime: 60_000 },
   },
 });
 
@@ -41,6 +43,13 @@ function Bootstrap({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void initDatabase();
+    // Drain the offline queue on app start and whenever the app returns to
+    // the foreground — previously it only drained on a NetInfo transition,
+    // so queued actions could sit unsent for a whole session.
+    void processSyncQueue();
+    const syncSub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void processSyncQueue();
+    });
     void configureAudioForCriticalAlerts();
     void ensureAndroidChannels();
     void (async () => {
@@ -53,6 +62,7 @@ function Bootstrap({ children }: { children: ReactNode }) {
       }
     })();
     void bootstrapFaceModels();
+    return () => syncSub.remove();
   }, [hydrate, router]);
 
   useEffect(() => {

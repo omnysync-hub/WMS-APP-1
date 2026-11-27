@@ -63,7 +63,13 @@ export async function processSyncQueue() {
       method: string;
       payloadJson: string;
       retryCount: number;
-    }>(`SELECT * FROM pending_mutations WHERE ownerId = ? ORDER BY createdAt ASC LIMIT 20`, [ownerId]);
+      nextAttemptAt: number | null;
+    }>(
+      `SELECT * FROM pending_mutations
+       WHERE ownerId = ? AND COALESCE(nextAttemptAt, 0) <= ?
+       ORDER BY createdAt ASC LIMIT 20`,
+      [ownerId, Date.now()]
+    );
 
     for (const row of rows) {
       try {
@@ -106,9 +112,14 @@ export async function processSyncQueue() {
           await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
           continue;
         }
+        // Transient failure: bump the retry count and park the row behind a
+        // capped exponential backoff so the drain doesn't hammer a dead
+        // network on every trigger.
+        const nextRetryCount = row.retryCount + 1;
+        const backoffMs = Math.min(2 ** nextRetryCount, 32) * 1000;
         await db.runAsync(
-          `UPDATE pending_mutations SET retryCount = ? WHERE id = ?`,
-          [row.retryCount + 1, row.id]
+          `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
+          [nextRetryCount, Date.now() + backoffMs, row.id]
         );
         break; // FIFO — stop on first failure
       }
@@ -140,4 +151,28 @@ export async function cacheJob(job: {
      VALUES (?, ?, ?, ?, ?, ?)`,
     [job.id, job.jobNumber, job.status, job.customerJson, job.itemsJson, Date.now()]
   );
+}
+
+/** Batch variant of cacheJob: writes every row in ONE transaction. */
+export async function cacheJobs(
+  jobs: Array<{
+    id: string;
+    jobNumber: string;
+    status: string;
+    customerJson: string;
+    itemsJson: string;
+  }>
+) {
+  if (jobs.length === 0) return;
+  const db = await getDatabase();
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    for (const job of jobs) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO local_jobs (id, jobNumber, status, customerJson, itemsJson, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [job.id, job.jobNumber, job.status, job.customerJson, job.itemsJson, now]
+      );
+    }
+  });
 }

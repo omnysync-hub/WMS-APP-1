@@ -15,7 +15,7 @@ export function useLiveRequestsStream(employeeId?: string | null, enabled = true
     const poll = setInterval(() => {
       qc.invalidateQueries({ queryKey: ["requests", employeeId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
-    }, 12_000);
+    }, 60_000);
     return () => clearInterval(poll);
   }, [employeeId, enabled, qc]);
 }

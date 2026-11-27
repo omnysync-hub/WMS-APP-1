@@ -14,6 +14,9 @@ type AuthState = {
   employee: Employee | null;
   isAuthenticated: boolean;
   isHydrated: boolean;
+  /** Last face-embedding hydration failure (login / attendance), if any. */
+  faceHydrationError: string | null;
+  setFaceHydrationError: (message: string | null) => void;
   setSession: (token: string, employee: Employee) => Promise<void>;
   /** SKIP_LOGIN only — no signed token required. */
   setDevSession: (employee: Employee) => Promise<void>;
@@ -28,12 +31,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   employee: null,
   isAuthenticated: false,
   isHydrated: false,
+  faceHydrationError: null,
+
+  setFaceHydrationError: (message) => set({ faceHydrationError: message }),
 
   setSession: async (token, employee) => {
     if (!isSignedMobileToken(token)) {
       throw new Error(
         "Server returned an unsigned or malformed session token. Update the ERP mobile auth endpoint."
       );
+    }
+    // Account switch: drop the PREVIOUS employee's cached face embedding so a
+    // different person signing in on this phone never reuses it. Same-employee
+    // sign-ins keep the cache (face setup must survive logout/login).
+    let previousId = get().employee?.id ?? null;
+    if (!previousId) {
+      try {
+        const rawPrev = await SecureStore.getItemAsync(KEY_EMPLOYEE);
+        if (rawPrev) previousId = (JSON.parse(rawPrev) as Employee)?.id ?? null;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (previousId && previousId !== employee.id) {
+      await clearCachedEnrollmentEmbedding(previousId).catch(() => {});
     }
     await SecureStore.setItemAsync(KEY_TOKEN, token);
     await SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee));
@@ -90,10 +111,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    const empId = get().employee?.id;
-    if (empId) {
-      await clearCachedEnrollmentEmbedding(empId);
-    }
+    // Ordinary logout deliberately keeps the cached face embedding (keyed by
+    // employee id): face setup is a one-time enrolment and must not re-ask
+    // after every logout/login. The cache is cleared on account switch
+    // (setSession) and on a forced session reset (hydrate with a bad token).
     await SecureStore.deleteItemAsync(KEY_TOKEN);
     await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});

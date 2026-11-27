@@ -18,6 +18,12 @@ export function getDatabase() {
           "CREATE INDEX IF NOT EXISTS idx_pending_mutations_owner_created ON pending_mutations(ownerId, createdAt)"
         );
       }
+      if (!columns.some((column) => column.name === "nextAttemptAt")) {
+        // Exponential-backoff gate for the offline queue drain (syncService).
+        await db.execAsync(
+          "ALTER TABLE pending_mutations ADD COLUMN nextAttemptAt INTEGER DEFAULT 0"
+        );
+      }
       return db;
     })();
   }

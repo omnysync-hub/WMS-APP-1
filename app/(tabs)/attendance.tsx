@@ -18,7 +18,10 @@ import {
   submitAttendancePunch,
 } from "@/services/attendanceService";
 import { evaluateCheckInFace } from "@/services/face/pipeline";
-import { hydrateEnrollmentEmbedding, fetchEnrollmentStatus } from "@/services/face/enrollmentService";
+import {
+  fetchEnrollmentStatus,
+  hydrateEnrollmentEmbedding,
+} from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
 import { useSyncStore } from "@/store/syncStore";
@@ -30,6 +33,7 @@ import type { DetectedFace } from "@/services/face/pipeline";
 export default function AttendanceScreen() {
   const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
+  const setFaceHydrationError = useAuthStore((s) => s.setFaceHydrationError);
   const qc = useQueryClient();
   const pendingCount = useSyncStore((s) => s.pendingCount);
   const { isOnline } = useNetworkStatus();
@@ -80,22 +84,25 @@ export default function AttendanceScreen() {
     setSessionZones(null);
     void loadZones(true).catch(() => {});
     if (employee?.id) {
-      void hydrateEnrollmentEmbedding(employee.id).then((emb) => {
-        enrolledRef.current = emb;
-      });
+      void hydrateEnrollmentEmbedding(employee.id)
+        .then((emb) => {
+          enrolledRef.current = emb;
+          if (emb) setFaceHydrationError(null);
+        })
+        .catch((e: unknown) => {
+          // Record the failure — openCameraFlow retries against the server
+          // enrolment record instead of assuming "not set up".
+          setFaceHydrationError(
+            e instanceof Error ? e.message : "Could not load your saved face data."
+          );
+        });
     }
-  }, [refreshLocation, employee?.id]);
+  }, [refreshLocation, employee?.id, setFaceHydrationError]);
 
   const history = useQuery({
     queryKey: ["attendance", employee?.id],
     enabled: !!employee?.id,
     queryFn: () => fetchAttendance(employee!.id),
-  });
-
-  const enrollmentStatus = useQuery({
-    queryKey: ["enrollment", employee?.id],
-    enabled: !!employee?.id,
-    queryFn: () => fetchEnrollmentStatus(employee!.id),
   });
 
   // Calculate today's status
@@ -262,19 +269,63 @@ export default function AttendanceScreen() {
       return;
     }
 
-    if (!enrolledRef.current) {
-      const emb = employee?.id ? await hydrateEnrollmentEmbedding(employee.id) : null;
+    if (!enrolledRef.current && employee?.id) {
+      let emb: number[] | null = null;
+      try {
+        emb = await hydrateEnrollmentEmbedding(employee.id);
+      } catch {
+        emb = null;
+      }
       enrolledRef.current = emb;
+
       if (!emb) {
-        Alert.alert(
-          "Face not set up",
-          "Take your enrollment photos once, then mark attendance with your face.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Set up face", onPress: () => router.push("/enrollment") },
-          ]
-        );
-        return;
+        // Local copy missing/unloadable — ask the SERVER before concluding
+        // anything. Face setup is one-time: an enrolled employee must never
+        // be sent back to enrolment over a cache miss or a flaky fetch.
+        let status: Awaited<ReturnType<typeof fetchEnrollmentStatus>> | null = null;
+        try {
+          status = await fetchEnrollmentStatus(employee.id);
+        } catch {
+          status = null;
+        }
+
+        if (status && !status.faceEnrolled) {
+          Alert.alert(
+            "Face not set up",
+            "Take your enrollment photos once, then mark attendance with your face.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Set up face", onPress: () => router.push("/enrollment") },
+            ]
+          );
+          return;
+        }
+
+        if (status?.faceEnrolled && status?.hasEmbedding) {
+          // Server holds the face — retry the download with a short backoff.
+          for (const delayMs of [800, 2000]) {
+            await new Promise((r) => setTimeout(r, delayMs));
+            try {
+              emb = await hydrateEnrollmentEmbedding(employee.id);
+            } catch {
+              emb = null;
+            }
+            if (emb) break;
+          }
+          enrolledRef.current = emb;
+          if (emb) setFaceHydrationError(null);
+        }
+
+        if (!emb) {
+          setLastResultBanner({
+            kind: "error",
+            title: "Couldn't load your saved face",
+            detail: status
+              ? "Your face is set up, but this phone couldn't load it. Check your connection and try again."
+              : "Couldn't check your face setup. Check your connection and try again.",
+          });
+          return;
+        }
       }
     }
 
@@ -529,7 +580,7 @@ export default function AttendanceScreen() {
               {isCheckedIn
                 ? `Available for dispatcher job assignment on ERP.`
                 : latestTodayPunch
-                  ? `Shift ended. Clock in again if starting another shift.`
+                  ? `Shift ended — your attendance for today is complete.`
                   : `Check in with your face to mark presence and become available.`}
             </Text>
           </View>
@@ -634,53 +685,40 @@ export default function AttendanceScreen() {
       ) : (
         <View style={{ marginTop: space.lg, gap: space.md }}>
           {isCheckedIn ? (
-            /* Checked In State: Primary action is Check Out, with secondary Re-Punch option */
-            <>
-              <Button
-                title="Check Out (Clock Out)"
-                loading={mutation.isPending && targetPunchType === "CHECK_OUT"}
-                onPress={() => void openCameraFlow("CHECK_OUT")}
-                style={{
-                  minHeight: 60,
-                  backgroundColor: "#DC2626",
-                }}
-              />
-              <Button
-                title="Re-Punch Check In (Update Location)"
-                variant="secondary"
-                loading={mutation.isPending && targetPunchType === "CHECK_IN"}
-                onPress={() => void openCameraFlow("CHECK_IN")}
-                style={{ minHeight: 48 }}
-              />
-            </>
-          ) : (
-            /* Checked Out / Off Duty State: Primary action is Check In */
-            <>
-              <Button
-                title="Check In (Clock In)"
-                loading={mutation.isPending && targetPunchType === "CHECK_IN"}
-                onPress={() => void openCameraFlow("CHECK_IN")}
-                style={{ minHeight: 64 }}
-              />
-              {latestTodayPunch && (
-                <Button
-                  title="Check Out Again"
-                  variant="secondary"
-                  loading={mutation.isPending && targetPunchType === "CHECK_OUT"}
-                  onPress={() => void openCameraFlow("CHECK_OUT")}
-                  style={{ minHeight: 48 }}
-                />
-              )}
-            </>
-          )}
-
-          {(!enrollmentStatus.data?.faceEnrolled || enrollmentStatus.data?.allowFaceReenrollment) && (
+            /* Checked In State: the only punch left today is Check Out.
+               One check-in/check-out pair per day — no re-punch. */
             <Button
-              title={enrollmentStatus.data?.faceEnrolled ? "Re-register face photos" : "Set up face photos"}
-              variant="ghost"
-              onPress={() => router.push("/enrollment")}
+              title="Check Out (Clock Out)"
+              loading={mutation.isPending && targetPunchType === "CHECK_OUT"}
+              onPress={() => void openCameraFlow("CHECK_OUT")}
+              style={{
+                minHeight: 60,
+                backgroundColor: "#DC2626",
+              }}
+            />
+          ) : isLatestCheckOut ? (
+            /* Checked Out State: the day's pair is complete — no further
+               punch action is offered (the ERP rejects re-punches too). */
+            <Text
+              style={{ color: colors.textMuted, textAlign: "center", ...type.subtitle }}
+            >
+              Attendance complete for today — no more punches needed.
+            </Text>
+          ) : (
+            /* Off Duty State: Primary action is Check In */
+            <Button
+              title="Check In (Clock In)"
+              loading={mutation.isPending && targetPunchType === "CHECK_IN"}
+              onPress={() => void openCameraFlow("CHECK_IN")}
+              style={{ minHeight: 64 }}
             />
           )}
+
+          <Button
+            title="Set up face photos"
+            variant="ghost"
+            onPress={() => router.push("/enrollment")}
+          />
         </View>
       )}
 

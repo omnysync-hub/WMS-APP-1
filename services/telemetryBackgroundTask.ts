@@ -24,6 +24,7 @@ async function readBattery01(): Promise<number> {
 }
 
 let inMemoryEmployeeId: string | null = null;
+let lastDispatchCheckAt = 0;
 
 export function setCachedTelemetryEmployee(id: string | null) {
   inMemoryEmployeeId = id;
@@ -71,11 +72,17 @@ TaskManager.defineTask(TELEMETRY_TASK_NAME, async ({ data, error }) => {
 
   // Piggyback: while GPS is alive, also check for new job assigns and ring locally
   // (covers many "app closed" cases when FCM/push is not configured yet).
-  try {
-    const { checkAndAlertNewDispatches } = await import("@/services/jobDispatchWatcher");
-    await checkAndAlertNewDispatches(employeeId);
-  } catch {
-    /* ignore */
+  // Throttled to at most once a minute — GPS batches arrive far more often
+  // than dispatch state changes, and each check refetches jobs + requests.
+  const nowMs = Date.now();
+  if (nowMs - lastDispatchCheckAt >= 60_000) {
+    lastDispatchCheckAt = nowMs;
+    try {
+      const { checkAndAlertNewDispatches } = await import("@/services/jobDispatchWatcher");
+      await checkAndAlertNewDispatches(employeeId);
+    } catch {
+      /* ignore */
+    }
   }
 });
 

@@ -76,7 +76,18 @@ export default function LoginScreen() {
   async function finishLogin(emp: { id: string; role: string }) {
     await SecureStore.setItemAsync("wms_bio_enabled", "1");
     await registerForPushNotifications(emp.id);
-    void hydrateEnrollmentEmbedding(emp.id).catch(() => {});
+    // Warm the on-device face cache. A failure here must NOT be swallowed:
+    // record it so the attendance screen can retry against the server record
+    // instead of wrongly sending an enrolled employee back to face setup.
+    void hydrateEnrollmentEmbedding(emp.id)
+      .then(() => useAuthStore.getState().setFaceHydrationError(null))
+      .catch((e: unknown) =>
+        useAuthStore
+          .getState()
+          .setFaceHydrationError(
+            e instanceof Error ? e.message : "Could not load your saved face data."
+          )
+      );
     if (emp.role === "technician") {
       // Raw Android/iOS permission dialogs only — no policy screen.
       await prepareTechnicianLocation(emp.id);

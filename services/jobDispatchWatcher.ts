@@ -228,13 +228,20 @@ export function startJobDispatchWatcher(
 ): () => void {
   let cancelled = false;
   let abort: AbortController | null = null;
+  let ticking = false;
 
   const tick = async () => {
+    // In-flight guard: the 8s poll, the AppState handler and SSE messages
+    // can all fire together — never let two dispatch checks overlap.
+    if (ticking) return;
+    ticking = true;
     try {
       await checkAndAlertNewDispatches(employeeId);
       onInvalidate?.();
     } catch {
       /* offline */
+    } finally {
+      ticking = false;
     }
   };
 

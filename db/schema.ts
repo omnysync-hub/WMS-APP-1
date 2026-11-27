@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS pending_mutations (
   method TEXT NOT NULL,
   payloadJson TEXT NOT NULL,
   createdAt INTEGER NOT NULL,
-  retryCount INTEGER DEFAULT 0
+  retryCount INTEGER DEFAULT 0,
+  nextAttemptAt INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_pending_mutations_owner_created
   ON pending_mutations(ownerId, createdAt);

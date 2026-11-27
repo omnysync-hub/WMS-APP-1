@@ -29,6 +29,7 @@ export default function RequestsScreen() {
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchRequests(employee!.id),
     refetchInterval: 20_000,
+    retry: false,
   });
 
   const mutation = useMutation({

@@ -1,7 +1,7 @@
 import axios, { AxiosRequestConfig } from "axios";
 import { Alert, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import { enqueueMutation } from "@/services/syncService";
+import { enqueueMutation, processSyncQueue } from "@/services/syncService";
 import { isMobileAccessDisabledResponse } from "@/services/loginErrors";
 import { describeApiError } from "@/services/apiErrors";
 
@@ -156,6 +156,9 @@ export async function apiRequest<T = unknown>(
         method: config.method.toUpperCase(),
         payload: config.data ?? {},
       });
+      // Kick a drain immediately — connectivity may already be back, and the
+      // queue previously only drained on a NetInfo transition.
+      void processSyncQueue();
       return { queued: true } as T;
     }
     // Surface the ERP's `{ error }` message (e.g. "at least one proof-of-work photo is required",
@@ -182,7 +185,7 @@ export const api = {
     password: string;
     deviceId: string;
     deviceName: string;
-  }) => apiClient.post("/api/mobile/auth", { ...credentials, appId: "main" }),
+  }) => apiClient.post("/api/mobile/auth", credentials),
 
   logoutMobileSession: () => apiClient.delete("/api/mobile/auth"),
 
@@ -284,7 +287,6 @@ export const api = {
     note?: string;
     expenseDate?: string;
     receiptUrl?: string;
-    photos?: string[];
   }) =>
     apiRequest<{
       id: string;

@@ -21,9 +21,10 @@ export default function ExpensesScreen() {
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
   const query = useQuery({
-    queryKey: ["jobs", employee?.id, "expenses"],
+    queryKey: ["jobs", employee?.id],
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchJobs(employee!.id),
+    retry: false,
   });
   const data = useMemo(() => {
     const jobs = query.data ?? [];

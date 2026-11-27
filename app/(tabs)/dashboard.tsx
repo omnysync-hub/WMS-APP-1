@@ -28,14 +28,16 @@ export default function DashboardScreen() {
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
   const jobsQuery = useQuery({
-    queryKey: ["jobs", employee?.id, "dashboard"],
+    queryKey: ["jobs", employee?.id],
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchJobs(employee!.id),
+    retry: false,
   });
   const requestsQuery = useQuery({
     queryKey: ["requests", employee?.id],
     enabled: !!employee?.id && isTechnician,
     queryFn: () => fetchRequests(employee!.id),
+    retry: false,
   });
 
   const summary = useMemo(() => {
