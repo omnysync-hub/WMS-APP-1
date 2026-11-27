@@ -137,6 +137,7 @@ function LineCard({
           </Text>
           <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13, marginTop: 2 }}>
             {line.isService ? (line.qtyActual ?? line.qtyPlanned ?? 1) : line.qtyPlanned}
+            {line.unit ? ` ${line.unit}` : ""}
           </Text>
         </View>
 
@@ -154,6 +155,7 @@ function LineCard({
                 }}
               >
                 {currentActual}
+                {line.unit ? ` ${line.unit}` : ""}
               </Text>
             </View>
           </>
@@ -295,8 +297,8 @@ function LineCard({
                 {currentActual === 0
                   ? "None used yet · not billed"
                   : isLeftover
-                    ? `${currentActual} used · ${line.qtyPlanned - currentActual} leftover to return`
-                    : `All ${currentActual} used`}
+                    ? `${currentActual}${line.unit ? ` ${line.unit}` : ""} used · ${line.qtyPlanned - currentActual}${line.unit ? ` ${line.unit}` : ""} leftover to return`
+                    : `All ${currentActual}${line.unit ? ` ${line.unit}` : ""} used`}
               </Text>
             </View>
 
@@ -373,7 +375,7 @@ function LineCard({
                 }}
               >
                 <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
-                  {currentActual} used
+                  {currentActual}{line.unit ? ` ${line.unit}` : ""} used
                 </Text>
               </View>
             )}
@@ -431,7 +433,7 @@ function LineCard({
                     fontWeight: "700",
                   }}
                 >
-                  All · {line.qtyPlanned}
+                  All · {line.qtyPlanned}{line.unit ? ` ${line.unit}` : ""}
                 </Text>
               </Pressable>
             </View>

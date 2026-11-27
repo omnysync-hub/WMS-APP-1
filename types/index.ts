@@ -57,6 +57,7 @@ export type JobItem = {
   itemType?: string;
   category?: string;
   sku?: string;
+  unit?: string;
 };
 
 export type JobDiscountRequest = {
@@ -153,6 +154,8 @@ export type Job = {
     id?: string;
     item?: string;
     qtyRequested?: number;
+    qtyIssued?: number;
+    unit?: string;
     status?: string;
   }[];
   expenseClaims?: {

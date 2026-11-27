@@ -319,7 +319,7 @@ export const api = {
 
   requestJobInventory: (
     jobId: string,
-    data: { technicianId: string; item: string; qtyRequested: number }
+    data: { technicianId: string; item: string; qtyRequested: number; productId?: string }
   ) =>
     apiRequest({
       method: "POST",

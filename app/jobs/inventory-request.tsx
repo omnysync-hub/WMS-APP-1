@@ -84,7 +84,7 @@ export default function InventoryRequestModal() {
   const lines = useMemo(() => {
     return selectedProducts.map((p) => ({
       key: p.id,
-      label: `${p.name}${p.sku ? ` (${p.sku})` : ""}`,
+      label: `${p.name}${p.sku ? ` (${p.sku})` : ""}${p.unit ? ` [${p.unit}]` : ""}`,
       qty: selected[p.id] || "1",
     }));
   }, [selectedProducts, selected]);
@@ -101,6 +101,7 @@ export default function InventoryRequestModal() {
           technicianId: employee.id,
           item: line.label,
           qtyRequested: qty,
+          productId: line.key,
         });
         results.push(res);
       }
@@ -308,7 +309,12 @@ export default function InventoryRequestModal() {
                       ) : null}
                       {p.unitPrice != null ? (
                         <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 2 }}>
-                          {formatMoney(p.unitPrice)}
+                          {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
+                        </Text>
+                      ) : null}
+                      {p.stockQuantity != null ? (
+                        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
+                          Warehouse Stock: {p.stockQuantity} {p.unit || "units"}
                         </Text>
                       ) : null}
                     </View>
@@ -335,7 +341,7 @@ export default function InventoryRequestModal() {
                     }}
                   >
                     <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
-                      Requested Quantity
+                      Requested Quantity {p.unit ? `(${p.unit})` : ""}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <Pressable
@@ -582,12 +588,12 @@ export default function InventoryRequestModal() {
                         ) : null}
                         {p.unitPrice != null ? (
                           <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
-                            {formatMoney(p.unitPrice)}
+                            {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
                           </Text>
                         ) : null}
                         {p.stockQuantity != null ? (
                           <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                            · Stock: {p.stockQuantity}
+                            · Stock: {p.stockQuantity} {p.unit || "units"}
                           </Text>
                         ) : null}
                       </View>

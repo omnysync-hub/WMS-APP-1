@@ -64,7 +64,7 @@ export async function transitionJob(
 
 export async function requestJobInventory(
   jobId: string,
-  input: { technicianId: string; item: string; qtyRequested: number }
+  input: { technicianId: string; item: string; qtyRequested: number; productId?: string }
 ) {
   return api.requestJobInventory(jobId, input);
 }

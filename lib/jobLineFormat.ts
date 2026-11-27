@@ -8,6 +8,7 @@ export type ParsedJobLine = {
   qtyPlanned: number;
   qtyActual?: number | null;
   unitRate?: number;
+  unit?: string;
   grossLineTotal?: number;
   discountApprovedAmount?: number;
   lineTotal?: number;
@@ -199,6 +200,10 @@ export function parseJobLine(item: JobItem): ParsedJobLine {
     issuedByStore,
     isService,
     isEquipment,
+    unit:
+      item.unit ||
+      raw.match(/\[(?:Unit:\s*)?([a-zA-Z]+)\]/i)?.[1] ||
+      (isService ? "service" : undefined),
   };
 }
 

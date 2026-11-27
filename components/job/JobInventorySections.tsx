@@ -40,12 +40,14 @@ function SectionTitle({
 const InvLineCard = ({
   item,
   qty,
+  unit,
   statusLabel,
   tone,
   detail,
 }: {
   item: string;
   qty?: number;
+  unit?: string;
   statusLabel: string;
   tone: string;
   detail?: string;
@@ -54,7 +56,7 @@ const InvLineCard = ({
     <View style={{ flex: 1, gap: 4 }}>
       <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>{item}</Text>
       <Text style={{ color: colors.textDim, fontSize: 12 }}>
-        Qty {qty ?? "—"}
+        Qty {qty ?? "—"}{unit ? ` ${unit}` : ""}
         {detail ? ` · ${detail}` : ""}
       </Text>
     </View>
@@ -102,6 +104,7 @@ export function JobInventorySections({
                 key={req.id || `${req.item}-p`}
                 item={req.item || "Part"}
                 qty={req.qtyRequested}
+                unit={req.unit}
                 statusLabel={st.label}
                 tone="Pending"
                 detail="waiting on storekeeper"
@@ -122,6 +125,7 @@ export function JobInventorySections({
                 key={`ir-${req.id || req.item}`}
                 item={req.item || "Part"}
                 qty={req.qtyRequested}
+                unit={req.unit}
                 statusLabel="Issued"
                 tone="Approved"
                 detail="from warehouse"
@@ -139,6 +143,7 @@ export function JobInventorySections({
                   key={`il-${l.id}`}
                   item={l.title}
                   qty={l.qtyPlanned}
+                  unit={l.unit}
                   statusLabel="On job"
                   tone="Approved"
                   detail={`${formatMoney(l.unitRate)} each`}
@@ -156,6 +161,7 @@ export function JobInventorySections({
               key={`d-${req.id || req.item}`}
               item={req.item || "Part"}
               qty={req.qtyRequested}
+              unit={req.unit}
               statusLabel="Declined"
               tone="Rejected"
             />

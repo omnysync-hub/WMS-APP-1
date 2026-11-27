@@ -194,13 +194,14 @@ export default function CompleteModal() {
           if (!unusedReason.trim()) {
             throw new Error("Say why leftover parts weren’t used");
           }
-          await returnJobStock(jobId!, {
-            technicianId: employee.id,
-            item: `${line.title} [Unused: ${unused} — ${unusedReason.trim()}]`,
-            qtyReturned: unused,
-            // ERP resolves the warehouse product from this line's "(SKU)" (required to restock)
-            jobItemId: it.id,
-          });
+            const unitLabel = line.unit ? ` ${line.unit}` : "";
+            await returnJobStock(jobId!, {
+              technicianId: employee.id,
+              item: `${line.title} [Unused: ${unused}${unitLabel} — ${unusedReason.trim()}]`,
+              qtyReturned: unused,
+              // ERP resolves the warehouse product from this line's "(SKU)" (required to restock)
+              jobItemId: it.id,
+            });
         }
       }
 
