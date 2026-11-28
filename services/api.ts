@@ -69,7 +69,12 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  const override = await SecureStore.getItemAsync("wms_api_url");
+  // Both SecureStore reads run on EVERY request — fetch them in parallel
+  // instead of two sequential round-trips to the keystore.
+  const [override, token] = await Promise.all([
+    SecureStore.getItemAsync("wms_api_url"),
+    SecureStore.getItemAsync("wms_auth_token"),
+  ]);
   if (override && override !== apiClient.defaults.baseURL) {
     const safeOverride = normalizeSafeApiBaseUrl(override);
     if (!safeOverride) {
@@ -80,7 +85,6 @@ apiClient.interceptors.request.use(async (config) => {
     }
   }
   // Identity/role come ONLY from the signed Bearer token; the server strips any x-actor-* headers.
-  const token = await SecureStore.getItemAsync("wms_auth_token");
   if (token) {
     const { isSignedMobileToken } = await import("@/services/authToken");
     if (!isSignedMobileToken(token)) {
@@ -185,7 +189,7 @@ export const api = {
     password: string;
     deviceId: string;
     deviceName: string;
-  }) => apiClient.post("/api/mobile/auth", credentials),
+  }) => apiClient.post("/api/mobile/auth", { ...credentials, appId: "main" }),
 
   logoutMobileSession: () => apiClient.delete("/api/mobile/auth"),
 
@@ -219,7 +223,8 @@ export const api = {
     lat: number;
     lng: number;
     accuracy: number;
-    batteryLevel: number;
+    /** 0..1 fraction (the ERP stores the fraction; its UI converts to %). Omit when unknown — never fabricate a level. */
+    batteryLevel?: number;
     isMoving: boolean;
     speed: number;
     source?: string;

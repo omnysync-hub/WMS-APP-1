@@ -221,23 +221,23 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
   return rung;
 }
 
-/** Start SSE + fast poll. Call once from app root while technician is logged in. */
+/** Start SSE + slow safety poll. Call once from app root while technician is logged in. */
 export function startJobDispatchWatcher(
   employeeId: string,
-  onInvalidate?: () => void
+  onInvalidate?: (alertsFired: number) => void
 ): () => void {
   let cancelled = false;
   let abort: AbortController | null = null;
   let ticking = false;
 
   const tick = async () => {
-    // In-flight guard: the 8s poll, the AppState handler and SSE messages
+    // In-flight guard: the poll, the AppState handler and SSE messages
     // can all fire together — never let two dispatch checks overlap.
     if (ticking) return;
     ticking = true;
     try {
-      await checkAndAlertNewDispatches(employeeId);
-      onInvalidate?.();
+      const alerts = await checkAndAlertNewDispatches(employeeId);
+      onInvalidate?.(alerts);
     } catch {
       /* offline */
     } finally {
@@ -245,13 +245,15 @@ export function startJobDispatchWatcher(
     }
   };
 
-  // Immediate + every 8s (ringtone path without FCM)
+  // Immediate + every 30s as a safety net. The SSE stream below is the
+  // realtime path; the old 8s poll refetched the full jobs list (200 jobs)
+  // and the requests list ~450×/hour per phone for no benefit.
   void tick();
   const poll = setInterval(() => {
     if (AppState.currentState === "active" || AppState.currentState === "background") {
       void tick();
     }
-  }, 8_000);
+  }, 30_000);
 
   const appSub = AppState.addEventListener("change", (s) => {
     if (s === "active") void tick();

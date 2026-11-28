@@ -55,8 +55,10 @@ export function findNearestZone(
 }
 
 /**
- * Submit punch. On network loss, queues via SQLite (apiRequest offlineQueue)
- * and returns { queued: true }. On HTTP 400, surfaces backend body (status/code/message).
+ * Submit punch. Punches are proof-of-presence and are NEVER queued for later
+ * replay (api.punchAttendance sets offlineQueue: false; the sync drain also
+ * discards any legacy queued punch rows). On HTTP 400, surfaces backend body
+ * (status/code/message).
  */
 export async function submitAttendancePunch(
   payload: AttendanceSubmitPayload

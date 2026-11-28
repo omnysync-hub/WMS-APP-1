@@ -13,13 +13,19 @@ import {
   TELEMETRY_TASK_NAME,
 } from "@/constants/location";
 
-async function readBattery01(): Promise<number> {
+/**
+ * Battery as a 0..1 fraction — the ERP's storage format (its web UI and
+ * surveillance map convert fraction → %). Returns null when the level is
+ * genuinely unknown so callers OMIT the field instead of reporting a
+ * fabricated 100%.
+ */
+async function readBattery01(): Promise<number | null> {
   try {
     const level = await Battery.getBatteryLevelAsync();
-    if (level == null || level < 0) return 1;
+    if (level == null || level < 0) return null;
     return Math.min(1, Math.max(0, level));
   } catch {
-    return 1;
+    return null;
   }
 }
 
@@ -37,12 +43,13 @@ export async function sendLocationPing(
 ) {
   const speed = loc.coords.speed ?? 0;
   const isMoving = speed > TELEMETRY_MOVING_SPEED_MS;
+  const batteryLevel = await readBattery01();
   await api.sendTelemetry({
     employeeId,
     lat: loc.coords.latitude,
     lng: loc.coords.longitude,
     accuracy: loc.coords.accuracy ?? 0,
-    batteryLevel: await readBattery01(),
+    ...(batteryLevel != null ? { batteryLevel } : {}),
     isMoving,
     speed,
     source,
@@ -63,6 +70,9 @@ TaskManager.defineTask(TELEMETRY_TASK_NAME, async ({ data, error }) => {
     ?.locations;
   if (!locations?.length) return;
 
+  // Only the freshest point of a (possibly deferred) batch is sent: the ERP
+  // stamps pings with receipt time, so replaying older batch points would
+  // write them at the wrong time. The live position stays exact.
   const loc = locations[locations.length - 1];
   try {
     await sendLocationPing(employeeId, loc, "mobile_gps_bg");

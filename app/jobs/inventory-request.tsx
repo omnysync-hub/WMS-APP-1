@@ -111,7 +111,7 @@ export default function InventoryRequestModal() {
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       toast(
         queued
-          ? `Saved ${results.length} offline — will send later`
+          ? `Saved ${results.length} part request${results.length === 1 ? "" : "s"}`
           : `Sent ${results.length} part request${results.length === 1 ? "" : "s"}`,
         "success"
       );

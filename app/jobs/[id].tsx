@@ -87,7 +87,11 @@ export default function JobDetailScreen() {
     let lat: number | undefined;
     let lng: number | undefined;
     if (status === "granted") {
-      const loc = await Location.getCurrentPositionAsync({});
+      // Job actions (arrive/start/complete) are location proof — use the
+      // same High accuracy as attendance instead of the Balanced default.
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
       lat = loc.coords.latitude;
       lng = loc.coords.longitude;
     }

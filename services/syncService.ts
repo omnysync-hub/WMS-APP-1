@@ -47,6 +47,19 @@ export async function getPendingCount() {
   return row?.c ?? 0;
 }
 
+type PendingRow = {
+  id: string;
+  endpoint: string;
+  method: string;
+  payloadJson: string;
+  retryCount: number;
+  nextAttemptAt: number | null;
+};
+
+const DRAIN_BATCH = 50;
+/** Safety cap so a pathological queue can never loop a drain forever. */
+const DRAIN_MAX_PASSES = 20;
+
 export async function processSyncQueue() {
   const { isSyncing, setSyncing, setPendingCount, setLastSyncedAt } =
     useSyncStore.getState();
@@ -57,72 +70,109 @@ export async function processSyncQueue() {
     const ownerId = await getCurrentOwnerId();
     if (!ownerId) return;
     const db = await getDatabase();
-    const rows = await db.getAllAsync<{
-      id: string;
-      endpoint: string;
-      method: string;
-      payloadJson: string;
-      retryCount: number;
-      nextAttemptAt: number | null;
-    }>(
-      `SELECT * FROM pending_mutations
-       WHERE ownerId = ? AND COALESCE(nextAttemptAt, 0) <= ?
-       ORDER BY createdAt ASC LIMIT 20`,
-      [ownerId, Date.now()]
+
+    // Telemetry compaction: the ERP stamps each ping with its RECEIPT time
+    // (it ignores the client timestamp), so replaying a backlog of queued
+    // pings would only write a burst of stale positions stamped "now".
+    // Only the newest queued ping per employee carries useful information —
+    // drop the superseded ones so a day offline doesn't turn into hundreds
+    // of sequential uploads blocking real work mutations behind them.
+    await db.runAsync(
+      `DELETE FROM pending_mutations
+       WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
+         AND id NOT IN (
+           SELECT id FROM pending_mutations
+           WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
+           ORDER BY createdAt DESC LIMIT 1
+         )`,
+      [ownerId, ownerId]
     );
 
-    for (const row of rows) {
-      try {
-        let payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
+    // Drain in passes until nothing due remains — a single capped batch
+    // used to leave the rest of the queue waiting for the next NetInfo /
+    // AppState trigger, which is why sync appeared to take forever.
+    for (let pass = 0; pass < DRAIN_MAX_PASSES; pass++) {
+      const rows = await db.getAllAsync<PendingRow>(
+        `SELECT * FROM pending_mutations
+         WHERE ownerId = ? AND COALESCE(nextAttemptAt, 0) <= ?
+         ORDER BY createdAt ASC LIMIT ${DRAIN_BATCH}`,
+        [ownerId, Date.now()]
+      );
+      if (rows.length === 0) break;
 
-        // Attendance is proof-of-presence and must never be backdated or have
-        // its capture time rewritten. Remove legacy queued punches safely.
-        if (row.endpoint.includes("/api/attendance")) {
-          await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
-          continue;
-        }
+      let progressed = false;
+      let stopPass = false;
 
-        if (row.endpoint.includes("/api/mobile/telemetry")) {
-          payload = {
-            ...payload,
-            source:
-              typeof payload.source === "string" && payload.source.includes("offline")
-                ? payload.source
-                : "mobile_gps_offline",
-          };
-        }
+      for (const row of rows) {
+        const isTelemetry = row.endpoint.includes("/api/mobile/telemetry");
+        try {
+          let payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
 
-        await apiClient.request({
-          url: row.endpoint,
-          method: row.method.toLowerCase(),
-          data: payload,
-          validateStatus: (s) => s >= 200 && s < 300,
-        });
-        await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
-      } catch (error) {
-        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-        if (status === 401) break;
-        if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
-          // Retrying validation/permission/not-found failures can never succeed
-          // and used to block every later offline action indefinitely.
+          // Attendance is proof-of-presence and must never be backdated or have
+          // its capture time rewritten. Remove legacy queued punches safely.
+          if (row.endpoint.includes("/api/attendance")) {
+            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            progressed = true;
+            continue;
+          }
+
+          if (isTelemetry) {
+            payload = {
+              ...payload,
+              source:
+                typeof payload.source === "string" && payload.source.includes("offline")
+                  ? payload.source
+                  : "mobile_gps_offline",
+            };
+          }
+
+          await apiClient.request({
+            url: row.endpoint,
+            method: row.method.toLowerCase(),
+            data: payload,
+            validateStatus: (s) => s >= 200 && s < 300,
+          });
           await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
-          continue;
+          progressed = true;
+        } catch (error) {
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          if (status === 401) {
+            stopPass = true;
+            break;
+          }
+          if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+            // Retrying validation/permission/not-found failures can never succeed
+            // and used to block every later offline action indefinitely.
+            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            progressed = true;
+            continue;
+          }
+          if (row.retryCount >= 4) {
+            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            progressed = true;
+            continue;
+          }
+          // Transient failure: bump the retry count and park the row behind a
+          // capped exponential backoff so the drain doesn't hammer a dead
+          // network on every trigger.
+          const nextRetryCount = row.retryCount + 1;
+          const backoffMs = Math.min(2 ** nextRetryCount, 32) * 1000;
+          await db.runAsync(
+            `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
+            [nextRetryCount, Date.now() + backoffMs, row.id]
+          );
+          progressed = true;
+          // A parked telemetry ping must not hold up real work behind it.
+          // Job/work mutations keep strict FIFO: stop the pass so a later
+          // action can never overtake an earlier failed one for the same job.
+          if (!isTelemetry) {
+            stopPass = true;
+            break;
+          }
         }
-        if (row.retryCount >= 4) {
-          await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
-          continue;
-        }
-        // Transient failure: bump the retry count and park the row behind a
-        // capped exponential backoff so the drain doesn't hammer a dead
-        // network on every trigger.
-        const nextRetryCount = row.retryCount + 1;
-        const backoffMs = Math.min(2 ** nextRetryCount, 32) * 1000;
-        await db.runAsync(
-          `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
-          [nextRetryCount, Date.now() + backoffMs, row.id]
-        );
-        break; // FIFO — stop on first failure
       }
+
+      if (stopPass || !progressed) break;
     }
 
     setPendingCount(await getPendingCount());

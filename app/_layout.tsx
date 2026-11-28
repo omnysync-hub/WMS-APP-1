@@ -9,7 +9,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/store/authStore";
 import { initDatabase } from "@/db/database";
-import { OfflineNotice } from "@/components/ui/OfflineNotice";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import {
@@ -75,9 +74,15 @@ function Bootstrap({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isAuthenticated || !employee?.id || employee.role !== "technician") return;
-    return startJobDispatchWatcher(employee.id, () => {
+    return startJobDispatchWatcher(employee.id, (alertsFired) => {
+      // Requests are a small payload — keep the badge/list fresh every tick.
       queryClient.invalidateQueries({ queryKey: ["requests", employee.id] });
-      queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      // The jobs list is the heavy payload (200 jobs + SQLite cache write).
+      // Only refetch it when the watcher actually surfaced something new;
+      // otherwise screens refresh on their own focus/stale cycle.
+      if (alertsFired > 0) {
+        queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      }
     });
   }, [isAuthenticated, employee?.id, employee?.role]);
 
@@ -114,7 +119,6 @@ export default function RootLayout() {
             <Stack.Screen name="enrollment/index" options={{ title: "Face Enrollment" }} />
             <Stack.Screen name="expenses/new" options={{ title: "Log expense", presentation: "modal" }} />
           </Stack>
-          <OfflineNotice />
           <ToastHost />
           <LocationEnforcementGate />
           <IncomingJobRingBanner />

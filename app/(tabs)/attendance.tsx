@@ -24,7 +24,6 @@ import {
 } from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
-import { useSyncStore } from "@/store/syncStore";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors, space, type } from "@/constants/theme";
 import type { AttendanceLog, GeofenceZone } from "@/types";
@@ -35,7 +34,6 @@ export default function AttendanceScreen() {
   const employee = useAuthStore((s) => s.employee);
   const setFaceHydrationError = useAuthStore((s) => s.setFaceHydrationError);
   const qc = useQueryClient();
-  const pendingCount = useSyncStore((s) => s.pendingCount);
   const { isOnline } = useNetworkStatus();
 
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -207,7 +205,7 @@ export default function AttendanceScreen() {
         setLastResultBanner({
           kind: "pending",
           title: "Saved on this phone",
-          detail: "No network — we’ll send it when you’re back online.",
+          detail: "No network right now — please retry when you’re back online.",
         });
         return;
       }
@@ -523,11 +521,7 @@ export default function AttendanceScreen() {
       {!isOnline && (
         <InlineBanner
           title="You’re offline"
-          detail={
-            pendingCount > 0
-              ? `${pendingCount} punch(es) waiting to sync.`
-              : "Attendance punches save on this phone until you’re back online."
-          }
+          detail="Check-in needs an internet connection — punches are verified with the server in real time."
           tone="warn"
         />
       )}

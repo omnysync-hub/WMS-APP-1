@@ -60,8 +60,11 @@ export async function startTelemetry(employeeId: string): Promise<boolean> {
       deferredUpdatesInterval: TELEMETRY_STATIONARY_INTERVAL_MS,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
-        notificationTitle: "Workman Services Active",
-        notificationBody: "Field operations sync active.",
+        // Android requires a persistent notification while background
+        // location runs — this is that mandatory notice, worded as
+        // location tracking (never as "syncing").
+        notificationTitle: "Workman Services — On Shift",
+        notificationBody: "Location tracking is active while you are on shift.",
         notificationColor: "#0D7A5F",
         killServiceOnDestroy: false,
       },
