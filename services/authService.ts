@@ -40,7 +40,9 @@ export async function loginWithPassword(input: {
     if (!data?.success || !data.token || !data.employee) {
       throw new LoginError("unknown", data?.error || "Login failed");
     }
-    await useAuthStore.getState().setSession(data.token, data.employee as Employee);
+    await useAuthStore
+      .getState()
+      .setSession(data.token, data.employee as Employee, data.appConfig ?? undefined);
     return { employee: data.employee as Employee };
   } catch (err: any) {
     if (err instanceof LoginError) throw err;
@@ -91,6 +93,9 @@ export async function refreshProfile(employeeId: string) {
   const { data } = await api.getProfile(employeeId);
   if (data?.employee) {
     useAuthStore.getState().setEmployee(data.employee as Employee);
+  }
+  if (data?.appConfig) {
+    useAuthStore.getState().setAppConfig(data.appConfig);
   }
   return data;
 }

@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Minus, Package, Plus, Search, Trash2, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { CallStorekeeperButton } from "@/components/job/CallStorekeeperButton";
 import {
   fetchJob,
   fetchPhysicalInventoryProducts,
@@ -218,6 +219,8 @@ export default function InventoryRequestModal() {
           title="Request inventory"
           subtitle={`Job ${jobNumber || jobId} — request stock from warehouse`}
         />
+
+        <CallStorekeeperButton style={{ marginBottom: space.md }} />
 
         {/* Dropdown Selector trigger */}
         <Text style={{ color: colors.textDim, marginBottom: space.sm, ...type.label }}>

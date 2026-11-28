@@ -19,6 +19,7 @@ import {
   Wrench,
 } from "lucide-react-native";
 import { InventoryList, ServicesList } from "@/components/job/JobItemList";
+import { CallStorekeeperButton } from "@/components/job/CallStorekeeperButton";
 import { JobOverviewCard } from "@/components/job/JobOverviewCard";
 import { JobInventorySections } from "@/components/job/JobInventorySections";
 import { calculateJobBilling, formatMoney, technicianJobStatus } from "@/lib/jobLineFormat";
@@ -370,25 +371,29 @@ export default function JobDetailScreen() {
                 />
               </View>
             )}
-            <View style={{ flex: 1 }}>
-              <Button
-                title="Request inventory"
-                size="md"
-                icon={<Package size={18} color="#fff" />}
-                onPress={() =>
-                  router.push({
-                    pathname: "/jobs/inventory-request",
-                    params: { jobId: id, jobNumber: job.jobNumber },
-                  })
-                }
-                style={{
-                  backgroundColor: colors.surfaceElevated,
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                }}
-              />
-            </View>
+            {(job.status === "InProgress" || job.status === "Paused") && (
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Request inventory"
+                  size="md"
+                  icon={<Package size={18} color="#fff" />}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/jobs/inventory-request",
+                      params: { jobId: id, jobNumber: job.jobNumber },
+                    })
+                  }
+                  style={{
+                    backgroundColor: colors.surfaceElevated,
+                    borderWidth: 1.5,
+                    borderColor: colors.border,
+                  }}
+                />
+              </View>
+            )}
           </View>
+
+          <CallStorekeeperButton />
         </Card>
         )}
 

@@ -98,6 +98,47 @@ apiClient.interceptors.request.use(async (config) => {
 
 let handlingAccessDisabled = false;
 
+/**
+ * Silent session refresh: mobile tokens age out after 30 days, but the
+ * server-side session lives until genuinely revoked (admin reset, mobile
+ * access off, sign-out). On a 401 we exchange the current token for a fresh
+ * one via POST /api/mobile/auth/refresh (same session) and retry once —
+ * token age alone must never bounce a technician to the login screen.
+ * A failed refresh means real revocation; the caller then falls through to
+ * the access-disabled handling below. Raw axios is used so the refresh call
+ * itself never re-enters this interceptor.
+ */
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshMobileToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const current = await SecureStore.getItemAsync("wms_auth_token");
+        if (!current) return null;
+        const res = await axios.post(
+          `${ERP_BASE_URL}/api/mobile/auth/refresh`,
+          null,
+          { headers: { Authorization: `Bearer ${current}` }, timeout: 15000 }
+        );
+        const next = (res.data as { token?: unknown })?.token;
+        if (typeof next !== "string" || !next) return null;
+        await SecureStore.setItemAsync("wms_auth_token", next);
+        const { useAuthStore } = await import("@/store/authStore");
+        if (useAuthStore.getState().isAuthenticated) {
+          useAuthStore.setState({ token: next });
+        }
+        return next;
+      } catch {
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
 apiClient.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -115,6 +156,23 @@ apiClient.interceptors.response.use(
 
     if (isLoginPost) {
       return Promise.reject(error);
+    }
+
+    // One silent refresh + retry on 401 before any session-ending handling.
+    const config = error.config as (typeof error.config & { __wmsRetried?: boolean }) | undefined;
+    if (
+      status === 401 &&
+      config &&
+      !config.__wmsRetried &&
+      !url.includes("/api/mobile/auth/refresh")
+    ) {
+      const next = await refreshMobileToken();
+      if (next) {
+        config.__wmsRetried = true;
+        config.headers = config.headers ?? {};
+        (config.headers as Record<string, string>).Authorization = `Bearer ${next}`;
+        return apiClient.request(config);
+      }
     }
 
     if (

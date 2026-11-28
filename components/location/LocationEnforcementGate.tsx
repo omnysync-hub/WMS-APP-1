@@ -6,12 +6,11 @@ import {
   Image,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
-import { MapPin, RefreshCw, Settings, ShieldAlert, CheckCircle2, AlertTriangle, LogOut } from "lucide-react-native";
+import { MapPin, RefreshCw, Settings, ShieldAlert, CheckCircle2, AlertTriangle } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import {
   checkLocationEnforcement,
@@ -28,7 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export function LocationEnforcementGate() {
   const insets = useSafeAreaInsets();
-  const { employee, isAuthenticated, logout } = useAuthStore();
+  const { employee, isAuthenticated } = useAuthStore();
   const [state, setState] = useState<LocationEnforcementState>({
     servicesEnabled: true,
     foregroundGranted: true,
@@ -380,28 +379,6 @@ export function LocationEnforcementGate() {
               }}
               icon={<RefreshCw size={18} color={colors.text} />}
             />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sign out of account"
-              onPress={() => {
-                void haptic.warn();
-                void logout();
-              }}
-              style={{
-                alignItems: "center",
-                paddingVertical: 14,
-                marginTop: 8,
-                flexDirection: "row",
-                justifyContent: "center",
-                gap: 8,
-              }}
-            >
-              <LogOut size={16} color={colors.textDim} />
-              <Text style={{ color: colors.textDim, fontWeight: "600", fontSize: 14 }}>
-                Sign out of {employee.name}
-              </Text>
-            </Pressable>
           </View>
         </ScrollView>
       </View>
