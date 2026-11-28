@@ -26,7 +26,7 @@ import {
 } from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
-import { formatPktTime } from "@/lib/pktTime";
+import { formatPktTime, pktDateKey, pktTodayKey } from "@/lib/pktTime";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors, space, type } from "@/constants/theme";
 import type { AttendanceLog, GeofenceZone } from "@/types";
@@ -128,12 +128,13 @@ export default function AttendanceScreen() {
     queryFn: () => fetchEnrollmentStatus(employee!.id),
   });
 
-  // Calculate today's status
+  // Calculate today's status — "today" is the Pakistan calendar day, the
+  // same boundary the server files punches under.
   const todayLogs = useMemo(() => {
     if (!history.data?.length) return [];
-    const todayStr = new Date().toDateString();
+    const todayKey = pktTodayKey();
     return history.data
-      .filter((l) => new Date(l.timestamp).toDateString() === todayStr)
+      .filter((l) => pktDateKey(l.timestamp) === todayKey)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [history.data]);
 

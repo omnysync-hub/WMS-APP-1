@@ -2,7 +2,15 @@ import { Pressable, Text, View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { colors } from "@/constants/theme";
+import { formatPktDate } from "@/lib/pktTime";
 import type { LeaveRequest } from "@/types";
+
+/** A leave's calendar day, rendered in Pakistan time ("28 Nov 2026"). */
+function dayLabel(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : formatPktDate(date);
+}
 
 function typeName(req: LeaveRequest) {
   if (typeof req.leaveType === "string") return req.leaveType;
@@ -16,8 +24,8 @@ export function LeaveRequestCard({
   request: LeaveRequest;
   onPress?: () => void;
 }) {
-  const start = request.startDate?.slice(0, 10);
-  const end = request.endDate?.slice(0, 10);
+  const start = dayLabel(request.startDate);
+  const end = dayLabel(request.endDate);
   return (
     <Pressable onPress={onPress}>
       <Card style={{ marginBottom: 10 }}>

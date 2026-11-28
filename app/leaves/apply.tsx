@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { applyLeave, fetchLeaves } from "@/services/leavesService";
+import { pktTodayKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
 
@@ -27,9 +28,11 @@ function parseIsoDate(value: string): Date | null {
     : null;
 }
 
-function todayUtc(): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+function todayPkt(): Date {
+  // The Pakistan calendar day as a UTC-midnight Date, directly comparable
+  // with parseIsoDate results — "has the start date passed" is judged
+  // against the PKT day, not the device's own day.
+  return parseIsoDate(pktTodayKey())!;
 }
 
 export default function ApplyLeaveScreen() {
@@ -169,7 +172,7 @@ export default function ApplyLeaveScreen() {
             Alert.alert("Check the dates", "Use a real date in YYYY-MM-DD format.");
             return;
           }
-          if (start < todayUtc()) {
+          if (start < todayPkt()) {
             Alert.alert("Start date has passed", "Choose today or a future date.");
             return;
           }

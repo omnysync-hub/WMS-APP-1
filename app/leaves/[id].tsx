@@ -6,8 +6,15 @@ import { Card } from "@/components/ui/Card";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
-import { formatPktDateTime } from "@/lib/pktTime";
+import { formatPktDate, formatPktDateTime } from "@/lib/pktTime";
 import type { LeaveRequest } from "@/types";
+
+/** A leave's calendar day, rendered in Pakistan time ("28 Nov 2026"). */
+function dayLabel(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : formatPktDate(date);
+}
 
 export default function LeaveDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,7 +59,7 @@ export default function LeaveDetailScreen() {
           <StatusBadge label={request.status} />
         </View>
         <Text style={{ color: colors.textMuted, marginTop: 12 }}>
-          {request.startDate?.slice(0, 10)} → {request.endDate?.slice(0, 10)}
+          {dayLabel(request.startDate)} → {dayLabel(request.endDate)}
         </Text>
         {request.daysCount != null && (
           <Text style={{ color: colors.textDim, marginTop: 6 }}>{request.daysCount} day(s)</Text>

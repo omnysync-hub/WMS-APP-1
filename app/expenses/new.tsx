@@ -16,6 +16,7 @@ import { Camera, Check, ChevronDown, ImagePlus, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { api } from "@/services/api";
+import { pktDateKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -57,12 +58,10 @@ async function uriToDataUrl(uri: string): Promise<string> {
   return `data:${mime};base64,${base64}`;
 }
 
-function todayOnDevice() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function todayPkt() {
+  // The expense's recorded date is the Pakistan calendar day — the device
+  // may sit in another timezone, but the business day is PKT.
+  return pktDateKey(new Date());
 }
 
 export default function NewExpenseScreen() {
@@ -111,7 +110,7 @@ export default function NewExpenseScreen() {
           amount: row.amount,
           category: row.category,
           note: row.note,
-          expenseDate: todayOnDevice(),
+          expenseDate: todayPkt(),
           receiptUrl: row.receiptUrl,
           receiptUrls: row.receiptUrls,
           photos: row.photos,

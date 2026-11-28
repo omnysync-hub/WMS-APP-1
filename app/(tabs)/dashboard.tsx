@@ -11,12 +11,15 @@ import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
+import { addPktDays, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
 import type { Job } from "@/types";
 
 function sameDay(value: string | null | undefined, date: Date) {
   if (!value) return false;
-  const d = new Date(value);
-  return d.getFullYear() === date.getFullYear() && d.getMonth() === date.getMonth() && d.getDate() === date.getDate();
+  // Same Pakistan calendar day — the device's own timezone never decides
+  // what counts as "today" for work data.
+  const key = pktDateKey(value);
+  return key !== "" && key === pktDateKey(date);
 }
 
 function money(value: number) {
@@ -43,11 +46,10 @@ export default function DashboardScreen() {
   const summary = useMemo(() => {
     const jobs = (jobsQuery.data ?? []).filter((j) => j.status !== "TechnicianReassigned");
     const now = new Date();
-    const weekStart = new Date(now);
-    weekStart.setHours(0, 0, 0, 0);
-    weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 7);
+    // The dashboard week is the Pakistan week (Monday-start) containing
+    // today PKT, compared by PKT day key — not the device's local week.
+    const weekStartKey = pktWeekStartKey(now);
+    const weekEndKey = addPktDays(weekStartKey, 7);
     const active = jobs.filter((j) => !isTechnicianDoneStatus(String(j.status)) && j.status !== "Cancelled");
     return {
       jobs,
@@ -58,8 +60,8 @@ export default function DashboardScreen() {
       week: jobs.filter((j) => {
         const value = j.scheduledAt ?? j.createdAt;
         if (!value) return false;
-        const date = new Date(value);
-        return !Number.isNaN(date.getTime()) && date >= weekStart && date < weekEnd;
+        const key = pktDateKey(value);
+        return key !== "" && key >= weekStartKey && key < weekEndKey;
       }).length,
       inventoryValue: active.reduce((sum, j) => sum + calculateJobBilling(j).issuedMaterialsValue, 0),
       paymentTarget: active.reduce((sum, j) => sum + calculateJobBilling(j).netTotal, 0),
