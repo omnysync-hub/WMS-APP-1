@@ -237,6 +237,10 @@ export type AttendanceSubmitPayload = {
   geofenceZoneId?: string;
   lat: number;
   lng: number;
+  /** True accuracy radius (m) of the punch fix; null when unreported. */
+  accuracy?: number | null;
+  /** OS mock-location flag for the punch fix. */
+  mocked?: boolean;
   timestamp: string;
   faceMatchScore: number;
   livenessScore?: number;

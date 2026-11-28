@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { colors } from "@/constants/theme";
 import { friendlyDispatchCopy, friendlyPriority } from "@/lib/friendlyDispatch";
+import { formatPktDateTime } from "@/lib/pktTime";
 import type { DispatchRequest } from "@/types";
 
 export function RequestCard({
@@ -63,7 +64,7 @@ export function RequestCard({
             {copy.body}
           </Text>
           <Text style={{ color: colors.textDim, marginTop: 8, fontSize: 11 }}>
-            {sender} · {new Date(request.createdAt).toLocaleString()}
+            {sender} · {formatPktDateTime(request.createdAt)}
           </Text>
         </View>
       </View>

@@ -19,12 +19,14 @@ import {
 } from "@/services/attendanceService";
 import { evaluateCheckInFace, warmFaceModels } from "@/services/face/pipeline";
 import { applyShiftState } from "@/services/telemetryService";
+import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
 import {
   fetchEnrollmentStatus,
   hydrateEnrollmentEmbedding,
 } from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
+import { formatPktTime } from "@/lib/pktTime";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors, space, type } from "@/constants/theme";
 import type { AttendanceLog, GeofenceZone } from "@/types";
@@ -38,6 +40,13 @@ export default function AttendanceScreen() {
   const { isOnline } = useNetworkStatus();
 
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  // Accuracy radius + mocked flag of the fix behind `coords` — sent to the
+  // ERP with the punch so an imprecise or spoofed fix is visible, never
+  // silently trusted.
+  const [coordsMeta, setCoordsMeta] = useState<{
+    accuracy: number | null;
+    mocked: boolean;
+  } | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [targetPunchType, setTargetPunchType] = useState<"CHECK_IN" | "CHECK_OUT">("CHECK_IN");
   const [sessionZones, setSessionZones] = useState<GeofenceZone[] | null>(null);
@@ -62,10 +71,12 @@ export default function AttendanceScreen() {
   const refreshLocation = useCallback(async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") return;
-    const loc = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    // Pinpoint capture (was Balanced): the zone preview and any fallback
+    // punch fix should be the best the phone can produce.
+    const loc = await getPinpointFix({ timeoutMs: 3000 });
+    if (!loc) return;
     setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+    setCoordsMeta(fixWireFields(loc));
   }, []);
 
   const loadZones = useCallback(
@@ -172,9 +183,20 @@ export default function AttendanceScreen() {
   const mutation = useMutation({
     mutationFn: async (punchTypeToSubmit?: "CHECK_IN" | "CHECK_OUT") => {
       const pType = punchTypeToSubmit || targetPunchType;
-      if (!employee?.id || !coords) throw new Error("Missing employee or GPS");
+      if (!employee?.id) throw new Error("Missing employee or GPS");
+      // A punch is proof of presence AT PUNCH TIME: capture a fresh
+      // pinpoint fix now instead of reusing the coordinates fetched when
+      // this screen mounted (potentially minutes and metres stale). The
+      // screen-mount fix is only a fallback when no fresh fix is obtainable.
+      const fresh = await getPinpointFix().catch(() => null);
+      const punchLat = fresh?.coords.latitude ?? coords?.lat;
+      const punchLng = fresh?.coords.longitude ?? coords?.lng;
+      if (punchLat == null || punchLng == null) {
+        throw new Error("Missing employee or GPS");
+      }
+      const punchMeta = fresh ? fixWireFields(fresh) : coordsMeta;
       const zones = await loadZones();
-      const near = findNearestZone(coords.lat, coords.lng, zones);
+      const near = findNearestZone(punchLat, punchLng, zones);
       const deviceId = await getStableDeviceId();
       const timestamp = new Date().toISOString();
       const { faceMatchScore, livenessScore, notes } = scoresRef.current;
@@ -185,8 +207,10 @@ export default function AttendanceScreen() {
       return submitAttendancePunch({
         employeeId: employee.id,
         geofenceZoneId: near?.zone.id,
-        lat: coords.lat,
-        lng: coords.lng,
+        lat: punchLat,
+        lng: punchLng,
+        accuracy: punchMeta?.accuracy ?? null,
+        mocked: punchMeta?.mocked ?? false,
         timestamp,
         faceMatchScore,
         livenessScore: Number(livenessScore),
@@ -621,10 +645,7 @@ export default function AttendanceScreen() {
                 Latest Punch
               </Text>
               <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
-                {new Date(latestTodayPunch.timestamp).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {formatPktTime(latestTodayPunch.timestamp)}
               </Text>
             </View>
 

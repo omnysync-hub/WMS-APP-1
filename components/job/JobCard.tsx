@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 import { humanizeLabel, technicianJobStatus } from "@/lib/jobLineFormat";
+import { formatPktDateTime } from "@/lib/pktTime";
 import type { Job, JobStatus } from "@/types";
 
 function nextActionHint(status: JobStatus): string {
@@ -43,12 +44,7 @@ export function JobCard({
   const scheduled = job.scheduledAt ?? job.createdAt;
   const scheduledDate = scheduled ? new Date(scheduled) : null;
   const scheduleLabel = scheduledDate && !Number.isNaN(scheduledDate.getTime())
-    ? scheduledDate.toLocaleString([], {
-        day: "2-digit",
-        month: "short",
-        hour: "numeric",
-        minute: "2-digit",
-      })
+    ? formatPktDateTime(scheduledDate)
     : "Time not set";
 
   const openJob = () => {

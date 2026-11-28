@@ -280,7 +280,10 @@ export const api = {
     employeeId: string;
     lat: number;
     lng: number;
-    accuracy: number;
+    /** True accuracy radius in metres; null when the OS reported none. */
+    accuracy: number | null;
+    /** OS-reported mock-location flag (Android). The ERP rejects mocked fixes as position. */
+    mocked?: boolean;
     /** 0..1 fraction (the ERP stores the fraction; its UI converts to %). Omit when unknown — never fabricate a level. */
     batteryLevel?: number;
     isMoving: boolean;
@@ -449,6 +452,10 @@ export const api = {
     geofenceZoneId?: string;
     lat: number;
     lng: number;
+    /** True accuracy radius (m) of the punch fix; null when unreported. */
+    accuracy?: number | null;
+    /** OS mock-location flag for the punch fix; the ERP flags such punches for review. */
+    mocked?: boolean;
     timestamp: string;
     faceMatchScore: number;
     livenessScore?: number;

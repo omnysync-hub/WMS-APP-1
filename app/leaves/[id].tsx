@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
+import { formatPktDateTime } from "@/lib/pktTime";
 import type { LeaveRequest } from "@/types";
 
 export default function LeaveDetailScreen() {
@@ -63,7 +64,7 @@ export default function LeaveDetailScreen() {
           </Text>
         )}
         <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 12 }}>
-          Submitted {new Date(request.createdAt).toLocaleString()}
+          Submitted {formatPktDateTime(request.createdAt)}
         </Text>
       </Card>
     </View>

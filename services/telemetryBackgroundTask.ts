@@ -75,7 +75,11 @@ export async function sendLocationPing(
     employeeId,
     lat: loc.coords.latitude,
     lng: loc.coords.longitude,
-    accuracy: loc.coords.accuracy ?? 0,
+    // The fix's TRUE accuracy radius (null when the OS reported none —
+    // never a fabricated 0) and the OS mocked flag. The ERP stores both
+    // per ping and refuses to let sloppy/mocked fixes move the live pin.
+    accuracy: loc.coords.accuracy ?? null,
+    mocked: loc.mocked ?? false,
     ...(batteryLevel != null ? { batteryLevel } : {}),
     isMoving,
     speed,

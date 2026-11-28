@@ -38,7 +38,7 @@ export async function startTelemetry(employeeId: string): Promise<boolean> {
   if (already) {
     try {
       const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+        accuracy: Location.Accuracy.BestForNavigation,
       });
       await sendLocationPing(employeeId, loc, "mobile_gps");
     } catch {
@@ -59,7 +59,7 @@ export async function startTelemetry(employeeId: string): Promise<boolean> {
 
   try {
     await Location.startLocationUpdatesAsync(TELEMETRY_TASK_NAME, {
-      accuracy: Location.Accuracy.High,
+      accuracy: Location.Accuracy.BestForNavigation,
       timeInterval: TELEMETRY_MOVING_INTERVAL_MS,
       distanceInterval: TELEMETRY_DISTANCE_M,
       deferredUpdatesInterval: TELEMETRY_STATIONARY_INTERVAL_MS,
@@ -83,7 +83,7 @@ export async function startTelemetry(employeeId: string): Promise<boolean> {
 
   try {
     const loc = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
+      accuracy: Location.Accuracy.BestForNavigation,
     });
     await sendLocationPing(employeeId, loc, "mobile_gps");
   } catch {

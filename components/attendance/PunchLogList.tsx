@@ -2,6 +2,7 @@ import { FlatList, Text, View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { colors } from "@/constants/theme";
+import { formatPktDate, formatPktTime } from "@/lib/pktTime";
 import type { AttendanceLog } from "@/types";
 
 function statusLabel(log: AttendanceLog) {
@@ -78,7 +79,7 @@ export function PunchLogList({ logs }: { logs: AttendanceLog[] }) {
                 <StatusBadge label={statusLabel(item)} tone={statusTone(item)} />
               </View>
               <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                {when.toLocaleDateString()} · {when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                {formatPktDate(when)} · {formatPktTime(when)}
               </Text>
             </View>
             <Text style={{ color: colors.text, marginTop: 8, fontWeight: "600" }}>

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
+import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -87,19 +88,30 @@ export default function JobDetailScreen() {
     const { status } = await Location.requestForegroundPermissionsAsync();
     let lat: number | undefined;
     let lng: number | undefined;
+    let accuracy: number | null | undefined;
+    let mocked: boolean | undefined;
+    let gpsTimestamp: string | undefined;
     if (status === "granted") {
-      // Job actions (arrive/start/complete) are location proof — use the
-      // same High accuracy as attendance instead of the Balanced default.
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-      lat = loc.coords.latitude;
-      lng = loc.coords.longitude;
+      // Job actions (arrive/start/complete) are location proof — capture a
+      // pinpoint fix (waits briefly for ≤30 m accuracy) and send its TRUE
+      // accuracy radius + mocked flag with the coordinates.
+      const loc = await getPinpointFix().catch(() => null);
+      if (loc) {
+        lat = loc.coords.latitude;
+        lng = loc.coords.longitude;
+        const wire = fixWireFields(loc);
+        accuracy = wire.accuracy;
+        mocked = wire.mocked;
+        gpsTimestamp = new Date(loc.timestamp || Date.now()).toISOString();
+      }
     }
     await mutation.mutateAsync({
       action,
       lat,
       lng,
+      accuracy,
+      mocked,
+      gpsTimestamp,
       actor: employee?.name ?? "Technician",
     });
   }
