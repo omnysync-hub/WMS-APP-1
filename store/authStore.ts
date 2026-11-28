@@ -158,6 +158,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // employee id): face setup is a one-time enrolment and must not re-ask
     // after every logout/login. The cache is cleared on account switch
     // (setSession) and on a forced session reset (hydrate with a bad token).
+    // Tracking is on-shift only and tied to this session: clear the
+    // on-shift flag and stop location updates on logout.
+    try {
+      const { setOnShiftFlag, stopTelemetry } = await import("@/services/telemetryService");
+      await setOnShiftFlag(false);
+      await stopTelemetry();
+    } catch {
+      /* best-effort */
+    }
     await SecureStore.deleteItemAsync(KEY_TOKEN);
     await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
     await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});

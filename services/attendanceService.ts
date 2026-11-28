@@ -26,6 +26,35 @@ export async function fetchAttendance(employeeId: string): Promise<AttendanceLog
   return logs;
 }
 
+/**
+ * Is the technician on shift right now, per the server's attendance record?
+ * Uses the exact classification the attendance screen renders: today's
+ * latest punch decides — a punch exists and it is not a check-out → on
+ * shift; no punch today or latest is a check-out → off shift.
+ * Returns null when the state can't be fetched (offline) so callers can
+ * fall back to their persisted state instead of guessing.
+ */
+export async function fetchTodayOnShift(employeeId: string): Promise<boolean | null> {
+  try {
+    const logs = await fetchAttendance(employeeId);
+    const todayStr = new Date().toDateString();
+    const today = logs
+      .filter((l) => new Date(l.timestamp).toDateString() === todayStr)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    const latest = today[0];
+    if (!latest) return false;
+    const isCheckOut = Boolean(
+      latest.notes?.includes("[CHECK_OUT]") ||
+        latest.type?.toLowerCase() === "check_out" ||
+        latest.notes?.toLowerCase().includes("check out") ||
+        latest.notes?.toLowerCase().includes("clock out")
+    );
+    return !isCheckOut;
+  } catch {
+    return null;
+  }
+}
+
 export { distanceMeters } from "@/lib/geofence";
 
 export type NearestZoneResult = {

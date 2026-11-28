@@ -14,4 +14,12 @@ export const TELEMETRY_MOVING_SPEED_MS = 0.5;
 
 export const TELEMETRY_TASK_NAME = "WORKMAN_LOCATION_TELEMETRY";
 export const KEY_TELEMETRY_EMPLOYEE = "wms_telemetry_employee_id";
+/**
+ * Persisted on-shift flag ("1" = on shift). Location tracking runs ONLY
+ * while this is set: it is written on clock-in, cleared on clock-out, and
+ * reconciled against the server's attendance state on launch/login — so a
+ * device reboot mid-shift resumes tracking and a restart after clock-out
+ * does not.
+ */
+export const KEY_ON_SHIFT = "wms_on_shift";
 export const KEY_LOCATION_FLOW_DONE = "wms_location_flow_done";

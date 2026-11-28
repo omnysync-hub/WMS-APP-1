@@ -9,11 +9,16 @@ import {
   TELEMETRY_TASK_NAME,
 } from "@/constants/location";
 import {
+  getOnShiftFlag,
   isTelemetryTaskRegistered,
   sendLocationPing,
   setCachedTelemetryEmployee,
+  setOnShiftFlag,
 } from "@/services/telemetryBackgroundTask";
 import { getLocationPermState } from "@/services/locationPermissions";
+import { fetchTodayOnShift } from "@/services/attendanceService";
+
+export { getOnShiftFlag, setOnShiftFlag };
 
 /**
  * Start background location updates for a technician.
@@ -108,9 +113,44 @@ export async function stopTelemetry() {
   }
 }
 
-/** Resume tracking after app hydrate if technician + permissions still granted. */
+/**
+ * Resume tracking after app hydrate if technician + permissions still
+ * granted — and ONLY while on shift (persisted flag). A restart after
+ * clock-out must not resume tracking.
+ */
 export async function resumeTelemetryIfPossible(employeeId: string): Promise<boolean> {
   const perms = await getLocationPermState();
   if (!perms.trackingReady) return false;
+  if (!(await getOnShiftFlag())) return false;
   return startTelemetry(employeeId);
+}
+
+/**
+ * Apply a known shift state to the tracking lifecycle: clock-in starts
+ * tracking, clock-out stops it, and the persisted flag follows so restarts
+ * and reboots land in the same state.
+ */
+export async function applyShiftState(employeeId: string, onShift: boolean): Promise<void> {
+  if (onShift) {
+    await setOnShiftFlag(true);
+    await startTelemetry(employeeId).catch(() => false);
+  } else {
+    await setOnShiftFlag(false);
+    await stopTelemetry().catch(() => {});
+  }
+}
+
+/**
+ * Reconcile tracking with the server's attendance state (used on launch,
+ * login, and after the permission flow). When the server state can't be
+ * fetched (offline), fall back to the persisted flag: mid-shift restarts
+ * resume, post-clock-out restarts stay stopped.
+ */
+export async function reconcileTelemetryWithServer(employeeId: string): Promise<void> {
+  const onShift = await fetchTodayOnShift(employeeId);
+  if (onShift === null) {
+    await resumeTelemetryIfPossible(employeeId);
+    return;
+  }
+  await applyShiftState(employeeId, onShift);
 }

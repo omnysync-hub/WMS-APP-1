@@ -18,6 +18,7 @@ import {
   submitAttendancePunch,
 } from "@/services/attendanceService";
 import { evaluateCheckInFace, warmFaceModels } from "@/services/face/pipeline";
+import { applyShiftState } from "@/services/telemetryService";
 import {
   fetchEnrollmentStatus,
   hydrateEnrollmentEmbedding,
@@ -228,6 +229,12 @@ export default function AttendanceScreen() {
           detail: `${result.message}${staleHint}`,
         });
         return;
+      }
+
+      // The punch was recorded (accepted or accepted-but-flagged): location
+      // tracking follows the shift — clock-in starts it, clock-out stops it.
+      if (employee?.id) {
+        void applyShiftState(employee.id, !isCheckOutAction);
       }
 
       setShowBackupVerification(false);

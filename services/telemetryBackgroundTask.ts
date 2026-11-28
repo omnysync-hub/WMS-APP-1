@@ -8,10 +8,37 @@ import * as SecureStore from "expo-secure-store";
 import * as Battery from "expo-battery";
 import { api } from "@/services/api";
 import {
+  KEY_ON_SHIFT,
   KEY_TELEMETRY_EMPLOYEE,
   TELEMETRY_MOVING_SPEED_MS,
   TELEMETRY_TASK_NAME,
 } from "@/constants/location";
+
+/**
+ * On-shift flag (SecureStore). Tracking is on-shift only: set at clock-in,
+ * cleared at clock-out / when the server reports off-shift. The background
+ * task consults it before sending anything, so a task that outlives its
+ * shift (OS restart race, missed stop) goes silent instead of pinging.
+ */
+export async function getOnShiftFlag(): Promise<boolean> {
+  try {
+    return (await SecureStore.getItemAsync(KEY_ON_SHIFT)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function setOnShiftFlag(on: boolean): Promise<void> {
+  try {
+    if (on) {
+      await SecureStore.setItemAsync(KEY_ON_SHIFT, "1");
+    } else {
+      await SecureStore.deleteItemAsync(KEY_ON_SHIFT);
+    }
+  } catch {
+    /* storage unavailable — server gate still enforces the rule */
+  }
+}
 
 /**
  * Battery as a 0..1 fraction — the ERP's storage format (its web UI and
@@ -44,7 +71,7 @@ export async function sendLocationPing(
   const speed = loc.coords.speed ?? 0;
   const isMoving = speed > TELEMETRY_MOVING_SPEED_MS;
   const batteryLevel = await readBattery01();
-  await api.sendTelemetry({
+  const res = (await api.sendTelemetry({
     employeeId,
     lat: loc.coords.latitude,
     lng: loc.coords.longitude,
@@ -54,7 +81,20 @@ export async function sendLocationPing(
     speed,
     source,
     timestamp: new Date(loc.timestamp || Date.now()).toISOString(),
-  });
+  })) as { isShiftActive?: boolean; queued?: boolean } | undefined;
+
+  // Server says off shift (e.g. clock-out happened on another surface, or
+  // this device missed it): honour it immediately — clear the flag and stop
+  // tracking. A queued/offline response carries no verdict and is ignored.
+  if (res && !res.queued && res.isShiftActive === false) {
+    await setOnShiftFlag(false);
+    try {
+      const { stopTelemetry } = await import("@/services/telemetryService");
+      await stopTelemetry();
+    } catch {
+      /* stop is best-effort; the flag already blocks further pings */
+    }
+  }
 }
 
 TaskManager.defineTask(TELEMETRY_TASK_NAME, async ({ data, error }) => {
@@ -65,6 +105,10 @@ TaskManager.defineTask(TELEMETRY_TASK_NAME, async ({ data, error }) => {
     if (employeeId) inMemoryEmployeeId = employeeId;
   }
   if (!employeeId) return;
+
+  // On-shift only: no flag → no pings, no piggyback work. The flag is the
+  // local source of truth between reconciliations (launch/login/punch).
+  if (!(await getOnShiftFlag())) return;
 
   const locations = (data as { locations?: Location.LocationObject[] } | undefined)
     ?.locations;

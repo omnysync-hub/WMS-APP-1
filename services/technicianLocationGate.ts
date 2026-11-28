@@ -7,7 +7,7 @@ import {
   markLocationFlowCompleted,
   requestTechnicianLocationPermissions,
 } from "@/services/locationPermissions";
-import { resumeTelemetryIfPossible, startTelemetry } from "@/services/telemetryService";
+import { reconcileTelemetryWithServer } from "@/services/telemetryService";
 import { registerForPushNotifications } from "@/services/pushNotificationService";
 
 /** @deprecated Policy screen removed — kept so old links don't crash. */
@@ -15,7 +15,8 @@ export const LOCATION_DISCLOSURE_HREF = "/(tabs)/dashboard" as Href;
 
 /**
  * Raw OS permission prompts only (no in-app policy screen).
- * Location → notifications → camera, then start tracking if location granted.
+ * Location → notifications → camera, then reconcile tracking with the
+ * server's attendance state (tracking itself runs on-shift only).
  */
 export async function requestEssentialTechnicianPermissions(
   employeeId: string
@@ -49,7 +50,9 @@ export async function requestEssentialTechnicianPermissions(
 
   await markLocationFlowCompleted(employeeId);
   if (perms.trackingReady) {
-    await startTelemetry(employeeId);
+    // Permissions are granted — but tracking itself is on-shift only, so
+    // start/stop follows the server's attendance state, not the login.
+    await reconcileTelemetryWithServer(employeeId);
   }
 }
 
@@ -67,7 +70,7 @@ export async function prepareTechnicianLocation(
       /* ignore */
     }
     await markLocationFlowCompleted(employeeId);
-    await startTelemetry(employeeId);
+    await reconcileTelemetryWithServer(employeeId);
     try {
       await registerForPushNotifications(employeeId);
     } catch {
@@ -83,7 +86,9 @@ export async function resumeTechnicianLocationOnLaunch(employeeId: string) {
   if (!perms.trackingReady) {
     await requestEssentialTechnicianPermissions(employeeId);
   } else {
-    await resumeTelemetryIfPossible(employeeId);
+    // Reconcile with the server's attendance state: on shift → tracking
+    // runs (covers reboots mid-shift); off shift → tracking stays stopped.
+    await reconcileTelemetryWithServer(employeeId);
   }
   return { needsDisclosure: false as const };
 }
