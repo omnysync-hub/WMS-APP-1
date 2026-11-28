@@ -87,16 +87,37 @@ function fsPath(uri: string) {
   return uri.replace(/^file:\/\//, "");
 }
 
+let sessionsPromise: Promise<void> | null = null;
+
 export async function ensureFaceSessions() {
   if (mockEnabled()) return { mock: true as const };
   if (embedSession && livenessSession) return { mock: false as const };
 
-  await assertModelFile(embedPath(), "MobileFaceNet");
-  await assertModelFile(livenessPath(), "Anti-spoof");
-
-  const ORT = loadOrt();
-  embedSession = await ORT.InferenceSession.create(fsPath(embedPath()));
-  livenessSession = await ORT.InferenceSession.create(fsPath(livenessPath()));
+  // Single-flight: runEmbedding/runLiveness may call this concurrently (the
+  // check-in pipeline now runs both inferences in parallel) and a warm-up
+  // call may race them — all callers must share ONE creation, otherwise
+  // duplicate native sessions leak. The two independent sessions are also
+  // created in parallel instead of sequentially.
+  if (!sessionsPromise) {
+    sessionsPromise = (async () => {
+      await Promise.all([
+        assertModelFile(embedPath(), "MobileFaceNet"),
+        assertModelFile(livenessPath(), "Anti-spoof"),
+      ]);
+      const ORT = loadOrt();
+      const [embed, live] = await Promise.all([
+        ORT.InferenceSession.create(fsPath(embedPath())),
+        ORT.InferenceSession.create(fsPath(livenessPath())),
+      ]);
+      embedSession = embed;
+      livenessSession = live;
+    })().catch((e) => {
+      // Allow a later retry instead of caching a failed creation forever.
+      sessionsPromise = null;
+      throw e;
+    });
+  }
+  await sessionsPromise;
   return { mock: false as const };
 }
 

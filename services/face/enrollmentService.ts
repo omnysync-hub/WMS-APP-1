@@ -29,6 +29,7 @@ export async function fetchEnrollmentStatus(employeeId: string) {
     hasEmbedding: boolean;
     enrollmentCount?: number;
     enrolledAt?: string;
+    /** ERP GET /enrollment returns this; attendance screen uses it to offer re-registration. */
     allowFaceReenrollment?: boolean;
   };
 }

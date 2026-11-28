@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import {
   Camera,
+  CommonResolutions,
   useCameraDevice,
   useCameraPermission,
   usePhotoOutput,
@@ -119,6 +120,14 @@ export function FaceCaptureCamera({
   const device = useCameraDevice("front");
   const { hasPermission, requestPermission } = useCameraPermission();
   const photoOutput = usePhotoOutput({
+    // Cap the capture at ~0.8MP. With no target the sensor default is up to
+    // 12MP, and the face pipeline then JPEG-decodes that full frame in pure
+    // JS (jpeg-js) only to downscale it to a 960px working image for 80/112px
+    // model crops — the single biggest cost in a punch (~1.5s decode + ~0.4s
+    // EXIF rotate at 12MP vs ~0.15s total at this size in benchmarks).
+    // HD_4_3's 1024px long edge still lands on the same 960px working image,
+    // so model inputs, quality gates and match behaviour are unchanged.
+    targetResolution: CommonResolutions.HD_4_3,
     containerFormat: "jpeg",
     qualityPrioritization: "speed",
     quality: 0.6,

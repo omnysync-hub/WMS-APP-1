@@ -19,6 +19,17 @@ import { assertEmbeddingDim } from "@/services/face/math";
 const legacyKeyFor = (employeeId: string) => `wms_face_emb_${employeeId}`;
 const aesKeyFor = (employeeId: string) => `wms_face_emb_aes_${employeeId}`;
 
+/**
+ * In-memory copy of the decrypted template. hydrateEnrollmentEmbedding is
+ * called at login, on every Attendance mount, and again on the punch path
+ * when the screen's ref is empty — without this, each call re-reads the
+ * cipher file, hits SecureStore for the AES key, decrypts and JSON-parses
+ * 512 floats. The memo is written by every cache write and dropped by
+ * clearCachedEnrollmentEmbedding, so it can never serve a stale template
+ * after (re-)enrollment in this process.
+ */
+const memoryCache = new Map<string, number[]>();
+
 function cipherPath(employeeId: string) {
   return `${FileSystem.documentDirectory}wms_face_emb_${employeeId}.bin`;
 }
@@ -60,6 +71,7 @@ export async function cacheEnrollmentEmbedding(
   embedding: number[]
 ) {
   assertEmbeddingDim(embedding);
+  memoryCache.set(employeeId, embedding);
   const json = JSON.stringify(embedding);
   const key = await getOrCreateAesKey(employeeId);
   const cipherHex = encryptUtf8(key, json);
@@ -73,6 +85,9 @@ export async function cacheEnrollmentEmbedding(
 export async function getCachedEnrollmentEmbedding(
   employeeId: string
 ): Promise<number[] | null> {
+  const memo = memoryCache.get(employeeId);
+  if (memo) return memo;
+
   // Preferred: encrypted file + SecureStore key
   try {
     const path = cipherPath(employeeId);
@@ -86,6 +101,7 @@ export async function getCachedEnrollmentEmbedding(
       const json = decryptUtf8(hexToBytes(keyHex), cipherHex);
       const vec = JSON.parse(json) as number[];
       if (Array.isArray(vec) && vec.length === FACE_THRESHOLDS.embeddingDim) {
+        memoryCache.set(employeeId, vec);
         return vec;
       }
     }
@@ -109,6 +125,7 @@ export async function getCachedEnrollmentEmbedding(
 }
 
 export async function clearCachedEnrollmentEmbedding(employeeId: string) {
+  memoryCache.delete(employeeId);
   await SecureStore.deleteItemAsync(legacyKeyFor(employeeId)).catch(() => {});
   await SecureStore.deleteItemAsync(aesKeyFor(employeeId)).catch(() => {});
   const path = cipherPath(employeeId);

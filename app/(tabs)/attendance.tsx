@@ -17,7 +17,7 @@ import {
   getStableDeviceId,
   submitAttendancePunch,
 } from "@/services/attendanceService";
-import { evaluateCheckInFace } from "@/services/face/pipeline";
+import { evaluateCheckInFace, warmFaceModels } from "@/services/face/pipeline";
 import {
   fetchEnrollmentStatus,
   hydrateEnrollmentEmbedding,
@@ -81,6 +81,13 @@ export default function AttendanceScreen() {
     void refreshLocation();
     setSessionZones(null);
     void loadZones(true).catch(() => {});
+    // Warm the ONNX sessions NOW, while the user reads the screen — session
+    // creation (two native InferenceSession.create calls) otherwise lands
+    // inside the first punch's face evaluation, after the photo is taken.
+    // ensureFaceSessions is single-flight + memoised, so this is a no-op
+    // once warm. Failures are swallowed here: the punch path surfaces the
+    // real "models missing" error if creation genuinely cannot succeed.
+    void warmFaceModels().catch(() => {});
     if (employee?.id) {
       void hydrateEnrollmentEmbedding(employee.id)
         .then((emb) => {
@@ -263,6 +270,9 @@ export default function AttendanceScreen() {
   async function openCameraFlow(pType: "CHECK_IN" | "CHECK_OUT" = "CHECK_IN") {
     setTargetPunchType(pType);
     setLastResultBanner(null);
+    // Second warm-up trigger: covers landing on this screen before the mount
+    // effect's warm-up finished — blink + 550ms hold time hides the rest.
+    void warmFaceModels().catch(() => {});
     if (!coords) {
       setLastResultBanner({
         kind: "error",

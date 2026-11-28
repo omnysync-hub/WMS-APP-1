@@ -4,7 +4,22 @@ import * as SecureStore from "expo-secure-store";
 
 const DEVICE_ID_KEY = "wms_device_id";
 
-export async function getDeviceIdentity() {
+let identityPromise: Promise<{ deviceId: string; deviceName: string }> | null =
+  null;
+
+/** Memoised: the device id is stable for the life of the install, but every
+ * punch (and login) otherwise pays a SecureStore round-trip for it. */
+export function getDeviceIdentity() {
+  if (!identityPromise) {
+    identityPromise = loadDeviceIdentity().catch((e) => {
+      identityPromise = null;
+      throw e;
+    });
+  }
+  return identityPromise;
+}
+
+async function loadDeviceIdentity() {
   let deviceId = await SecureStore.getItemAsync(DEVICE_ID_KEY);
   if (!deviceId) {
     deviceId = Crypto.randomUUID();

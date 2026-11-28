@@ -104,7 +104,12 @@ function rotateRgb(img: RgbImage, orientation: number): RgbImage {
 }
 
 /** Load a local JPEG into upright RGB (applies EXIF orientation).
- * Downscales so long edge ≤ 960 — enough for 80/112 face crops, much faster. */
+ * Downscales so long edge ≤ 960 — enough for 80/112 face crops, much faster.
+ * Downscale runs BEFORE the EXIF rotate: rotating a full-res frame is a
+ * per-pixel JS loop (~0.4s at 12MP in local benchmarks) while rotating the
+ * ≤960px working image is ~10ms, and the resulting geometry is identical
+ * (nearest-neighbour sampling differs by <1 source pixel — irrelevant for
+ * the 80/112px model crops taken from the result). */
 export async function loadJpegRgb(uri: string): Promise<RgbImage> {
   const path = uri.startsWith("file://") ? uri : `file://${uri}`;
   const b64 = await FileSystem.readAsStringAsync(path, {
@@ -121,11 +126,11 @@ export async function loadJpegRgb(uri: string): Promise<RgbImage> {
     rgb[j + 1] = decoded.data[i + 1];
     rgb[j + 2] = decoded.data[i + 2];
   }
-  const upright = rotateRgb(
+  const small = downscaleRgb(
     { width: decoded.width, height: decoded.height, data: rgb },
-    orientation
+    960
   );
-  return downscaleRgb(upright, 960);
+  return rotateRgb(small, orientation);
 }
 
 function downscaleRgb(img: RgbImage, maxEdge: number): RgbImage {

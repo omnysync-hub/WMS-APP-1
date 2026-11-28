@@ -112,7 +112,14 @@ export async function evaluateCheckInFace(opts: {
       return { ok: false, reason: "quality", message: q.message };
     }
 
-    const live = await livenessPrepared(shot);
+    // Liveness and embedding are independent inferences on the same prepared
+    // shot (different ONNX sessions) — run them concurrently instead of
+    // back-to-back. Every gate below still applies in the same order with the
+    // same thresholds; only the wall-clock overlap changes.
+    const [live, embedding] = await Promise.all([
+      livenessPrepared(shot),
+      embedPrepared(shot),
+    ]);
     logFaceScores({
       outcome: "liveness_raw",
       liveness: live.liveness,
@@ -148,7 +155,6 @@ export async function evaluateCheckInFace(opts: {
       }
     }
 
-    const embedding = await embedPrepared(shot);
     const cosine = cosineSimilarity(embedding, opts.enrolledEmbedding);
     logFaceScores({
       outcome: "match_raw",
