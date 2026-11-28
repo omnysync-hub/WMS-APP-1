@@ -35,6 +35,16 @@ export async function markLocationFlowCompleted(employeeId: string): Promise<voi
 
 /**
  * Request foreground then background via raw OS dialogs (no in-app policy UI).
+ *
+ * Android 11+ (API 30+): the runtime dialog for ACCESS_BACKGROUND_LOCATION
+ * never offers "Allow all the time" (it only re-offers "While using the
+ * app" / "Only this time" / "Don't allow"), so firing it can never succeed —
+ * background must be granted from the app's system Settings page instead.
+ * On Android 11+ this therefore stops after the foreground request and the
+ * enforcement gate guides the user through Settings. On Android 10 the
+ * dialog CAN grant "all the time", and on iOS
+ * requestBackgroundPermissionsAsync() is the correct "Always" upgrade
+ * prompt, so both still request background here.
  */
 export async function requestTechnicianLocationPermissions(): Promise<LocationPermState> {
   const fg = await Location.requestForegroundPermissionsAsync();
@@ -42,13 +52,46 @@ export async function requestTechnicianLocationPermissions(): Promise<LocationPe
     return getLocationPermState();
   }
 
-  // Android 10+: must request background as a separate step after foreground
+  if (backgroundPermissionNeedsSettings()) {
+    return getLocationPermState();
+  }
+
+  // Android 10: must request background as a separate step after foreground
   if (Platform.OS === "android") {
     await new Promise((r) => setTimeout(r, 350));
   }
 
   await Location.requestBackgroundPermissionsAsync();
   return getLocationPermState();
+}
+
+/** Request ONLY the foreground permission via the runtime dialog. */
+export async function requestForegroundLocationPermission(): Promise<LocationPermState> {
+  await Location.requestForegroundPermissionsAsync();
+  return getLocationPermState();
+}
+
+/**
+ * Request ONLY the background permission via the OS flow. Only meaningful
+ * where that flow can actually grant it: Android 10's runtime dialog, or
+ * iOS's "Always" upgrade prompt. On Android 11+ use Settings instead —
+ * see backgroundPermissionNeedsSettings().
+ */
+export async function requestBackgroundLocationPermission(): Promise<LocationPermState> {
+  await Location.requestBackgroundPermissionsAsync();
+  return getLocationPermState();
+}
+
+/**
+ * True when "Allow all the time" can ONLY be granted from the app's system
+ * Settings page: Android 11+ (API 30+) never offers it in a runtime dialog.
+ */
+export function backgroundPermissionNeedsSettings(): boolean {
+  return (
+    Platform.OS === "android" &&
+    typeof Platform.Version === "number" &&
+    Platform.Version >= 30
+  );
 }
 
 export function openAppLocationSettings() {
@@ -60,7 +103,10 @@ export type LocationEnforcementState = {
   foregroundGranted: boolean;
   backgroundGranted: boolean;
   permissionGranted: boolean;
+  /** True only when BOTH permission prompts can still be shown. */
   canAskAgain: boolean;
+  foregroundCanAskAgain: boolean;
+  backgroundCanAskAgain: boolean;
   isReady: boolean;
 };
 
@@ -72,12 +118,16 @@ export async function checkLocationEnforcement(): Promise<LocationEnforcementSta
     const foregroundGranted = fg.status === Location.PermissionStatus.GRANTED;
     const backgroundGranted = bg.status === Location.PermissionStatus.GRANTED;
     const permissionGranted = foregroundGranted && backgroundGranted;
+    const foregroundCanAskAgain = fg.canAskAgain !== false;
+    const backgroundCanAskAgain = bg.canAskAgain !== false;
     return {
       servicesEnabled,
       foregroundGranted,
       backgroundGranted,
       permissionGranted,
-      canAskAgain: fg.canAskAgain !== false || bg.canAskAgain !== false,
+      canAskAgain: foregroundCanAskAgain && backgroundCanAskAgain,
+      foregroundCanAskAgain,
+      backgroundCanAskAgain,
       isReady: servicesEnabled && permissionGranted,
     };
   } catch {
@@ -87,6 +137,8 @@ export async function checkLocationEnforcement(): Promise<LocationEnforcementSta
       backgroundGranted: false,
       permissionGranted: false,
       canAskAgain: true,
+      foregroundCanAskAgain: true,
+      backgroundCanAskAgain: true,
       isReady: false,
     };
   }

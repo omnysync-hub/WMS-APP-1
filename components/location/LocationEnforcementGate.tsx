@@ -13,10 +13,12 @@ import {
 import { MapPin, RefreshCw, Settings, ShieldAlert, CheckCircle2, AlertTriangle } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import {
+  backgroundPermissionNeedsSettings,
   checkLocationEnforcement,
   enableDeviceLocationProvider,
   openAppLocationSettings,
-  requestTechnicianLocationPermissions,
+  requestBackgroundLocationPermission,
+  requestForegroundLocationPermission,
   type LocationEnforcementState,
 } from "@/services/locationPermissions";
 import { resumeTelemetryIfPossible } from "@/services/telemetryService";
@@ -34,6 +36,8 @@ export function LocationEnforcementGate() {
     backgroundGranted: true,
     permissionGranted: true,
     canAskAgain: true,
+    foregroundCanAskAgain: true,
+    backgroundCanAskAgain: true,
     isReady: true,
   });
   const [checking, setChecking] = useState(false);
@@ -102,13 +106,40 @@ export function LocationEnforcementGate() {
     setTimeout(() => void verify(), 2500);
   };
 
+  // Two-step permission flow. Step 1 (foreground, "While using the app") is
+  // granted from the normal runtime dialog. Step 2 (background, "Allow all
+  // the time") can NEVER be granted from that dialog on Android 11+ — the
+  // dialog only re-offers "While using the app" — so on Android 11+ the
+  // button must deep-link to the app's system Settings page instead. On
+  // Android 10 the dialog can still grant it, and on iOS
+  // requestBackgroundPermissionsAsync() shows the "Always" upgrade prompt;
+  // both use the dialog unless the OS says the prompt can't be shown again,
+  // in which case Settings is the only path there too.
+  const needsBackgroundStep = state.foregroundGranted && !state.backgroundGranted;
+  const backgroundViaSettings =
+    needsBackgroundStep &&
+    (backgroundPermissionNeedsSettings() || !state.backgroundCanAskAgain);
+  const foregroundViaSettings = !state.foregroundGranted && !state.foregroundCanAskAgain;
+  const settingsStep = backgroundViaSettings || foregroundViaSettings;
+
   const handleGrantPermission = async () => {
     void haptic.press();
-    if (state.canAskAgain) {
-      await requestTechnicianLocationPermissions();
-      void verify();
-    } else {
+    if (!state.foregroundGranted) {
+      // Step 1: foreground permission.
+      if (state.foregroundCanAskAgain) {
+        await requestForegroundLocationPermission();
+        void verify();
+      } else {
+        openAppLocationSettings();
+      }
+      return;
+    }
+    // Step 2: foreground granted, background ("All the time") missing.
+    if (backgroundViaSettings) {
       openAppLocationSettings();
+    } else {
+      await requestBackgroundLocationPermission();
+      void verify();
     }
   };
 
@@ -219,9 +250,13 @@ export function LocationEnforcementGate() {
                 marginTop: 10,
               }}
             >
-              Workman Mobile requires real-time device location (GPS) to be active at all times. In
-              accordance with company policy, job orders, attendance, and dispatch functions are
-              locked until location is enabled.
+              Workman Mobile tracks your device location (GPS) only while you are on shift —
+              from attendance clock-in to clock-out — for job dispatch, arrival verification
+              and field safety. Tracking stops when you clock out. In accordance with company
+              policy, job orders, attendance, and dispatch functions are locked until location
+              is enabled. Android requires the "Allow all the time" permission so on-shift
+              tracking keeps working while your phone is locked or the app is in the
+              background.
             </Text>
           </View>
 
@@ -301,10 +336,10 @@ export function LocationEnforcementGate() {
                 </Text>
                 <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
                   {state.permissionGranted
-                    ? "Allowed all the time (Background + Locked)"
+                    ? "Allowed all the time — used only while you are on shift"
                     : state.foregroundGranted && !state.backgroundGranted
-                    ? "Requires 'Allow all the time' for background & locked tracking"
-                    : "Permission not granted to the app"}
+                    ? "Step 2 of 2: 'Allow all the time' is still needed so on-shift tracking works with the phone locked"
+                    : "Step 1 of 2: permission not granted to the app yet"}
                 </Text>
               </View>
 
@@ -340,6 +375,48 @@ export function LocationEnforcementGate() {
             </View>
           </View>
 
+          {/* Settings-step instructions: shown when the remaining step can
+              only be completed in the system Settings page, so the
+              technician knows exactly what to tap there and that the app
+              unlocks by itself when they come back. */}
+          {settingsStep && (
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderRadius: radius.md,
+                padding: space.md,
+                borderWidth: 1.5,
+                borderColor: colors.primary,
+                marginBottom: 24,
+              }}
+            >
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, marginBottom: 8 }}>
+                {backgroundViaSettings
+                  ? "Finish in Settings — 30 seconds"
+                  : "Allow location in Settings"}
+              </Text>
+              {[
+                "Tap the green button below — it opens this app's Settings page.",
+                "Tap Permissions, then Location.",
+                "Choose “Allow all the time”.",
+                "Come back to this app — it checks again automatically and unlocks.",
+              ].map((line, i) => (
+                <Text
+                  key={i}
+                  style={{ color: colors.textDim, fontSize: 13, lineHeight: 20, marginTop: i === 0 ? 0 : 4 }}
+                >
+                  {`${i + 1}. ${line}`}
+                </Text>
+              ))}
+              {backgroundViaSettings && Platform.OS === "android" && (
+                <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+                  Android does not offer "Allow all the time" in the pop-up dialog — Settings is
+                  the only place it can be switched on.
+                </Text>
+              )}
+            </View>
+          )}
+
           {/* Action Buttons */}
           <View style={{ gap: 12 }}>
             {!state.servicesEnabled && (
@@ -356,10 +433,12 @@ export function LocationEnforcementGate() {
               <Button
                 title={
                   !state.foregroundGranted
-                    ? "Grant location permission"
-                    : state.canAskAgain
-                    ? "Allow location 'All the time'"
-                    : "Open settings & choose 'Allow all the time'"
+                    ? state.foregroundCanAskAgain
+                      ? "Grant location permission"
+                      : "Open Settings to allow location"
+                    : backgroundViaSettings
+                    ? "Open Settings — set 'Allow all the time'"
+                    : "Allow location 'All the time'"
                 }
                 size="lg"
                 onPress={handleGrantPermission}
