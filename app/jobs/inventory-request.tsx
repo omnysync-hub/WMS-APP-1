@@ -97,7 +97,10 @@ export default function InventoryRequestModal() {
 
       const results = [];
       for (const line of lines) {
-        const qty = Math.max(1, Number(line.qty) || 1);
+        const qty = parseFloat(line.qty);
+        if (isNaN(qty) || qty <= 0) {
+          throw new Error(`Please enter a valid quantity greater than 0 for ${line.label}`);
+        }
         const res = await requestJobInventory(jobId, {
           technicianId: employee.id,
           item: line.label,
@@ -140,16 +143,29 @@ export default function InventoryRequestModal() {
   function updateQty(id: string, delta: number) {
     void haptic.select();
     setSelected((prev) => {
-      const cur = Math.max(1, Number(prev[id] || 1) + delta);
-      return { ...prev, [id]: String(cur) };
+      const cur = parseFloat(prev[id] || "1");
+      const current = isNaN(cur) ? 1 : cur;
+      let next: number;
+      if (delta > 0) {
+        const step = current < 1 ? 0.5 : 1;
+        next = Math.round((current + step) * 100) / 100;
+      } else {
+        const step = current <= 1 ? 0.5 : 1;
+        next = Math.max(0.1, Math.round((current - step) * 100) / 100);
+      }
+      return { ...prev, [id]: String(next) };
     });
   }
 
   function setQtyDirect(id: string, text: string) {
-    const sanitized = text.replace(/[^\d]/g, "");
+    let sanitized = text.replace(/[^0-9.]/g, "");
+    const parts = sanitized.split(".");
+    if (parts.length > 2) {
+      sanitized = parts[0] + "." + parts.slice(1).join("");
+    }
     setSelected((prev) => ({
       ...prev,
-      [id]: sanitized || "1",
+      [id]: sanitized,
     }));
   }
 
@@ -368,9 +384,15 @@ export default function InventoryRequestModal() {
                       <TextInput
                         value={qtyVal}
                         onChangeText={(t) => setQtyDirect(p.id, t)}
-                        keyboardType="number-pad"
+                        onBlur={() => {
+                          const parsed = parseFloat(selected[p.id] || "");
+                          if (isNaN(parsed) || parsed <= 0) {
+                            setQtyDirect(p.id, "1");
+                          }
+                        }}
+                        keyboardType="decimal-pad"
                         style={{
-                          width: 50,
+                          minWidth: 54,
                           height: 32,
                           backgroundColor: colors.surface,
                           color: colors.text,
@@ -380,6 +402,7 @@ export default function InventoryRequestModal() {
                           fontSize: 14,
                           borderWidth: 1,
                           borderColor: colors.border,
+                          paddingHorizontal: 4,
                           paddingVertical: 0,
                         }}
                       />
