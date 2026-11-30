@@ -57,7 +57,6 @@ export type JobItem = {
   itemType?: string;
   category?: string;
   sku?: string;
-  unit?: string;
 };
 
 export type JobDiscountRequest = {
@@ -154,8 +153,6 @@ export type Job = {
     id?: string;
     item?: string;
     qtyRequested?: number;
-    qtyIssued?: number;
-    unit?: string;
     status?: string;
   }[];
   expenseClaims?: {
@@ -166,6 +163,8 @@ export type Job = {
     allocationGroupId?: string | null;
     /** Hosted receipt URL or inline data:image photo attached to the expense. */
     receiptUrl?: string | null;
+    /** Auto-expense provenance: "auto_food" | "auto_petrol"; null/absent for manual claims. */
+    source?: string | null;
     status?: string | null;
     createdAt?: string | null;
   }[];

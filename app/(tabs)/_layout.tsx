@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
-import { LayoutDashboard, Briefcase, Receipt, Clock, CalendarDays, User } from "lucide-react-native";
+import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, User } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
 import { colors } from "@/constants/theme";
@@ -65,6 +65,14 @@ export default function TabLayout() {
           title: "Expenses",
           tabBarIcon: ({ color }) => <Receipt color={color} size={25} />,
           href: isTechnician ? ("/expenses" as never) : null,
+        }}
+      />
+      <Tabs.Screen
+        name="meter"
+        options={{
+          title: "Meter",
+          tabBarIcon: ({ color }) => <Gauge color={color} size={25} />,
+          href: isTechnician ? ("/meter" as never) : null,
         }}
       />
       <Tabs.Screen

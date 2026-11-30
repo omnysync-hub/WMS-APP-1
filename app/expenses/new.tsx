@@ -31,8 +31,18 @@ type Draft = {
   receiptPhotos: string[];
 };
 
-const CATEGORIES = ["Food", "Fuel", "Parking & Tolls", "Transport", "Materials", "Lodging", "Communication", "Other"] as const;
+const CATEGORIES = ["Food", "Fuel", "Commission", "Parking & Tolls", "Transport", "Materials", "Lodging", "Communication", "Other"] as const;
 type ExpenseCategory = (typeof CATEGORIES)[number];
+
+/**
+ * Display label for a category value. The stored/sent value stays "Fuel"
+ * (the ERP category, GL 52101); technicians and the Expenses tab call it
+ * petrol, so the picker shows "Petrol (Fuel)" — same wording pattern as
+ * the tab's "Petrol (auto)" label for auto petrol claims.
+ */
+function categoryLabel(category: ExpenseCategory): string {
+  return category === "Fuel" ? "Petrol (Fuel)" : category;
+}
 
 function blankDraft(): Draft {
   return { key: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, amount: "", note: "", category: "Food", receiptPhotos: [] };
@@ -273,11 +283,11 @@ export default function NewExpenseScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Expense category, ${row.category}`}
+            accessibilityLabel={`Expense category, ${categoryLabel(row.category)}`}
             onPress={() => setOpenCategoryKey((current) => current === row.key ? null : row.key)}
             style={[field, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: openCategoryKey === row.key ? 0 : space.md }]}
           >
-            <Text style={{ color: colors.text, fontSize: 16 }}>{row.category}</Text>
+            <Text style={{ color: colors.text, fontSize: 16 }}>{categoryLabel(row.category)}</Text>
             <ChevronDown size={19} color={colors.textMuted} />
           </Pressable>
           {openCategoryKey === row.key ? (
@@ -291,7 +301,7 @@ export default function NewExpenseScreen() {
                   }}
                   style={{ minHeight: tapMin, paddingHorizontal: space.md, backgroundColor: row.category === category ? colors.primaryMuted : colors.surfaceElevated, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: category === CATEGORIES[0] ? 0 : 1, borderTopColor: colors.border }}
                 >
-                  <Text style={{ color: colors.text, fontWeight: row.category === category ? "800" : "600" }}>{category}</Text>
+                  <Text style={{ color: colors.text, fontWeight: row.category === category ? "800" : "600" }}>{categoryLabel(category)}</Text>
                   {row.category === category ? <Check size={18} color={colors.primary} /> : null}
                 </Pressable>
               ))}

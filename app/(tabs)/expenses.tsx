@@ -35,6 +35,7 @@ export default function ExpensesScreen() {
       amount: number;
       note: string;
       category: string;
+      source?: string | null;
       createdAt?: string | null;
       receiptUrl?: string | null;
       jobNumbers: string[];
@@ -43,7 +44,17 @@ export default function ExpensesScreen() {
     for (const claim of claims) {
       const id = claim.allocationGroupId || claim.id;
       const existing = groups.get(id);
-      const category = claim.category || claim.note?.match(/^\[([^\]]+)\]/)?.[1] || "Expense";
+      // Auto claims (attendance food / meter petrol / job commission) are
+      // labelled as such; the Fuel category is shown as "Petrol" to match
+      // the client's words.
+      const category =
+        claim.source === "auto_food"
+          ? "Food (auto)"
+          : claim.source === "auto_petrol"
+            ? "Petrol (auto)"
+            : claim.source === "auto_commission"
+              ? "Commission (auto)"
+              : claim.category || claim.note?.match(/^\[([^\]]+)\]/)?.[1] || "Expense";
       const note = claim.category ? (claim.note || `${category} expense`) : (claim.note || "Field expense").replace(/^\[[^\]]+\]\s*/, "");
       if (existing) {
         existing.amount += Number(claim.amount || 0);
@@ -56,6 +67,7 @@ export default function ExpensesScreen() {
           amount: Number(claim.amount || 0),
           note,
           category,
+          source: claim.source ?? null,
           createdAt: claim.createdAt,
           receiptUrl: claim.receiptUrl ?? null,
           jobNumbers: [claim.jobNumber],

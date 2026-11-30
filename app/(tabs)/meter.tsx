@@ -1,0 +1,410 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Redirect, useFocusEffect } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import * as ImagePicker from "expo-image-picker";
+import {
+  Camera,
+  CheckCircle2,
+  Image as ImageIcon,
+  Sun,
+  Sunset,
+} from "lucide-react-native";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { InlineBanner } from "@/components/ui/InlineBanner";
+import { Button } from "@/components/ui/Button";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import {
+  MeterReadingsApi,
+  getLastMeterBike,
+  meterErrorMessage,
+  setLastMeterBike,
+  type MeterPeriod,
+  type MeterReading,
+} from "@/services/meterReadings";
+import { useAuthStore } from "@/store/authStore";
+import { colors, radius, space, type } from "@/constants/theme";
+import { formatPktTime, pktTodayKey } from "@/lib/pktTime";
+
+/**
+ * Bike Fuel Meter (Field Companion):
+ * the rider submits two readings per bike per day — "morning" (start of
+ * day) and "afternoon" (return) — each with a photo of the meter and the
+ * typed odometer km. Today's starting reading is pre-filled from
+ * yesterday's ending reading (server carry-forward) and stays editable;
+ * submitting saves it as today's explicit morning reading. The ERP turns
+ * the day's distance into the auto petrol expense (km × Settings rate).
+ * One reading per bike + day + period: the server rejects duplicates, so
+ * a wrong reading is corrected by a manager in the ERP.
+ */
+
+const MAX_PHOTO_CHARS = 2_700_000; // mirrors the ERP cap for proof photos
+
+async function captureMeterPhoto(fromCamera: boolean): Promise<string | null> {
+  if (fromCamera) {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Camera permission", "Allow camera access to take the meter photo.");
+      return null;
+    }
+  } else {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Photo permission", "Allow photo access to choose the meter photo.");
+      return null;
+    }
+  }
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ["images"],
+    allowsEditing: false,
+    quality: 0.45,
+    base64: true,
+  };
+  const result = fromCamera
+    ? await ImagePicker.launchCameraAsync(options)
+    : await ImagePicker.launchImageLibraryAsync(options);
+  if (result.canceled || !result.assets?.length) return null;
+  const asset = result.assets[0];
+  if (!asset.base64) {
+    throw new Error("The photo could not be read. Please retake it.");
+  }
+  const dataUrl = `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`;
+  if (dataUrl.length > MAX_PHOTO_CHARS) {
+    throw new Error("The photo is too large. Retake it so the meter fills the frame.");
+  }
+  return dataUrl;
+}
+
+interface PeriodDraft {
+  km: string;
+  photo: string | null;
+}
+
+const EMPTY_DRAFT: PeriodDraft = { km: "", photo: null };
+
+export default function MeterScreen() {
+  const employee = useAuthStore((s) => s.employee);
+  const isTechnician = employee?.role === "technician";
+  const date = pktTodayKey();
+
+  const [bikeRegNo, setBikeRegNo] = useState("");
+  const [busy, setBusy] = useState<MeterPeriod | null>(null);
+  const [capturing, setCapturing] = useState<MeterPeriod | null>(null);
+  const [drafts, setDrafts] = useState<Record<MeterPeriod, PeriodDraft>>({
+    morning: EMPTY_DRAFT,
+    afternoon: EMPTY_DRAFT,
+  });
+
+  const query = useQuery({
+    queryKey: ["meter-readings", date, employee?.id],
+    enabled: !!employee?.id && isTechnician,
+    queryFn: () => MeterReadingsApi.listForDate(date),
+    retry: false,
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      getLastMeterBike().then((last) => {
+        if (last) setBikeRegNo((current) => current || last);
+      });
+    }, [])
+  );
+
+  const readings = query.data?.readings ?? [];
+  const suggestedStarts = query.data?.suggestedStarts ?? {};
+  const bikeDays = query.data?.bikes ?? [];
+
+  const bike = bikeRegNo.trim().toUpperCase();
+  const submittedFor = (period: MeterPeriod): MeterReading | undefined =>
+    readings.find((r) => r.bikeRegNo === bike && r.period === period);
+  const bikeDay = bikeDays.find((b) => b.bikeRegNo === bike);
+
+  // Pre-fill the morning (starting) reading from yesterday's ending
+  // reading whenever the bike is known and the rider hasn't typed or
+  // submitted a morning reading yet. Fully editable — it's a starting
+  // point, not a lock.
+  const carriedStart = bike ? suggestedStarts[bike] : undefined;
+  const morningSubmitted = submittedFor("morning");
+  useEffect(() => {
+    if (carriedStart == null || morningSubmitted) return;
+    setDrafts((d) =>
+      d.morning.km.trim() === "" ? { ...d, morning: { ...d.morning, km: String(carriedStart) } } : d
+    );
+  }, [carriedStart, morningSubmitted]);
+
+  const takePhoto = async (period: MeterPeriod, fromCamera: boolean) => {
+    try {
+      setCapturing(period);
+      const photo = await captureMeterPhoto(fromCamera);
+      if (photo) {
+        setDrafts((d) => ({ ...d, [period]: { ...d[period], photo } }));
+      }
+    } catch (e: any) {
+      Alert.alert("Photo", e?.message || "Could not capture the photo.");
+    } finally {
+      setCapturing(null);
+    }
+  };
+
+  const submit = async (period: MeterPeriod) => {
+    const draft = drafts[period];
+    if (!bike) {
+      Alert.alert("Bike required", "Enter the bike registration number first.");
+      return;
+    }
+    const km = Number(draft.km);
+    if (draft.km.trim() === "" || !Number.isFinite(km) || km < 0) {
+      Alert.alert("Odometer required", "Type the odometer reading (km) shown in the photo.");
+      return;
+    }
+    if (!draft.photo) {
+      Alert.alert("Photo required", "Take a photo of the meter before submitting.");
+      return;
+    }
+    try {
+      setBusy(period);
+      await MeterReadingsApi.submit({
+        bikeRegNo: bike,
+        period,
+        odometerKm: km,
+        photo: draft.photo,
+        readingDate: date,
+      });
+      await setLastMeterBike(bike);
+      setDrafts((d) => ({ ...d, [period]: EMPTY_DRAFT }));
+      await query.refetch();
+      Alert.alert("Saved", `${period === "morning" ? "Morning" : "Afternoon"} reading saved for ${bike}.`);
+    } catch (e: any) {
+      Alert.alert("Could not save", meterErrorMessage(e, "The reading was not saved. Try again."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (employee && !isTechnician) return <Redirect href="/(tabs)/attendance" />;
+
+  const renderPeriodCard = (period: MeterPeriod) => {
+    const isMorning = period === "morning";
+    const submitted = bike ? submittedFor(period) : undefined;
+    const draft = drafts[period];
+    const Icon = isMorning ? Sun : Sunset;
+
+    return (
+      <Card key={period} style={{ marginBottom: space.md }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm }}>
+          <Icon color={colors.high} size={19} />
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
+            {isMorning ? "Morning — Start of Day" : "Afternoon — Return"}
+          </Text>
+        </View>
+
+        {submitted ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+            {submitted.photo ? (
+              <Image
+                source={{ uri: submitted.photo }}
+                style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+              />
+            ) : null}
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <CheckCircle2 color={colors.success} size={15} />
+                <Text style={{ color: colors.success, ...type.caption }}>Submitted</Text>
+              </View>
+              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
+                {submitted.odometerKm.toLocaleString()} km
+              </Text>
+              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                {formatPktTime(submitted.createdAt)} · Wrong reading? Ask a manager to correct it.
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <>
+            <TextInput
+              placeholder="Odometer (km) *"
+              placeholderTextColor={colors.textDim}
+              value={draft.km}
+              onChangeText={(v) => setDrafts((d) => ({ ...d, [period]: { ...d[period], km: v } }))}
+              keyboardType="numeric"
+              style={inputStyle}
+            />
+            {isMorning && carriedStart != null ? (
+              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: space.sm }}>
+                Starting reading carried over from yesterday&apos;s ending reading
+                ({carriedStart.toLocaleString()} km) — it is pre-filled above and you can
+                correct it if the meter shows different.
+              </Text>
+            ) : null}
+            {draft.photo ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.md }}>
+                <Image
+                  source={{ uri: draft.photo }}
+                  style={{ width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+                />
+                <Pressable
+                  onPress={() => setDrafts((d) => ({ ...d, [period]: { ...d[period], photo: null } }))}
+                  style={retakeButton}
+                >
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>Retake</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Take Photo"
+                    variant="secondary"
+                    size="md"
+                    loading={capturing === period}
+                    icon={<Camera color={colors.text} size={16} />}
+                    onPress={() => void takePhoto(period, true)}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Gallery"
+                    variant="secondary"
+                    size="md"
+                    disabled={capturing === period}
+                    icon={<ImageIcon color={colors.text} size={16} />}
+                    onPress={() => void takePhoto(period, false)}
+                  />
+                </View>
+              </View>
+            )}
+            <View style={{ marginTop: space.md }}>
+              <Button
+                title={`Submit ${isMorning ? "Morning" : "Afternoon"} Reading`}
+                loading={busy === period}
+                onPress={() => void submit(period)}
+              />
+            </View>
+          </>
+        )}
+      </Card>
+    );
+  };
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      refreshControl={
+        <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.primary} />
+      }
+    >
+      <ScreenHeader
+        title="Bike Meter"
+        subtitle="Submit the morning reading when you take the bike out and the afternoon reading when you return it. Photo of the meter + odometer km, both required."
+      />
+
+      <Card style={{ marginBottom: space.md }}>
+        <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Bike Registration No *</Text>
+        <TextInput
+          placeholder="e.g. LEA-1234"
+          placeholderTextColor={colors.textDim}
+          value={bikeRegNo}
+          onChangeText={setBikeRegNo}
+          autoCapitalize="characters"
+          style={inputStyle}
+        />
+      </Card>
+
+      {query.isLoading ? (
+        <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 40 }} />
+      ) : query.isError ? (
+        <View>
+          <InlineBanner
+            title="Couldn't load today's readings"
+            detail={meterErrorMessage(query.error, "Your meter readings are temporarily unavailable.")}
+            tone="error"
+          />
+          <Button title="Try again" onPress={() => void query.refetch()} />
+        </View>
+      ) : (
+        <>
+          {renderPeriodCard("morning")}
+          {renderPeriodCard("afternoon")}
+
+          {bikeDay && (bikeDay.distanceKm != null || bikeDay.petrolAmount != null) ? (
+            <Card style={{ marginBottom: space.md }}>
+              <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Today — {bike}</Text>
+              {bikeDay.distanceKm != null ? (
+                <Text style={{ color: colors.textMuted, ...type.subtitle }}>
+                  Distance: {bikeDay.distanceKm.toLocaleString()} km
+                  {bikeDay.carriedStartKm != null && !bikeDay.morning
+                    ? ` (start carried from yesterday: ${bikeDay.carriedStartKm.toLocaleString()} km)`
+                    : ""}
+                </Text>
+              ) : null}
+              {bikeDay.petrolAmount != null ? (
+                <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.xs }}>
+                  Auto petrol expense: PKR {bikeDay.petrolAmount.toLocaleString()}
+                  {bikeDay.petrolRatePerKm != null ? ` (${bikeDay.distanceKm} km × Rs ${bikeDay.petrolRatePerKm}/km)` : ""}
+                </Text>
+              ) : null}
+            </Card>
+          ) : null}
+
+          <Text style={{ color: colors.text, ...type.title, marginTop: space.lg, marginBottom: space.md }}>
+            Today&apos;s Readings
+          </Text>
+          {readings.length === 0 ? (
+            <EmptyState title="No readings yet today" message="Your submitted meter readings will appear here." />
+          ) : (
+            readings.map((r) => (
+              <Card key={r.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md }}>
+                {r.photo ? (
+                  <Image
+                    source={{ uri: r.photo }}
+                    style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+                    resizeMode="cover"
+                  />
+                ) : null}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>
+                    {r.bikeRegNo} · {r.period === "morning" ? "Morning" : "Afternoon"}
+                  </Text>
+                  <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
+                </View>
+                <Text style={{ color: colors.text, fontWeight: "900" }}>{r.odometerKm.toLocaleString()} km</Text>
+              </Card>
+            ))
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const inputStyle = {
+  backgroundColor: colors.surfaceElevated,
+  borderWidth: 1,
+  borderColor: colors.border,
+  borderRadius: radius.md,
+  color: colors.text,
+  fontSize: 15,
+  paddingHorizontal: space.md,
+  paddingVertical: space.md,
+} as const;
+
+const retakeButton = {
+  backgroundColor: colors.surfaceElevated,
+  borderWidth: 1,
+  borderColor: colors.border,
+  borderRadius: radius.md,
+  paddingHorizontal: space.md,
+  paddingVertical: space.sm,
+} as const;
