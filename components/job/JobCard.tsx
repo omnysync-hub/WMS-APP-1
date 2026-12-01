@@ -41,7 +41,7 @@ export function JobCard({
     ? job.inventoryRequests.filter((r) => (r.status || "pending").toLowerCase() === "pending")
         .length
     : 0;
-  const scheduled = job.scheduledAt ?? job.createdAt;
+  const scheduled = job.createdAt;
   const scheduledDate = scheduled ? new Date(scheduled) : null;
   const scheduleLabel = scheduledDate && !Number.isNaN(scheduledDate.getTime())
     ? formatPktDateTime(scheduledDate)

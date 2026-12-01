@@ -17,7 +17,15 @@ export type ParsedJobLine = {
   issuedByStore: boolean;
   isService: boolean;
   isEquipment?: boolean;
+  /** ERP "goods" classification (lib/jobRevenue.ts isGoodsLine): stock issued
+   * by the storekeeper or tagged goods / market purchase / product. Drives
+   * the split-tax split — deliberately NOT the keyword isService guess. */
+  isGoods: boolean;
 };
+
+/** Same marker rule as the ERP (lib/jobRevenue.ts GOODS_MARKERS). */
+const GOODS_MARKERS =
+  /\[\s*(issued by storekeeper|goods|market[\s-]*purchase[d]?|product[s]?)\s*\]|[-–]\s*issued by storekeeper\b|[-–]\s*market[\s-]*purchase[d]?\b/i;
 
 function stripDiscountTags(desc: string) {
   return desc.replace(/\s*\[Discount[^\]]*\]/gi, "").trim();
@@ -144,6 +152,8 @@ export function parseJobLine(item: JobItem): ParsedJobLine {
     }
   }
 
+  const isGoods = GOODS_MARKERS.test(raw);
+
   const tags: string[] = [];
   if (issuedByStore) tags.push("Issued");
   if (isEquipment) tags.push("Equipment");
@@ -200,6 +210,7 @@ export function parseJobLine(item: JobItem): ParsedJobLine {
     issuedByStore,
     isService,
     isEquipment,
+    isGoods,
     unit:
       item.unit ||
       raw.match(/\[(?:Unit:\s*)?([a-zA-Z]+)\]/i)?.[1] ||
@@ -243,6 +254,15 @@ export type JobBillingSummary = {
   taxInclusive: boolean;
 };
 
+type BillingTaxComponent = {
+  part: "services" | "goods";
+  code?: string | null;
+  name?: string | null;
+  ratePercent: number;
+  base?: number;
+  tax?: number;
+};
+
 type BillingTax = {
   enabled?: boolean;
   name?: string | null;
@@ -251,6 +271,7 @@ type BillingTax = {
   inclusive?: boolean;
   applyAfterDiscount?: boolean;
   rounding?: { mode?: string; decimals?: number };
+  components?: BillingTaxComponent[] | null;
 } | null | undefined;
 
 function roundTax(v: number, rounding?: { mode?: string; decimals?: number }) {
@@ -270,6 +291,58 @@ export function computeJobTax(gross: number, discount: number, tax: BillingTax) 
   return { net, tax: t, total: tax.inclusive ? net : net + t };
 }
 
+/**
+ * Same formula as the ERP (lib/tax/taxConfig.ts computeSplitTax): services
+ * and goods taxed at their OWN component rates, the job discount shared
+ * between the parts in proportion to their value. The single effective
+ * ratePercent the ERP also returns is display-only — taxing the whole base
+ * at it (the old app behaviour whenever components existed) over/under-taxes
+ * every split-rate job.
+ */
+export function computeJobSplitTax(
+  servicesGross: number,
+  goodsGross: number,
+  discount: number,
+  tax: BillingTax
+) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const sGross = r2(Math.max(0, servicesGross));
+  const gGross = r2(Math.max(0, goodsGross));
+  const gross = r2(sGross + gGross);
+  const net = r2(Math.max(0, gross - discount));
+  const components = tax?.components ?? [];
+  if (!tax?.enabled || components.length === 0) {
+    return { net, tax: 0, total: net, componentTaxes: [] as Array<{ part: string; tax: number }> };
+  }
+  const disc = r2(Math.min(Math.max(0, discount || 0), gross));
+  const gDisc = gross > 0 ? r2((disc * gGross) / gross) : 0;
+  const sDisc = r2(disc - gDisc);
+  const applyAfterDiscount = tax.applyAfterDiscount !== false;
+  let totalTax = 0;
+  const componentTaxes: Array<{ part: string; tax: number }> = [];
+  for (const partName of ["services", "goods"] as const) {
+    const comp = components.find((c) => c.part === partName);
+    const pct = Math.max(0, Number(comp?.ratePercent) || 0);
+    const partGross = partName === "services" ? sGross : gGross;
+    const partDisc = partName === "services" ? sDisc : gDisc;
+    const base = r2(applyAfterDiscount ? partGross - partDisc : partGross);
+    if (!comp || pct <= 0 || base <= 0) continue;
+    const t = tax.inclusive
+      ? roundTax((base * pct) / (100 + pct), tax.rounding)
+      : roundTax((base * pct) / 100, tax.rounding);
+    const rounded = r2(t);
+    totalTax += rounded;
+    componentTaxes.push({ part: partName, tax: rounded });
+  }
+  const totalTaxRounded = r2(totalTax);
+  return {
+    net,
+    tax: totalTaxRounded,
+    total: tax.inclusive ? net : r2(net + totalTaxRounded),
+    componentTaxes,
+  };
+}
+
 export function calculateJobBilling(
   job: { discountAmount?: number | null; items?: JobItem[]; billingSummary?: { tax?: BillingTax } | null },
   itemsOverride?: JobItem[]
@@ -277,6 +350,7 @@ export function calculateJobBilling(
   const items = itemsOverride ?? job.items ?? [];
   let servicesTotal = 0;
   let materialsTotal = 0;
+  let goodsTotal = 0;
   let issuedMaterialsValue = 0;
   let itemDiscountsTotal = 0;
 
@@ -310,6 +384,11 @@ export function calculateJobBilling(
       materialsTotal += lineGross;
       issuedMaterialsValue += Math.max(0, rate * planned);
     }
+    // Split-tax goods share follows the ERP marker rule, independent of the
+    // service/materials display split above.
+    if (line.isGoods) {
+      goodsTotal += lineGross;
+    }
 
     // Informational only (legacy tag on the line); never part of the totals.
     if (line.discountApprovedAmount && qty > 0) {
@@ -324,8 +403,21 @@ export function calculateJobBilling(
 
   const netBeforeTax = Math.max(0, grossTotal - totalDiscount);
   const taxInfo = job.billingSummary?.tax;
-  const taxCalc = computeJobTax(grossTotal, totalDiscount, taxInfo);
+  // Split rates (components present): services and goods are taxed at their
+  // own rates over the marker-based goods share — mirroring the ERP's
+  // computeSplitTax. Falling back to the single effective rate here priced
+  // every split-rate job differently from its invoice.
+  const hasSplit = Boolean(taxInfo?.enabled && taxInfo.components && taxInfo.components.length > 0);
+  const taxCalc = hasSplit
+    ? computeJobSplitTax(grossTotal - goodsTotal, goodsTotal, totalDiscount, taxInfo)
+    : computeJobTax(grossTotal, totalDiscount, taxInfo);
   const netTotal = taxCalc.total;
+
+  const splitLabel = hasSplit
+    ? (taxInfo?.components ?? [])
+        .map((c) => `${c.name || c.code || (c.part === "goods" ? "Goods tax" : "Services tax")} ${Number(c.ratePercent ?? 0)}%`)
+        .join(" + ")
+    : null;
 
   return {
     servicesTotal,
@@ -339,7 +431,11 @@ export function calculateJobBilling(
     netTotal,
     netBeforeTax,
     taxAmount: taxCalc.tax,
-    taxLabel: taxCalc.tax > 0 ? `${taxInfo?.name || taxInfo?.code || "Sales tax"} ${Number(taxInfo?.ratePercent ?? 0)}%${taxInfo?.inclusive ? " (included)" : ""}` : null,
+    taxLabel: taxCalc.tax > 0
+      ? splitLabel
+        ? `${splitLabel}${taxInfo?.inclusive ? " (included)" : ""}`
+        : `${taxInfo?.name || taxInfo?.code || "Sales tax"} ${Number(taxInfo?.ratePercent ?? 0)}%${taxInfo?.inclusive ? " (included)" : ""}`
+      : null,
     taxInclusive: !!taxInfo?.inclusive,
   };
 }

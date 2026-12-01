@@ -72,9 +72,19 @@ export default function DiscountModal() {
   }, [scopeItemId, rawItems.length, items]);
 
   const billing = useMemo(() => calculateJobBilling(job ?? {}), [job]);
-  // Server totals win when present (same math as ERP finalize)
+  // Server totals win when present (same math as ERP finalize).
   const gross = job?.billingSummary?.gross ?? billing.grossTotal;
-  const amountDue = job?.billingSummary?.net ?? billing.netTotal;
+  const existingDiscount = job?.billingSummary?.discount ?? Math.max(0, Number(job?.discountAmount ?? 0));
+  // The ERP caps a NEW discount at the PRE-TAX remaining net
+  // (JobsService.computeRequestedDiscount vs computeJobTotals net =
+  // gross − approved discount). This modal previously capped against
+  // billingSummary.net when present but the TAX-INCLUSIVE netTotal in its
+  // fallback — two different caps for the same request, and the looser one
+  // let requests through that the ERP then rejected.
+  const preTaxNet = job?.billingSummary?.net ?? billing.netBeforeTax;
+  // What the customer actually pays today (tax-inclusive) — display only.
+  const amountDue = job?.billingSummary?.customerPays ?? billing.netTotal;
+  const taxAmount = job?.billingSummary?.tax?.taxAmount ?? billing.taxAmount;
   const selectedItem = items.find((it) => it.id === scopeItemId);
   const base = selectedItem ? lineGross(selectedItem) : gross;
 
@@ -86,7 +96,16 @@ export default function DiscountModal() {
   let limitError = "";
   if (discountType === "percent" && numericValue > 100) limitError = "Percentage must be between 0 and 100.";
   else if (discountType === "amount" && numericValue > base) limitError = `Cannot exceed ${formatMoney(base)}.`;
-  else if (computed > amountDue) limitError = `Cannot exceed the amount due (${formatMoney(amountDue)}).`;
+  else if (computed > preTaxNet) limitError = `Cannot exceed the remaining billable amount (${formatMoney(preTaxNet)}).`;
+  // Preview of the tax-inclusive due AFTER this discount: tax is recomputed
+  // on the reduced base (an exclusive tax shrinks with the discount), it is
+  // not simply amountDue − computed. Goes through calculateJobBilling so
+  // split (services/goods) tax rates are handled the same way as everywhere
+  // else in the app.
+  const dueAfter =
+    computed > 0
+      ? calculateJobBilling({ ...(job ?? {}), discountAmount: existingDiscount + computed }).netTotal
+      : amountDue;
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -152,6 +171,12 @@ export default function DiscountModal() {
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ color: "#FBBF24" }}>Approved discount</Text>
                 <Text style={{ color: "#FBBF24", fontWeight: "700" }}>- {formatMoney(Number(job.discountAmount))}</Text>
+              </View>
+            ) : null}
+            {taxAmount > 0 ? (
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ color: colors.textMuted }}>Sales tax</Text>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>+ {formatMoney(taxAmount)}</Text>
               </View>
             ) : null}
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -274,7 +299,7 @@ export default function DiscountModal() {
                 <Text style={{ color: colors.danger, fontSize: 12, fontWeight: "700" }}>⚠️ {limitError}</Text>
               ) : computed > 0 ? (
                 <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                  Discount {formatMoney(computed)} · amount due would be {formatMoney(Math.max(0, amountDue - computed))}
+                  Discount {formatMoney(computed)} · amount due would be {formatMoney(Math.max(0, dueAfter))}
                 </Text>
               ) : null}
 

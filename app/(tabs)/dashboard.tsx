@@ -56,9 +56,9 @@ export default function DashboardScreen() {
       active,
       newJobs: jobs.filter((j) => j.status === "Assigned").length,
       accepted: jobs.filter((j) => j.status === "Accepted").length,
-      today: jobs.filter((j) => sameDay(j.scheduledAt ?? j.createdAt, now)).length,
+      today: jobs.filter((j) => sameDay(j.createdAt, now)).length,
       week: jobs.filter((j) => {
-        const value = j.scheduledAt ?? j.createdAt;
+        const value = j.createdAt;
         if (!value) return false;
         const key = pktDateKey(value);
         return key !== "" && key >= weekStartKey && key < weekEndKey;

@@ -97,6 +97,17 @@ export type JobBillingSummary = {
   totalWithTax?: number;
 };
 
+/** One part of a split tax (services vs goods at different rates), as
+ * returned by the ERP's TaxSettingsService.describe(). */
+export type JobTaxComponent = {
+  part: "services" | "goods";
+  code?: string | null;
+  name?: string | null;
+  ratePercent: number;
+  base: number;
+  tax: number;
+};
+
 export type JobTaxInfo = {
   enabled: boolean;
   code?: string | null;
@@ -107,6 +118,11 @@ export type JobTaxInfo = {
   rounding?: { mode?: "nearest" | "up" | "down"; decimals?: number };
   taxAmount: number;
   total: number;
+  /** Present when services and goods are taxed at DIFFERENT rates (e.g.
+   * PRA 16% on labour + GST 18% on parts). The single ratePercent above is
+   * then only an effective/display rate — recomputing with it alone
+   * mis-taxes the job. calculateJobBilling uses these components. */
+  components?: JobTaxComponent[] | null;
 };
 
 export type JobAssignment = {
@@ -125,7 +141,6 @@ export type Job = {
   priority?: string;
   jobType?: string | null;
   manualJobNumber?: string | null;
-  scheduledAt?: string | null;
   createdAt?: string | null;
   customerName?: string;
   customerPhone?: string | null;

@@ -104,33 +104,54 @@ let handlingAccessDisabled = false;
  * access off, sign-out). On a 401 we exchange the current token for a fresh
  * one via POST /api/mobile/auth/refresh (same session) and retry once —
  * token age alone must never bounce a technician to the login screen.
- * A failed refresh means real revocation; the caller then falls through to
- * the access-disabled handling below. Raw axios is used so the refresh call
- * itself never re-enters this interceptor.
+ * Only an explicit SESSION_REVOKED answer from the refresh endpoint counts
+ * as revocation; a transient refresh failure (5xx/503/network) leaves the
+ * session untouched. Raw axios is used so the refresh call itself never
+ * re-enters this interceptor.
  */
-let refreshInFlight: Promise<string | null> | null = null;
+/**
+ * Refresh outcome. The distinction matters: only an explicit 401
+ * SESSION_REVOKED from the refresh endpoint proves the session is dead.
+ * A 5xx/503 (SESSION_CHECK_UNAVAILABLE — e.g. the ERP database blinking),
+ * a timeout or a network failure is TRANSIENT: the session may be
+ * perfectly alive, and treating it as revocation logged technicians out
+ * mid-shift. The old implementation collapsed every failure to `null`,
+ * and the caller then fed the ORIGINAL request's generic 401 body
+ * ("Invalid or expired mobile session.") to the access-disabled matcher,
+ * whose broad session regexes turned the blip into a full logout.
+ */
+type RefreshOutcome =
+  | { kind: "ok"; token: string }
+  | { kind: "revoked" }
+  | { kind: "transient" };
 
-async function refreshMobileToken(): Promise<string | null> {
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+async function refreshMobileToken(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
         const current = await SecureStore.getItemAsync("wms_auth_token");
-        if (!current) return null;
+        if (!current) return { kind: "transient" };
         const res = await axios.post(
           `${ERP_BASE_URL}/api/mobile/auth/refresh`,
           null,
           { headers: { Authorization: `Bearer ${current}` }, timeout: 15000 }
         );
         const next = (res.data as { token?: unknown })?.token;
-        if (typeof next !== "string" || !next) return null;
+        if (typeof next !== "string" || !next) return { kind: "transient" };
         await SecureStore.setItemAsync("wms_auth_token", next);
         const { useAuthStore } = await import("@/store/authStore");
         if (useAuthStore.getState().isAuthenticated) {
           useAuthStore.setState({ token: next });
         }
-        return next;
-      } catch {
-        return null;
+        return { kind: "ok", token: next };
+      } catch (err) {
+        if (axios.isAxiosError(err) && err.response?.status === 401) {
+          const code = (err.response.data as { code?: unknown })?.code;
+          if (code === "SESSION_REVOKED") return { kind: "revoked" };
+        }
+        return { kind: "transient" };
       } finally {
         refreshInFlight = null;
       }
@@ -160,24 +181,35 @@ apiClient.interceptors.response.use(
 
     // One silent refresh + retry on 401 before any session-ending handling.
     const config = error.config as (typeof error.config & { __wmsRetried?: boolean }) | undefined;
+    let sessionRevokedConfirmed = false;
     if (
       status === 401 &&
       config &&
       !config.__wmsRetried &&
       !url.includes("/api/mobile/auth/refresh")
     ) {
-      const next = await refreshMobileToken();
-      if (next) {
+      const outcome = await refreshMobileToken();
+      if (outcome.kind === "ok") {
         config.__wmsRetried = true;
         config.headers = config.headers ?? {};
-        (config.headers as Record<string, string>).Authorization = `Bearer ${next}`;
+        (config.headers as Record<string, string>).Authorization = `Bearer ${outcome.token}`;
         return apiClient.request(config);
       }
+      if (outcome.kind === "transient") {
+        // Server busy / unreachable during refresh: surface the original
+        // error as a retryable failure and DO NOT fall through to the
+        // access-disabled handling — the session was never proven dead.
+        error.message = describeApiError(error);
+        return Promise.reject(error);
+      }
+      // outcome.kind === "revoked": the refresh endpoint confirmed the
+      // server-side session is gone — the logout handling below applies.
+      sessionRevokedConfirmed = true;
     }
 
     if (
       !handlingAccessDisabled &&
-      isMobileAccessDisabledResponse(status, error.response.data)
+      (sessionRevokedConfirmed || isMobileAccessDisabledResponse(status, error.response.data))
     ) {
       const { useAuthStore } = await import("@/store/authStore");
       if (useAuthStore.getState().isAuthenticated) {

@@ -137,18 +137,18 @@ export function isMobileAccessDisabledResponse(status?: number, body?: unknown):
   if (data.code === "PERMISSION_DENIED" || /lacks permission|not assigned to this job/.test(msg)) {
     return false;
   }
+  // Explicit revocation signals from the ERP.
+  if (data.code === "SESSION_REVOKED" || data.code === "MOBILE_ACCESS_DISABLED") return true;
   if (/deactivat|mobile app access|not provisioned|mobile_access/.test(msg)) return true;
   if (/incorrect (current )?password|incorrect (current )?pin/.test(msg)) return false;
   // A bare 403 is an authorization refusal for ONE action (ownership, password-change gate, etc.),
   // not a revoked session. Only the explicit deactivation messages above/codes below sign out.
-  if (status === 403) return data.code === "MOBILE_ACCESS_DISABLED" || data.code === "UNAUTHENTICATED";
-  if (
-    status === 401 &&
-    /unauthorized|unauthenticated|missing or invalid|authentication required|expired.*session|session.*ended|deactivated session|invalid.*session/.test(
-      msg
-    )
-  ) {
-    return true;
-  }
+  if (status === 403) return data.code === "UNAUTHENTICATED";
+  // A generic 401 ("Invalid or expired mobile session.") is NOT proof of
+  // disabled access: the middleware returns it for ANY unverifiable caller,
+  // including a merely AGED token (the normal silent-refresh case) — and
+  // after a transient refresh failure it used to trigger a full logout on
+  // a server blip. Revocation is confirmed by the refresh endpoint's
+  // SESSION_REVOKED (handled in api.ts), never inferred from this body.
   return false;
 }

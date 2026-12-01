@@ -475,7 +475,7 @@ export default function CompleteModal() {
           Services performed
         </Text>
         <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: 12 }}>
-          Verify, edit rates/quantities, or add services before finishing.
+          Verify quantities, or add services before finishing. Rates are set by the office and cannot be changed in the field.
         </Text>
 
         <Pressable
@@ -547,33 +547,17 @@ export default function CompleteModal() {
                   </View>
 
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    {/* Rate edit */}
+                    {/* Rate is READ-ONLY: it is the ERP tariff rate snapshotted
+                        onto the job line. The ERP ignores any rate sent with
+                        completion (completeJob accepts quantities only), so an
+                        editable field here let the technician quote/collect a
+                        total the ERP would never bill — the hisaab then never
+                        matched. Rate changes go through the office. */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <Text style={{ color: colors.textDim, fontSize: 12 }}>Rate:</Text>
-                      <TextInput
-                        keyboardType="decimal-pad"
-                        value={String(rate)}
-                        onChangeText={(t) => {
-                          const newRate = Number(t.replace(/[^0-9.]/g, "")) || 0;
-                          setItems((prev) =>
-                            prev.map((row) =>
-                              row.id === it.id ? { ...row, unitRate: newRate, unitPrice: newRate } : row
-                            )
-                          );
-                        }}
-                        style={[
-                          field,
-                          {
-                            width: 80,
-                            minHeight: 32,
-                            paddingVertical: 2,
-                            paddingHorizontal: 8,
-                            textAlign: "center",
-                            fontSize: 13,
-                            fontWeight: "700",
-                          },
-                        ]}
-                      />
+                      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>
+                        {formatMoney(rate)}
+                      </Text>
                     </View>
 
                     {/* Quantity controls */}
