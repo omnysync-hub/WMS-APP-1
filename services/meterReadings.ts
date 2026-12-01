@@ -42,6 +42,20 @@ export interface MeterBikeDay {
   missing: MeterPeriod[];
 }
 
+/**
+ * The bike HR assigned to this technician in the ERP (HRM → Assets),
+ * returned by the meter-readings GET. `registration` is the plate to
+ * pre-fill; it is null when the assigned asset carries no recorded
+ * registration (the rider then types it, exactly as before). The whole
+ * object is null when no bike/vehicle asset is assigned.
+ */
+export interface AssignedBike {
+  registration: string | null;
+  name: string;
+  tag: string;
+  category: string;
+}
+
 const LAST_BIKE_KEY = "wms_last_meter_bike";
 
 /** The bike reg no this rider used last time, so they don't retype it daily. */
@@ -91,11 +105,15 @@ export const MeterReadingsApi = {
     /** Yesterday's ending reading per bike — today's starting reading,
      *  pre-filled into the morning form (still editable by the rider). */
     suggestedStarts: Record<string, number>;
+    /** The bike HR assigned to the signed-in technician (HRM → Assets),
+     *  or null when none is assigned. */
+    assignedBike: AssignedBike | null;
   }> {
     const res = await apiRequest<{
       data?: MeterReading[];
       bikes?: MeterBikeDay[];
       suggestedStarts?: Record<string, number>;
+      assignedBike?: AssignedBike | null;
     }>({
       method: "get",
       url: "/api/workshops/meter-readings",
@@ -105,6 +123,7 @@ export const MeterReadingsApi = {
       readings: res.data ?? [],
       bikes: res.bikes ?? [],
       suggestedStarts: res.suggestedStarts ?? {},
+      assignedBike: res.assignedBike ?? null,
     };
   },
 };
