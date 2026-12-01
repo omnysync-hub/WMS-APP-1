@@ -53,9 +53,10 @@ import { formatPktTime, pktTodayKey } from "@/lib/pktTime";
  * The bike registration itself comes from the ERP: when HR has assigned
  * the rider a bike in HRM → Assets with a recorded registration, the
  * server returns it with the day's readings and the field below is
- * pre-filled and locked (the rider can unlock it for a day he is on a
- * different bike). With no assigned bike it falls back to the last
- * number the rider typed, as before.
+ * pre-filled and locked — the assigned registration is the truth and
+ * cannot be changed in the app (the server also stamps it onto every
+ * reading, whatever a client sends). With no assigned bike it falls
+ * back to the last number the rider typed, as before.
  */
 
 const MAX_PHOTO_CHARS = 2_700_000; // mirrors the ERP cap for proof photos
@@ -109,9 +110,6 @@ export default function MeterScreen() {
 
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [bikeRegNo, setBikeRegNo] = useState("");
-  // True once the rider taps "use a different bike" — until then an
-  // HR-assigned registration owns the field below.
-  const [bikeOverride, setBikeOverride] = useState(false);
   const [busy, setBusy] = useState<MeterPeriod | null>(null);
   const [capturing, setCapturing] = useState<MeterPeriod | null>(null);
   const [drafts, setDrafts] = useState<Record<MeterPeriod, PeriodDraft>>({
@@ -139,14 +137,15 @@ export default function MeterScreen() {
   const bikeDays = query.data?.bikes ?? [];
 
   // The bike HR assigned to this rider (HRM → Assets), when any. With a
-  // recorded registration the field is pre-filled with it and locked;
-  // the rider unlocks it only for a day he is on a different bike.
+  // recorded registration the field is pre-filled with it and locked —
+  // permanently: there is no in-app override (owner's instruction,
+  // 2026-12-01). If the assignment is wrong, HR corrects it in the ERP.
   const assignedBike = query.data?.assignedBike ?? null;
   const assignedReg = assignedBike?.registration ?? null;
-  const bikeLocked = !!assignedReg && !bikeOverride;
+  const bikeLocked = !!assignedReg;
   useEffect(() => {
-    if (assignedReg && !bikeOverride) setBikeRegNo(assignedReg);
-  }, [assignedReg, bikeOverride]);
+    if (assignedReg) setBikeRegNo(assignedReg);
+  }, [assignedReg]);
 
   const bike = bikeRegNo.trim().toUpperCase();
   const submittedFor = (period: MeterPeriod): MeterReading | undefined =>
@@ -355,17 +354,11 @@ export default function MeterScreen() {
                 : ""}
             </Text>
             {assignedReg ? (
-              <Pressable
-                onPress={() => setBikeOverride((v) => !v)}
-                accessibilityLabel={bikeLocked ? "Use a different bike today" : "Use my assigned bike"}
-                style={{ minHeight: 32, justifyContent: "center" }}
-              >
-                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12.5 }}>
-                  {bikeLocked
-                    ? "Assigned to you by HR — tap if you are using a different bike today"
-                    : `Changed for today — tap to use your assigned bike (${assignedReg})`}
-                </Text>
-              </Pressable>
+              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                Assigned to you by HR — your readings are recorded against this
+                bike. If this is not the bike you are using, ask HR to update
+                your assignment.
+              </Text>
             ) : (
               <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
                 HR has not recorded this bike&apos;s registration number yet, so type it

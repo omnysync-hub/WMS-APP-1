@@ -136,6 +136,7 @@ export default function NewExpenseScreen() {
     },
     onSuccess: (results) => {
       void queryClient.invalidateQueries({ queryKey: ["jobs", technicianId] });
+      void queryClient.invalidateQueries({ queryKey: ["expenses", technicianId] });
       toast(
         results.length === 1
           ? "Expense saved"

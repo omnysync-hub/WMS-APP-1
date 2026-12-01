@@ -50,6 +50,50 @@ export async function fetchJobs(technicianId: string, status?: string) {
   }
 }
 
+export type ExpenseClaimRow = NonNullable<Job["expenseClaims"]>[number];
+
+export interface ExpenseOverview {
+  jobs: Job[];
+  /** Auto food/petrol claims for days the technician had NO job — the
+   * ERP serves them flat (jobId NULL) next to the jobs envelope. */
+  unallocatedClaims: ExpenseClaimRow[];
+}
+
+/**
+ * The Expenses tab's data: the technician's jobs (whose nested
+ * expenseClaims the tab reads) PLUS his unallocated claims, in one
+ * request. Kept separate from fetchJobs because the cached value shape
+ * differs — the tab uses its own query key.
+ */
+export async function fetchExpenseOverview(technicianId: string): Promise<ExpenseOverview> {
+  try {
+    const { data } = await api.getJobs(technicianId);
+    const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
+    void cacheJobs(
+      jobs.map((job) => ({
+        id: job.id,
+        jobNumber: job.jobNumber,
+        status: job.status,
+        customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
+        itemsJson: JSON.stringify(job.items ?? []),
+      }))
+    ).catch(() => {
+      /* SQLite cache failure must never prevent expenses from loading */
+    });
+    const unallocatedClaims: ExpenseClaimRow[] =
+      !Array.isArray(data) && Array.isArray(data?.unallocatedExpenseClaims)
+        ? data.unallocatedExpenseClaims
+        : [];
+    return { jobs, unallocatedClaims };
+  } catch (err) {
+    // Offline: fall back to the cached jobs exactly like fetchJobs —
+    // unallocated claims need the server, so the list degrades to the
+    // job-nested view the app has always had offline.
+    const jobs = await fetchJobs(technicianId);
+    return { jobs, unallocatedClaims: [] };
+  }
+}
+
 export async function fetchJob(jobId: string) {
   const { data } = await api.getJob(jobId);
   return (data?.job ?? data) as Job;

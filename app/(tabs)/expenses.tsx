@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { fetchJobs } from "@/services/jobsService";
+import { fetchExpenseOverview } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 
@@ -25,14 +25,19 @@ export default function ExpensesScreen() {
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
   const query = useQuery({
-    queryKey: ["jobs", employee?.id],
+    queryKey: ["expenses", employee?.id],
     enabled: !!employee?.id && isTechnician,
-    queryFn: () => fetchJobs(employee!.id),
+    queryFn: () => fetchExpenseOverview(employee!.id),
     retry: false,
   });
   const data = useMemo(() => {
-    const jobs = query.data ?? [];
-    const claims = jobs.flatMap((job) => (job.expenseClaims ?? []).map((claim) => ({ ...claim, jobId: job.id, jobNumber: job.jobNumber })));
+    const jobs = query.data?.jobs ?? [];
+    const jobClaims = jobs.flatMap((job) => (job.expenseClaims ?? []).map((claim) => ({ ...claim, jobId: job.id as string | null, jobNumber: job.jobNumber as string | null })));
+    // Unallocated claims (auto food/petrol for a day with no job) arrive
+    // flat from the ERP — they belong to no job, so they join the same
+    // grouping with no job number attached.
+    const unallocatedClaims = (query.data?.unallocatedClaims ?? []).map((claim) => ({ ...claim, jobId: null as string | null, jobNumber: null as string | null }));
+    const claims = [...jobClaims, ...unallocatedClaims];
     const groups = new Map<string, {
       id: string;
       amount: number;
@@ -69,7 +74,7 @@ export default function ExpensesScreen() {
       ];
       if (existing) {
         existing.amount += Number(claim.amount || 0);
-        existing.jobNumbers.push(claim.jobNumber);
+        if (claim.jobNumber) existing.jobNumbers.push(claim.jobNumber);
         existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
         for (const photo of claimPhotos) {
           if (!existing.receiptUrls.includes(photo)) existing.receiptUrls.push(photo);
@@ -86,7 +91,7 @@ export default function ExpensesScreen() {
           createdAt: claim.createdAt,
           receiptUrl: receiptUrls[0] ?? null,
           receiptUrls,
-          jobNumbers: [claim.jobNumber],
+          jobNumbers: claim.jobNumber ? [claim.jobNumber] : [],
           pending: (claim.status ?? "pending").toLowerCase() !== "paid",
         });
       }
@@ -149,7 +154,7 @@ export default function ExpensesScreen() {
                 ) : (
                   <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
                 )}
-                <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length} {expense.jobNumbers.length === 1 ? "job" : "jobs"} · {expense.pending ? "pending" : "paid"}</Text></View>
+                <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.pending ? "pending" : "paid"}</Text></View>
                 <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
               </Card>
           ))}
