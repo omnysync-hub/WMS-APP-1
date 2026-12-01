@@ -18,7 +18,10 @@ function money(value: number) {
 
 export default function ExpensesScreen() {
   const router = useRouter();
-  const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
+  // Receipt viewer: the full photo set of one expense + which photo is shown.
+  const [viewingReceipts, setViewingReceipts] = useState<string[] | null>(null);
+  const [viewingIndex, setViewingIndex] = useState(0);
+  const viewingReceipt = viewingReceipts?.[viewingIndex] ?? null;
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
   const query = useQuery({
@@ -38,6 +41,7 @@ export default function ExpensesScreen() {
       source?: string | null;
       createdAt?: string | null;
       receiptUrl?: string | null;
+      receiptUrls: string[];
       jobNumbers: string[];
       pending: boolean;
     }>();
@@ -56,12 +60,23 @@ export default function ExpensesScreen() {
               ? "Commission (auto)"
               : claim.category || claim.note?.match(/^\[([^\]]+)\]/)?.[1] || "Expense";
       const note = claim.category ? (claim.note || `${category} expense`) : (claim.note || "Field expense").replace(/^\[[^\]]+\]\s*/, "");
+      // Every allocation of one expense carries the same receipt set, and a
+      // claim may only expose the primary via receiptUrl — merge + dedupe
+      // both fields so history shows ALL photos, not just the first.
+      const claimPhotos = [
+        ...((claim.receiptUrls ?? []).filter(Boolean) as string[]),
+        ...(claim.receiptUrl ? [claim.receiptUrl] : []),
+      ];
       if (existing) {
         existing.amount += Number(claim.amount || 0);
         existing.jobNumbers.push(claim.jobNumber);
         existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
-        existing.receiptUrl = existing.receiptUrl || claim.receiptUrl || null;
+        for (const photo of claimPhotos) {
+          if (!existing.receiptUrls.includes(photo)) existing.receiptUrls.push(photo);
+        }
+        existing.receiptUrl = existing.receiptUrls[0] ?? null;
       } else {
+        const receiptUrls = [...new Set(claimPhotos)];
         groups.set(id, {
           id,
           amount: Number(claim.amount || 0),
@@ -69,7 +84,8 @@ export default function ExpensesScreen() {
           category,
           source: claim.source ?? null,
           createdAt: claim.createdAt,
-          receiptUrl: claim.receiptUrl ?? null,
+          receiptUrl: receiptUrls[0] ?? null,
+          receiptUrls,
           jobNumbers: [claim.jobNumber],
           pending: (claim.status ?? "pending").toLowerCase() !== "paid",
         });
@@ -118,8 +134,17 @@ export default function ExpensesScreen() {
           {data.expenses.length === 0 ? <EmptyState title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map((expense) => (
               <Card key={expense.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
                 {expense.receiptUrl ? (
-                  <Pressable onPress={() => setViewingReceipt(expense.receiptUrl!)} accessibilityLabel="View receipt photo">
+                  <Pressable
+                    onPress={() => { setViewingReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!]); setViewingIndex(0); }}
+                    accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
+                    style={{ position: "relative" }}
+                  >
                     <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
+                    {expense.receiptUrls.length > 1 ? (
+                      <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+                        <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
+                      </View>
+                    ) : null}
                   </Pressable>
                 ) : (
                   <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
@@ -130,10 +155,10 @@ export default function ExpensesScreen() {
           ))}
         </>
       )}
-      <Modal visible={!!viewingReceipt} transparent animationType="fade" onRequestClose={() => setViewingReceipt(null)}>
+      <Modal visible={!!viewingReceipt} transparent animationType="fade" onRequestClose={() => setViewingReceipts(null)}>
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: space.lg }}>
           <Pressable
-            onPress={() => setViewingReceipt(null)}
+            onPress={() => setViewingReceipts(null)}
             accessibilityLabel="Close receipt photo"
             style={{ alignSelf: "flex-end", minHeight: tapMin, minWidth: tapMin, alignItems: "center", justifyContent: "center" }}
           >
@@ -141,6 +166,25 @@ export default function ExpensesScreen() {
           </Pressable>
           {viewingReceipt ? (
             <Image source={{ uri: viewingReceipt }} style={{ flex: 1 }} resizeMode="contain" />
+          ) : null}
+          {viewingReceipts && viewingReceipts.length > 1 ? (
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.md }}>
+              <Pressable
+                onPress={() => setViewingIndex((i) => (i - 1 + viewingReceipts.length) % viewingReceipts.length)}
+                accessibilityLabel="Previous receipt photo"
+                style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.md }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "800" }}>‹ Prev</Text>
+              </Pressable>
+              <Text style={{ color: "#fff", fontWeight: "700" }}>{viewingIndex + 1} / {viewingReceipts.length}</Text>
+              <Pressable
+                onPress={() => setViewingIndex((i) => (i + 1) % viewingReceipts.length)}
+                accessibilityLabel="Next receipt photo"
+                style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.md }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "800" }}>Next ›</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
       </Modal>

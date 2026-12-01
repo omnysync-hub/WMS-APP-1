@@ -238,8 +238,12 @@ function LineCard({
               keyboardType="decimal-pad"
               value={String(line.qtyActual ?? line.qtyPlanned ?? 1)}
               onChangeText={(t) => {
+                // No silent floor: an emptied/zero quantity stays visible as
+                // entered and is blocked by the save/complete validation
+                // (quantity is required and must be > 0), instead of being
+                // quietly rewritten to 1.
                 const raw = Number(t.replace(/[^0-9.]/g, "")) || 0;
-                onChangeActual?.(item.id, Math.max(1, raw));
+                onChangeActual?.(item.id, raw);
               }}
               style={{
                 width: 48,

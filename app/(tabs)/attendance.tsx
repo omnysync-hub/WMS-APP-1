@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +25,10 @@ import {
   hydrateEnrollmentEmbedding,
 } from "@/services/face/enrollmentService";
 import { FACE_THRESHOLDS, logFaceScores } from "@/services/face/thresholds";
+import {
+  ATTENDANCE_CORRECTION_ENABLED,
+  requestPunchCorrection,
+} from "@/services/attendanceCorrection";
 import { useAuthStore } from "@/store/authStore";
 import { formatPktTime, pktDateKey, pktTodayKey } from "@/lib/pktTime";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
@@ -55,6 +59,12 @@ export default function AttendanceScreen() {
   const [backupPassword, setBackupPassword] = useState("");
   const [processingFace, setProcessingFace] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  // Punch correction (B3): a flagged REQUEST against an existing punch —
+  // the original punch is never edited from here.
+  const [showCorrection, setShowCorrection] = useState(false);
+  const [correctionLogId, setCorrectionLogId] = useState<string | null>(null);
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [correctionBusy, setCorrectionBusy] = useState(false);
   const [lastResultBanner, setLastResultBanner] = useState<{
     kind: "ok" | "flagged" | "pending" | "error";
     title: string;
@@ -503,6 +513,76 @@ export default function AttendanceScreen() {
     }
   }
 
+  async function submitCorrectionRequest() {
+    const original = todayLogs.find((l) => l.id === correctionLogId) ?? latestTodayPunch;
+    if (!original) {
+      setLastResultBanner({
+        kind: "error",
+        title: "No punch to correct",
+        detail: "There is no punch today to request a correction for.",
+      });
+      return;
+    }
+    if (correctionReason.trim().length < 3) {
+      setLastResultBanner({
+        kind: "error",
+        title: "Reason required",
+        detail: "Write why this punch is wrong — the office reviews the reason with your request.",
+      });
+      return;
+    }
+    if (!ATTENDANCE_CORRECTION_ENABLED) {
+      // TODO(ERP): POST /api/attendance/corrections does not exist yet —
+      // see services/attendanceCorrection.ts for the exact endpoint spec.
+      setLastResultBanner({
+        kind: "error",
+        title: "Correction requests not available yet",
+        detail:
+          "The office system cannot receive correction requests yet. Ask your manager to fix this punch in the software — your original punch stays as it is.",
+      });
+      return;
+    }
+    try {
+      setCorrectionBusy(true);
+      // GPS integrity applies to the correction exactly as to a punch:
+      // a fresh pinpoint fix, with its true accuracy + mocked flag sent
+      // for the ERP to flag — never a stale or silently-trusted position.
+      const fresh = await getPinpointFix().catch(() => null);
+      if (!fresh) throw new Error("Could not get your current location. Turn on GPS and try again.");
+      const meta = fixWireFields(fresh);
+      const isCheckOutPunch = Boolean(
+        original.notes?.includes("[CHECK_OUT]") || original.type?.toLowerCase() === "check_out"
+      );
+      await requestPunchCorrection({
+        employeeId: employee!.id,
+        originalLogId: original.id,
+        requestedPunchType: isCheckOutPunch ? "CHECK_OUT" : "CHECK_IN",
+        reason: correctionReason.trim(),
+        lat: fresh.coords.latitude,
+        lng: fresh.coords.longitude,
+        accuracy: meta.accuracy,
+        mocked: meta.mocked,
+        timestamp: new Date().toISOString(),
+        deviceId: await getStableDeviceId(),
+      });
+      setCorrectionReason("");
+      setShowCorrection(false);
+      setLastResultBanner({
+        kind: "ok",
+        title: "Correction requested",
+        detail: "The office will review it. Your original punch has not been changed.",
+      });
+    } catch (e) {
+      setLastResultBanner({
+        kind: "error",
+        title: "Correction request failed",
+        detail: e instanceof Error ? e.message : "Try again.",
+      });
+    } finally {
+      setCorrectionBusy(false);
+    }
+  }
+
   function submitBackupVerification() {
     if (!isOnline) {
       setLastResultBanner({
@@ -760,15 +840,109 @@ export default function AttendanceScreen() {
               variant="ghost"
               onPress={() => router.push("/enrollment")}
             />
-          ) : enrollmentStatus.data?.allowFaceReenrollment ? (
-            <Button
-              title="Re-register face photos"
-              variant="ghost"
-              onPress={() => router.push("/enrollment")}
-            />
-          ) : null}
+          ) : (
+            <>
+              {/* Re-setup is ALWAYS offered once enrolled — never silently
+                  hidden. The ERP only replaces the stored template when an
+                  admin/HR has set allowFaceReenrollment for this employee
+                  (POST /api/employees/[id]/enrollment action
+                  "allow_reenrollment"); when it is off, say so here and the
+                  enrollment screen shows the same locked explanation. */}
+              <Button
+                title="Re-setup face"
+                variant="ghost"
+                onPress={() => router.push("/enrollment")}
+              />
+              <Text style={{ color: colors.textDim, fontSize: 12, textAlign: "center" }}>
+                {enrollmentStatus.data?.allowFaceReenrollment
+                  ? "Re-setup is unlocked — new photos will replace your saved face."
+                  : "Re-setup needs an admin to unlock face re-registration for you in the software first — tap Re-setup face to see the details."}
+              </Text>
+            </>
+          )}
         </View>
       )}
+
+      {/* Punch correction: request-only. The original punch is never
+          overwritten — the office reviews the flagged request. */}
+      {todayLogs.length > 0 ? (
+        <View style={{ marginTop: space.xl }}>
+          <Button
+            title={showCorrection ? "Hide correction request" : "Wrong punch? Request a correction"}
+            variant="ghost"
+            size="md"
+            onPress={() => {
+              setCorrectionLogId((current) => current ?? latestTodayPunch?.id ?? null);
+              setShowCorrection((v) => !v);
+            }}
+          />
+          {showCorrection ? (
+            <Card style={{ marginTop: space.md }}>
+              <Text style={{ color: colors.text, fontWeight: "800", marginBottom: space.sm }}>
+                Which punch is wrong?
+              </Text>
+              {todayLogs.map((log) => {
+                const selected = (correctionLogId ?? latestTodayPunch?.id) === log.id;
+                const isOut = Boolean(
+                  log.notes?.includes("[CHECK_OUT]") || log.type?.toLowerCase() === "check_out"
+                );
+                return (
+                  <Pressable
+                    key={log.id}
+                    onPress={() => setCorrectionLogId(log.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={{
+                      padding: space.md,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? colors.primaryMuted : colors.surfaceElevated,
+                      marginBottom: space.sm,
+                    }}
+                  >
+                    <Text style={{ color: colors.text, fontWeight: "700" }}>
+                      {isOut ? "Check out" : "Check in"} · {formatPktTime(log.timestamp)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.sm, marginBottom: space.sm }}>
+                Why is it wrong? *
+              </Text>
+              <TextInput
+                value={correctionReason}
+                onChangeText={setCorrectionReason}
+                placeholder="e.g. I checked in at the site but the punch was recorded late"
+                placeholderTextColor={colors.textDim}
+                multiline
+                maxLength={300}
+                accessibilityLabel="Reason for the correction request"
+                style={{
+                  backgroundColor: colors.surfaceElevated,
+                  color: colors.text,
+                  borderRadius: 10,
+                  padding: space.md,
+                  minHeight: 72,
+                  fontSize: 15,
+                  marginBottom: space.md,
+                }}
+              />
+              <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: space.md }}>
+                This sends a request for the office to review — it does not change your original punch.
+                {!ATTENDANCE_CORRECTION_ENABLED
+                  ? " Correction requests are not switched on yet (the office system does not support them) — ask your manager to fix the punch in the software."
+                  : ""}
+              </Text>
+              <Button
+                title="Send correction request"
+                loading={correctionBusy}
+                onPress={() => void submitCorrectionRequest()}
+              />
+            </Card>
+          ) : null}
+        </View>
+      ) : null}
 
       <Button
         title={showHistory ? "Hide today's logs" : "Show punch history"}

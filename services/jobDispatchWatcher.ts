@@ -83,21 +83,18 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
     await ensureJobAssignmentChannel();
   }
 
-  // 1. Fetch both requests and assigned jobs
-  let requests: DispatchRequest[] = [];
-  try {
-    const res = await fetchRequests(employeeId);
-    requests = res.requests;
-  } catch {
-    /* offline fallback */
-  }
-
-  let jobs: Job[] = [];
-  try {
-    jobs = await fetchJobs(employeeId);
-  } catch {
-    /* offline fallback */
-  }
+  // 1. Fetch requests and assigned jobs IN PARALLEL. These used to be two
+  // sequential awaits, so every watcher tick (30s poll, SSE event, AppState
+  // foreground) paid 2 round-trips back-to-back before it could decide
+  // anything — on a slow connection that doubled the tick's latency.
+  // They are independent reads, so there is no ordering to preserve.
+  const [requestsResult, jobsResult] = await Promise.allSettled([
+    fetchRequests(employeeId),
+    fetchJobs(employeeId),
+  ]);
+  const requests: DispatchRequest[] =
+    requestsResult.status === "fulfilled" ? requestsResult.value.requests : [];
+  const jobs: Job[] = jobsResult.status === "fulfilled" ? jobsResult.value : [];
 
   // Auto-record all non-assigned jobs as accepted
   for (const j of jobs) {

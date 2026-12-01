@@ -79,8 +79,8 @@ export default function AddServicesModal() {
     () =>
       rows.reduce((sum, r) => {
         const rate = Math.max(0, Number(r.unitRate) || 0);
-        const qty = Math.max(1, Number(r.quantity) || 1);
-        return sum + rate * qty;
+        const qty = Number(r.quantity);
+        return sum + rate * (Number.isFinite(qty) && qty > 0 ? qty : 0);
       }, 0),
     [rows]
   );
@@ -88,13 +88,26 @@ export default function AddServicesModal() {
   const mutation = useMutation({
     mutationFn: async () => {
       if (!jobId) throw new Error("Missing job");
-      const services = rows
-        .map((r) => ({
-          description: r.description.trim(),
-          quantity: Math.max(1, Number(r.quantity) || 1),
+      // Quantity is mandatory and must be > 0 (decimals allowed) — the old
+      // code silently rewrote an empty/zero quantity to 1, so services were
+      // saved with a quantity the technician never entered (the ERP now
+      // rejects missing quantities outright).
+      const services: Array<{ description: string; quantity: number; unitRate: number }> = [];
+      for (const r of rows) {
+        const description = r.description.trim();
+        if (!description) continue;
+        const quantity = Number(r.quantity);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error(
+            `Quantity is required and must be greater than 0 for “${description}”.`
+          );
+        }
+        services.push({
+          description,
+          quantity,
           unitRate: Math.max(0, Number(r.unitRate) || 0),
-        }))
-        .filter((s) => s.description.length > 0);
+        });
+      }
       if (!services.length) throw new Error("Select or add at least one service");
       return addJobServices(jobId, services, employee?.name ?? "Technician");
     },
@@ -370,9 +383,10 @@ export default function AddServicesModal() {
                 </View>
 
                 <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                  {Math.max(1, Number(row.quantity) || 1)} unit(s) ·{" "}
+                  {Number(row.quantity) > 0 ? Number(row.quantity) : "—"} unit(s) ·{" "}
                   {formatMoney(
-                    (Math.max(0, Number(row.unitRate) || 0)) * (Math.max(1, Number(row.quantity) || 1))
+                    (Math.max(0, Number(row.unitRate) || 0)) *
+                      (Number(row.quantity) > 0 ? Number(row.quantity) : 0)
                   )}
                 </Text>
               </View>

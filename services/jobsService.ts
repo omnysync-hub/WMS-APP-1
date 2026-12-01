@@ -153,14 +153,37 @@ export async function addJobServices(
 /** ERP PATCH action: save_inventory_usage — persists used stock quantities directly from technician screen. */
 export async function saveJobInventoryUsage(
   jobId: string,
-  items: Array<{ id: string; actualQty: number }>,
+  items: Array<{ id: string; quantityActual: number }>,
   actor: string
 ) {
   return transitionJob(jobId, {
     action: "save_inventory_usage",
-    items,
+    // ERP JobsService.saveInventoryUsage reads `quantityActual` (it also
+    // accepts `itemId` for the id). It used to be sent as `actualQty`, which
+    // the ERP ignores — every save silently wrote quantityActual = 0 and
+    // wiped the technician's recorded usage. `actualQty` is kept only as a
+    // legacy alias; `quantityActual` is the field the ERP persists.
+    items: items.map((it) => ({
+      id: it.id,
+      quantityActual: it.quantityActual,
+      actualQty: it.quantityActual,
+    })),
     actor,
   });
+}
+
+/**
+ * apiRequest() resolves with `{ queued: true }` when a write was stored in
+ * the offline queue instead of reaching the ERP. Callers must not report
+ * such results as "saved/sent" — the ERP has not seen them yet, and a
+ * queued write the server later rejects (4xx) is dropped by the sync drain.
+ */
+export function isQueuedOfflineResult(result: unknown): boolean {
+  return (
+    !!result &&
+    typeof result === "object" &&
+    (result as { queued?: unknown }).queued === true
+  );
 }
 
 export async function batchAcceptJobs(jobIds: string[], technicianId: string) {

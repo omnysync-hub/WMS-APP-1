@@ -113,21 +113,26 @@ export default function NewExpenseScreen() {
         throw new Error("Expense notes cannot exceed 200 characters");
       }
 
-      const results = [];
-      for (const row of valid) {
-        const res = await api.submitTechnicianExpense({
-          technicianId,
-          amount: row.amount,
-          category: row.category,
-          note: row.note,
-          expenseDate: todayPkt(),
-          receiptUrl: row.receiptUrl,
-          receiptUrls: row.receiptUrls,
-          photos: row.photos,
-        });
-        results.push(res);
-      }
-      return results;
+      // Each row is an independent POST /api/mobile/expenses (the server
+      // allocates it across that day's jobs in its own transaction) — there
+      // is no ordering between rows, so submit them in parallel instead of
+      // N sequential round-trips. Promise.all preserves row order in the
+      // results and rejects if any row fails.
+      const expenseDate = todayPkt();
+      return Promise.all(
+        valid.map((row) =>
+          api.submitTechnicianExpense({
+            technicianId,
+            amount: row.amount,
+            category: row.category,
+            note: row.note,
+            expenseDate,
+            receiptUrl: row.receiptUrl,
+            receiptUrls: row.receiptUrls,
+            photos: row.photos,
+          })
+        )
+      );
     },
     onSuccess: (results) => {
       void queryClient.invalidateQueries({ queryKey: ["jobs", technicianId] });

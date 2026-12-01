@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -19,6 +20,7 @@ import {
   Image as ImageIcon,
   Sun,
   Sunset,
+  X,
 } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -98,6 +100,7 @@ export default function MeterScreen() {
   const isTechnician = employee?.role === "technician";
   const date = pktTodayKey();
 
+  const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [bikeRegNo, setBikeRegNo] = useState("");
   const [busy, setBusy] = useState<MeterPeriod | null>(null);
   const [capturing, setCapturing] = useState<MeterPeriod | null>(null);
@@ -212,10 +215,12 @@ export default function MeterScreen() {
         {submitted ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
             {submitted.photo ? (
-              <Image
-                source={{ uri: submitted.photo }}
-                style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
-              />
+              <Pressable onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${period} meter photo full size`}>
+                <Image
+                  source={{ uri: submitted.photo }}
+                  style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+                />
+              </Pressable>
             ) : null}
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -367,11 +372,13 @@ export default function MeterScreen() {
             readings.map((r) => (
               <Card key={r.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md }}>
                 {r.photo ? (
-                  <Image
-                    source={{ uri: r.photo }}
-                    style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
-                    resizeMode="cover"
-                  />
+                  <Pressable onPress={() => setViewingPhoto(r.photo)} accessibilityLabel={`View ${r.period} meter photo full size`}>
+                    <Image
+                      source={{ uri: r.photo }}
+                      style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+                      resizeMode="cover"
+                    />
+                  </Pressable>
                 ) : null}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>
@@ -385,6 +392,20 @@ export default function MeterScreen() {
           )}
         </>
       )}
+      <Modal visible={!!viewingPhoto} transparent animationType="fade" onRequestClose={() => setViewingPhoto(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: space.lg }}>
+          <Pressable
+            onPress={() => setViewingPhoto(null)}
+            accessibilityLabel="Close meter photo"
+            style={{ alignSelf: "flex-end", minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <X size={26} color="#fff" />
+          </Pressable>
+          {viewingPhoto ? (
+            <Image source={{ uri: viewingPhoto }} style={{ flex: 1 }} resizeMode="contain" />
+          ) : null}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

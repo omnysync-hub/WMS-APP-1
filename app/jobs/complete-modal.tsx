@@ -18,7 +18,7 @@ import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, 
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchCatalogServices, fetchJob, returnJobStock, transitionJob } from "@/services/jobsService";
+import { addJobServices, fetchCatalogServices, fetchJob, isQueuedOfflineResult, returnJobStock, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -144,25 +144,40 @@ export default function CompleteModal() {
   };
 
   useEffect(() => {
-    if (!itemsInitializedRef.current) {
-      if (itemsJson) {
-        try {
-          const parsed = JSON.parse(itemsJson) as JobItem[];
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setItems(parsed);
-            itemsInitializedRef.current = true;
-            return;
-          }
-        } catch {
-          /* fallback to query */
+    if (itemsInitializedRef.current) return;
+    // Prefill from the usage already saved on the job. The detail screen
+    // passes its current items as itemsJson; the freshly fetched job is the
+    // fallback (and the only source when itemsJson is empty/stale). Saved
+    // usage lives in quantityActual — normalize it explicitly so what the
+    // technician sees here is exactly what Submit sends: materials default
+    // to 0 = "none used" (leftover flow below), services to planned qty.
+    const normalize = (rows: JobItem[]): JobItem[] =>
+      rows.map((it) => {
+        const line = parseJobLine(it);
+        return {
+          ...it,
+          quantityActual: line.isService
+            ? Number(it.quantityActual ?? it.quantityPlanned ?? 1)
+            : Number(it.quantityActual ?? 0),
+        };
+      });
+    if (itemsJson) {
+      try {
+        const parsed = JSON.parse(itemsJson) as JobItem[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setItems(normalize(parsed));
+          itemsInitializedRef.current = true;
+          return;
         }
-      }
-      if (jobQuery.fetchStatus === "idle" && jobQuery.data?.items) {
-        setItems(jobQuery.data.items);
-        itemsInitializedRef.current = true;
+      } catch {
+        /* fallback to query */
       }
     }
-  }, [itemsJson, jobQuery.data?.items, jobQuery.fetchStatus]);
+    if (jobQuery.data?.items) {
+      setItems(normalize(jobQuery.data.items));
+      itemsInitializedRef.current = true;
+    }
+  }, [itemsJson, jobQuery.data?.items]);
 
   const billingSummary = useMemo(() => {
     return calculateJobBilling(jobQuery.data ?? {}, items);
@@ -216,10 +231,25 @@ export default function CompleteModal() {
         photos.push(photo);
       }
 
-      // Sync any newly added local services to ERP
+      // Service quantities are mandatory and must be > 0 (decimals allowed).
+      for (const it of items) {
+        const line = parseJobLine(it);
+        if (!line.isService || line.isEquipment) continue;
+        const qty = Number(it.quantityActual ?? it.quantityPlanned ?? 0);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          throw new Error(`${line.title}: quantity is required and must be greater than 0.`);
+        }
+      }
+
+      // Sync any newly added local services to ERP — and REMAP their local
+      // `srv_local_…` ids to the real JobItem ids the ERP created. Without
+      // this, the complete payload below still carried the local ids, the
+      // ERP could not match the newly added service line in actualItems,
+      // and Submit failed with "Missing actual quantity for item …".
+      let effectiveItems = items;
       const newLocalServices = items.filter((it) => it.id.startsWith("srv_local_"));
       if (newLocalServices.length > 0) {
-        await addJobServices(
+        const added = await addJobServices(
           jobId!,
           newLocalServices.map((it) => ({
             description: it.name || it.description || "Service",
@@ -228,11 +258,42 @@ export default function CompleteModal() {
           })),
           actor
         );
+        const addedRows: Array<{ id?: string; description?: string }> = Array.isArray(added)
+          ? (added as Array<{ id?: string; description?: string }>)
+          : added
+            ? [added as { id?: string; description?: string }]
+            : [];
+        const idMap = new Map<string, string>();
+        newLocalServices.forEach((it, i) => {
+          const realId = addedRows[i]?.id;
+          if (realId) idMap.set(it.id, realId);
+        });
+        if (idMap.size < newLocalServices.length) {
+          // Fallback: re-read the job and match the unmapped local services
+          // to the server lines that are not already represented locally.
+          const fresh = await fetchJob(jobId!);
+          const knownIds = new Set(items.filter((it) => !it.id.startsWith("srv_local_")).map((it) => it.id));
+          const freshRows = (fresh.items ?? []).filter((r) => !knownIds.has(r.id));
+          for (const it of newLocalServices) {
+            if (idMap.has(it.id)) continue;
+            const desc = (it.description || "").replace(/^\[Service\]\s*/i, "").trim().toLowerCase();
+            const match =
+              freshRows.find((r) => (r.description || "").trim().toLowerCase().includes(desc) && desc.length > 0) ??
+              freshRows.shift();
+            if (match) idMap.set(it.id, match.id);
+          }
+        }
+        if (idMap.size > 0) {
+          effectiveItems = items.map((it) =>
+            idMap.has(it.id) ? { ...it, id: idMap.get(it.id)! } : it
+          );
+          setItems(effectiveItems);
+        }
       }
 
       return transitionJob(jobId!, {
         action: "complete",
-        actualItems: items.map((it) => {
+        actualItems: effectiveItems.map((it) => {
           const line = parseJobLine(it);
           return {
             id: it.id,
@@ -257,9 +318,17 @@ export default function CompleteModal() {
         technicianId: employee?.id,
       });
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
+      if (isQueuedOfflineResult(data)) {
+        toast(
+          "Offline — job completion queued, not submitted yet. It will send when you reconnect.",
+          "error"
+        );
+        router.back();
+        return;
+      }
       toast(
         `Job finished · ${photoUris.length} photo${photoUris.length === 1 ? "" : "s"} saved`,
         "success"
@@ -845,6 +914,34 @@ export default function CompleteModal() {
               </Text>
             </View>
           )}
+          {/* B5: discount lives at the finish stage — request it here, while
+              finishing, not from the job screen during the work. */}
+          {!jobQuery.data?.isFoc ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ask for discount"
+              onPress={() => {
+                void haptic.tap();
+                router.push({
+                  pathname: "/jobs/discount-modal",
+                  params: { jobId: jobId! },
+                });
+              }}
+              style={{
+                alignSelf: "flex-start",
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: radius.sm,
+                backgroundColor: "rgba(251, 191, 36, 0.12)",
+                borderWidth: 1,
+                borderColor: "#FBBF24",
+              }}
+            >
+              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 13 }}>
+                Ask for discount
+              </Text>
+            </Pressable>
+          ) : null}
           {billingSummary.taxAmount > 0 && (
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "600" }}>{billingSummary.taxLabel}</Text>

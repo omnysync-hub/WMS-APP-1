@@ -166,6 +166,10 @@ export type Job = {
     allocationGroupId?: string | null;
     /** Hosted receipt URL or inline data:image photo attached to the expense. */
     receiptUrl?: string | null;
+    /** Full receipt photo set (ERP stores receiptUrls[] on the claim and the
+     *  lite jobs list returns expenseClaims in full). receiptUrl is only the
+     *  first photo — history must read this array to show every receipt. */
+    receiptUrls?: string[] | null;
     /** Auto-expense provenance: "auto_food" | "auto_petrol"; null/absent for manual claims. */
     source?: string | null;
     status?: string | null;

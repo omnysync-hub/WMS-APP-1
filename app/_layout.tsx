@@ -75,12 +75,17 @@ function Bootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated || !employee?.id || employee.role !== "technician") return;
     return startJobDispatchWatcher(employee.id, (alertsFired) => {
-      // Requests are a small payload — keep the badge/list fresh every tick.
-      queryClient.invalidateQueries({ queryKey: ["requests", employee.id] });
-      // The jobs list is the heavy payload (200 jobs + SQLite cache write).
-      // Only refetch it when the watcher actually surfaced something new;
-      // otherwise screens refresh on their own focus/stale cycle.
+      // Only invalidate when the watcher actually surfaced something new.
+      // This callback used to invalidate ["requests"] on EVERY tick: the
+      // watcher ticks every 30s (plus SSE events and every AppState
+      // foreground), and each invalidation refetched the requests query on
+      // whichever tab was mounted — on top of the requests+jobs fetches the
+      // watcher itself had just made to reach that decision. That was a
+      // guaranteed duplicate fetch every 30s for the whole session.
+      // With no new alerts there is nothing new for the badge/list to show;
+      // screens still refresh on their own focus/stale cycle (60s staleTime).
       if (alertsFired > 0) {
+        queryClient.invalidateQueries({ queryKey: ["requests", employee.id] });
         queryClient.invalidateQueries({ queryKey: ["jobs"] });
       }
     });

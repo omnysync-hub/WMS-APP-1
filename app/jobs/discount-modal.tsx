@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
-import { fetchJob, transitionJob } from "@/services/jobsService";
+import { fetchJob, isQueuedOfflineResult, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -15,14 +15,28 @@ import type { JobDiscountRequest, JobItem } from "@/types";
 
 type DiscountType = "percent" | "amount";
 
-/** Statuses where the server accepts a technician discount request (job not finalized). */
-const REQUESTABLE = new Set(["InProgress", "Paused"]);
+/**
+ * Statuses where the server accepts a technician discount request — mirrors
+ * JobsService.requestJobDiscount in the ERP exactly. The finish/end stage
+ * statuses (AwaitingFeedback, CompletedPendingVerification) were missing,
+ * so a discount requested while finishing/after completion could never be
+ * sent from the app even though the ERP accepts it there.
+ */
+const REQUESTABLE = new Set([
+  "InProgress",
+  "Paused",
+  "AwaitingFeedback",
+  "CompletedPendingVerification",
+]);
 
 function lineGross(it: JobItem) {
   const line = parseJobLine(it);
   const rate = Number(line.unitRate ?? it.unitRate ?? it.unitPrice ?? 0);
-  const qty = Number(it.quantityActual ?? it.quantityPlanned ?? 1);
-  return Math.max(0, rate * (qty > 0 ? qty : 1));
+  // Same quantity rule as the ERP discount base: actual ?? planned, as-is.
+  // (The old `qty > 0 ? qty : 1` fallback billed one unit for a line whose
+  // recorded usage was 0, inflating the discount base.)
+  const qty = Number(it.quantityActual ?? it.quantityPlanned ?? 0);
+  return Math.max(0, rate * qty);
 }
 
 export default function DiscountModal() {
@@ -84,8 +98,20 @@ export default function DiscountModal() {
         reason: reason.trim(),
         actor,
       }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["job", jobId] });
+      // apiRequest resolves `{ queued: true }` when the request never
+      // reached the ERP (network failure) — reporting that as "sent" made
+      // discount requests silently disappear (a queued request the server
+      // later rejects is dropped by the sync drain with no feedback).
+      if (isQueuedOfflineResult(data)) {
+        toast(
+          "Offline — discount request queued, NOT sent yet. It will send when you reconnect; check the job before re-sending.",
+          "error"
+        );
+        router.back();
+        return;
+      }
       toast("Discount request sent to office", "success");
       router.back();
     },
@@ -170,7 +196,7 @@ export default function DiscountModal() {
           ) : !REQUESTABLE.has(String(job.status)) ? (
             <InlineBanner
               title="Discount not available"
-              detail="Discounts can be requested after accepting the job and before it is completed/finalized."
+              detail="Discounts can be requested at the finish stage — while finishing the job or just after completion, before the job is finalized."
               tone="warn"
             />
           ) : pending ? (

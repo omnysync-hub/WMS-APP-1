@@ -86,9 +86,17 @@ export default function InventoryRequestModal() {
     return selectedProducts.map((p) => ({
       key: p.id,
       label: `${p.name}${p.sku ? ` (${p.sku})` : ""}${p.unit ? ` [${p.unit}]` : ""}`,
-      qty: selected[p.id] || "1",
+      // No silent default: a cleared quantity stays empty here and is
+      // blocked below — it used to fall back to "1" and send a quantity
+      // the technician never entered.
+      qty: selected[p.id] ?? "",
     }));
   }, [selectedProducts, selected]);
+
+  const invalidQtyLine = lines.find((l) => {
+    const q = parseFloat(l.qty);
+    return !Number.isFinite(q) || q <= 0;
+  });
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -385,10 +393,9 @@ export default function InventoryRequestModal() {
                         value={qtyVal}
                         onChangeText={(t) => setQtyDirect(p.id, t)}
                         onBlur={() => {
-                          const parsed = parseFloat(selected[p.id] || "");
-                          if (isNaN(parsed) || parsed <= 0) {
-                            setQtyDirect(p.id, "1");
-                          }
+                          // Do not silently rewrite an empty/zero quantity to
+                          // 1 — the Send validation blocks it with a message
+                          // naming the part instead.
                         }}
                         keyboardType="decimal-pad"
                         style={{
@@ -453,8 +460,18 @@ export default function InventoryRequestModal() {
                 : `Send ${lines.length} parts to storekeeper`
             }
             loading={mutation.isPending}
-            disabled={lines.length === 0}
-            onPress={() => mutation.mutate()}
+            disabled={lines.length === 0 || Boolean(invalidQtyLine)}
+            onPress={() => {
+              if (invalidQtyLine) {
+                void haptic.error();
+                Alert.alert(
+                  "Quantity required",
+                  `Enter a quantity greater than 0 for ${invalidQtyLine.label}. Quantity is required for every requested part (decimals are allowed).`
+                );
+                return;
+              }
+              mutation.mutate();
+            }}
           />
         </View>
       </ScrollView>

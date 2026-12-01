@@ -279,8 +279,18 @@ export function calculateJobBilling(
   let materialsTotal = 0;
   let issuedMaterialsValue = 0;
   let itemDiscountsTotal = 0;
-  let allItemDiscountsCapacity = 0;
 
+  // ONE discount rule, identical to the ERP (JobsService.computeJobTotals):
+  //   gross = Σ unitRate × (quantityActual ?? quantityPlanned) over ALL lines
+  //           (services + materials alike)
+  //   net   = gross − job.discountAmount, applied ONCE at job level.
+  // Legacy per-item discounts (giveItemDiscount) already reduced the item's
+  // stored unitRate in the ERP, so the "[Discount Approved: …]" tag amount
+  // must NOT be added back or subtracted again — the old app code did both
+  // (rebuilt a tag-based "capacity" with PLANNED qty, subtracted it from the
+  // job discount, and counted tag amounts with ACTUAL qty), which
+  // double-counted / under-applied discounts whenever a job had both a
+  // per-item and a job-level discount, or actual qty differed from planned.
   for (const it of items) {
     const line = parseJobLine(it);
     // Equipment specs without price are pure specs (not billed)
@@ -288,36 +298,31 @@ export function calculateJobBilling(
 
     const rate = line.unitRate ?? 0;
     const planned = Number(it.quantityPlanned ?? 0);
-    // Materials bill only what was actually used. Unused bulk truck stock is not billed to customer.
-    const qty = line.isService
-      ? (it.quantityActual != null ? Number(it.quantityActual) : (planned > 0 ? planned : 1))
-      : (it.quantityActual != null ? Number(it.quantityActual) : 0);
+    // ERP bills quantityActual when recorded, otherwise quantityPlanned —
+    // for services AND materials alike (no separate materials rule).
+    const qty = it.quantityActual != null ? Number(it.quantityActual) : planned;
 
-    const lineNet = Math.max(0, rate * qty);
+    const lineGross = Math.max(0, rate * qty);
 
     if (line.isService) {
-      servicesTotal += lineNet;
+      servicesTotal += lineGross;
     } else {
-      materialsTotal += lineNet;
+      materialsTotal += lineGross;
       issuedMaterialsValue += Math.max(0, rate * planned);
     }
 
-    if (line.discountApprovedAmount) {
-      const lineCapacity = line.discountApprovedAmount * (planned > 0 ? planned : 1);
-      allItemDiscountsCapacity += lineCapacity;
-      if (qty > 0) {
-        itemDiscountsTotal += line.discountApprovedAmount * qty;
-      }
+    // Informational only (legacy tag on the line); never part of the totals.
+    if (line.discountApprovedAmount && qty > 0) {
+      itemDiscountsTotal += line.discountApprovedAmount * qty;
     }
   }
 
+  const grossTotal = Math.round((servicesTotal + materialsTotal) * 100) / 100;
   const jobDiscount = Math.max(0, Number(job.discountAmount ?? 0));
-  // Additional general job discount is any discount amount beyond the item discounts in ERP
-  const globalJobDiscount = Math.max(0, jobDiscount - allItemDiscountsCapacity);
-  const totalDiscount = itemDiscountsTotal + globalJobDiscount;
+  // The job-level discount applies once to the whole gross (items + services).
+  const totalDiscount = Math.round(Math.min(jobDiscount, grossTotal) * 100) / 100;
 
-  const netBeforeTax = Math.max(0, servicesTotal + materialsTotal - globalJobDiscount);
-  const grossTotal = netBeforeTax + totalDiscount;
+  const netBeforeTax = Math.max(0, grossTotal - totalDiscount);
   const taxInfo = job.billingSummary?.tax;
   const taxCalc = computeJobTax(grossTotal, totalDiscount, taxInfo);
   const netTotal = taxCalc.total;
@@ -327,7 +332,7 @@ export function calculateJobBilling(
     materialsTotal,
     issuedMaterialsValue,
     itemDiscountsTotal,
-    jobDiscountTotal: jobDiscount,
+    jobDiscountTotal: totalDiscount,
     totalDiscount,
     discountsTotal: totalDiscount,
     grossTotal,

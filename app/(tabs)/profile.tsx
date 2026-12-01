@@ -1,9 +1,12 @@
-import { ScrollView, Text } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { refreshProfile } from "@/services/authService";
+import { fetchEnrollmentStatus } from "@/services/face/enrollmentService";
 import { useAuthStore } from "@/store/authStore";
-import { colors } from "@/constants/theme";
+import { colors, space } from "@/constants/theme";
 
 function humanizeRole(role?: string | null) {
   if (!role) return "Team member";
@@ -13,12 +16,19 @@ function humanizeRole(role?: string | null) {
 }
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
 
   const profile = useQuery({
     queryKey: ["profile", employee?.id],
     enabled: !!employee?.id,
     queryFn: () => refreshProfile(employee!.id),
+  });
+
+  const enrollment = useQuery({
+    queryKey: ["enrollment", employee?.id],
+    enabled: !!employee?.id,
+    queryFn: () => fetchEnrollmentStatus(employee!.id),
   });
 
   const emp = profile.data?.employee ?? employee;
@@ -46,6 +56,32 @@ export default function ProfileScreen() {
             {humanizeRole(emp.employmentType)}
           </Text>
         ) : null}
+      </Card>
+
+      {/* Face setup / re-setup. Always visible: when the ERP setting
+          allowFaceReenrollment is off, the reason is stated here instead of
+          the option silently disappearing. Re-enrolment itself goes through
+          the existing enrollment screen + API and replaces the template;
+          it requires this logged-in session (the enrollment API is
+          self-scoped to the Bearer token's employee). */}
+      <Card style={{ marginTop: 14 }}>
+        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "800" }}>Face for attendance</Text>
+        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 13 }}>
+          {enrollment.isLoading
+            ? "Checking your face setup…"
+            : !enrollment.data?.faceEnrolled
+              ? "Not set up yet — take your enrollment photos once, then check in with your face."
+              : enrollment.data.allowFaceReenrollment
+                ? "Set up. Re-setup is unlocked — new photos will replace your saved face."
+                : "Set up. Re-setup is locked by your admin — ask an admin/HR to unlock face re-registration for you in the software, then tap below."}
+        </Text>
+        <View style={{ marginTop: space.md }}>
+          <Button
+            title={enrollment.data?.faceEnrolled ? "Re-setup face" : "Set up face"}
+            variant="secondary"
+            onPress={() => router.push("/enrollment")}
+          />
+        </View>
       </Card>
     </ScrollView>
   );

@@ -23,14 +23,14 @@ import { InventoryList, ServicesList } from "@/components/job/JobItemList";
 import { CallStorekeeperButton } from "@/components/job/CallStorekeeperButton";
 import { JobOverviewCard } from "@/components/job/JobOverviewCard";
 import { JobInventorySections } from "@/components/job/JobInventorySections";
-import { calculateJobBilling, formatMoney, technicianJobStatus } from "@/lib/jobLineFormat";
+import { calculateJobBilling, formatMoney, isTechnicianDoneStatus, parseJobLine, technicianJobStatus } from "@/lib/jobLineFormat";
 import { noCollectionCopy, technicianCollects } from "@/lib/jobCollection";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { JobActionToolbar } from "@/components/job/JobActionToolbar";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Card } from "@/components/ui/Card";
-import { fetchJob, transitionJob, saveJobInventoryUsage } from "@/services/jobsService";
+import { fetchJob, transitionJob, saveJobInventoryUsage, isQueuedOfflineResult } from "@/services/jobsService";
 import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
@@ -120,20 +120,45 @@ export default function JobDetailScreen() {
 
   const handleSaveInventory = async () => {
     if (!id) return;
+    // Quantity is mandatory for every material line being saved: it must be
+    // recorded and greater than zero (decimals allowed). A part that was not
+    // used at all is marked unused at Finish Job (leftover return), not by
+    // saving a zero/blank usage here.
+    const materialItems = items.filter((it) => it.id && !parseJobLine(it).isService);
+    for (const it of materialItems) {
+      const qty = it.quantityActual;
+      if (qty == null || !Number.isFinite(Number(qty)) || Number(qty) <= 0) {
+        void haptic.error();
+        Alert.alert(
+          "Quantity required",
+          `Enter the used quantity for “${parseJobLine(it).title}” — quantity is required and must be greater than 0. If a part wasn't used at all, leave it for Finish Job, where it is recorded as leftover/returned.`
+        );
+        return;
+      }
+    }
+    if (materialItems.length === 0) {
+      Alert.alert("Nothing to save", "There are no parts or materials on this job yet.");
+      return;
+    }
     setSavingInventory(true);
     void haptic.tap();
     try {
-      const inventoryPayload = items
-        .filter((it) => it.id)
-        .map((it) => ({
-          id: it.id,
-          actualQty: Number(it.quantityActual ?? 0),
-        }));
-      await saveJobInventoryUsage(
+      // ERP reads `quantityActual` — sending `actualQty` silently saved 0
+      // for every line and wiped the usage the technician had recorded.
+      const inventoryPayload = materialItems.map((it) => ({
+        id: it.id,
+        quantityActual: Number(it.quantityActual),
+      }));
+      const result = await saveJobInventoryUsage(
         id,
         inventoryPayload,
         employee?.name ?? "Technician"
       );
+      if (isQueuedOfflineResult(result)) {
+        void haptic.warn();
+        toast("Offline — inventory usage queued, not saved yet. It will send when you reconnect.", "error");
+        return;
+      }
       void haptic.success();
       toast("Inventory usage saved", "success");
       await qc.invalidateQueries({ queryKey: ["job", id] });
@@ -173,9 +198,21 @@ export default function JobDetailScreen() {
   const discountRequests = job.discountRequests ?? [];
   const pendingDiscount = discountRequests.find((r) => r.status === "pending");
   const lastDecided = discountRequests.find((r) => r.status !== "pending");
-  // Store/materials and discount open only once the job has started.
+  // Parts & materials usage opens once the job has started (the technician
+  // records usage while working — see the Parts card below).
   const jobStarted = ["InProgress", "Paused"].includes(String(job.status));
-  const canAskDiscount = !job.isFoc && jobStarted;
+  // B5 (client, 2026-12-01): the "Store & discounts" section and discount
+  // actions must NOT show before/during the job — they appear only at the
+  // finish/end stage. (The Nov-27 fix showed them from "job started", which
+  // is not what the client asked for.) Discount requests are additionally
+  // hosted inside the Finish Job flow (complete-modal) while finishing.
+  const jobEnded = isTechnicianDoneStatus(String(job.status));
+  // Statuses in which the ERP still accepts a technician discount request
+  // after completion (JobsService.requestJobDiscount).
+  const discountWindow = ["AwaitingFeedback", "CompletedPendingVerification"].includes(
+    String(job.status)
+  );
+  const canAskDiscount = !job.isFoc && discountWindow;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -358,7 +395,7 @@ export default function JobDetailScreen() {
               )
             }
             onDiscountPress={
-              job.status === "InProgress"
+              discountWindow
                 ? (item) =>
                     router.push({
                       pathname: "/jobs/discount-modal",
@@ -529,7 +566,7 @@ export default function JobDetailScreen() {
           ) : null}
         </Card>
 
-        {jobStarted && (
+        {jobEnded && (
           <View style={{ marginTop: 18 }}>
             <JobInventorySections job={job} items={items} />
           </View>

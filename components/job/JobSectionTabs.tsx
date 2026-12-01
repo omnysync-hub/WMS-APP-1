@@ -10,6 +10,7 @@ import {
   formatMoney,
   humanizeLabel,
   inventoryReqStatus,
+  isTechnicianDoneStatus,
   parseJobLine,
   toPkrLabel,
 } from "@/lib/jobLineFormat";
@@ -173,6 +174,26 @@ export function JobSectionPanel({
 }) {
   const data = useJobSectionData(job, items);
   const router = useRouter();
+
+  // B5 guard: even if a store/discount tab was somehow selected earlier,
+  // its content stays hidden until the job reaches the finish/end stage.
+  if (
+    (section === "stock_req" ||
+      section === "received" ||
+      section === "discount_req" ||
+      section === "discount_ok") &&
+    !isTechnicianDoneStatus(String(job.status))
+  ) {
+    return (
+      <View style={{ gap: space.sm }}>
+        <Text style={heading}>Available at finish</Text>
+        <Text style={sub}>
+          Store and discount details appear once the job is finished — they are
+          handled in the Finish Job flow, not while the work is in progress.
+        </Text>
+      </View>
+    );
+  }
 
   if (section === "stock_req") {
     return (
@@ -405,6 +426,10 @@ export function JobSectionPanel({
 }
 
 export function buildJobTabs(job: Job, items: JobItem[]): Tab[] {
+  // B5 (client, 2026-12-01): store & discount tabs must not appear before or
+  // during the job — only at the finish/end stage (job done on the
+  // technician's side). Details and Services stay visible throughout.
+  const jobEnded = isTechnicianDoneStatus(String(job.status));
   const requests = asInvReqs(job);
   const safeItems = Array.isArray(items) ? items : [];
   const d = {
@@ -429,10 +454,14 @@ export function buildJobTabs(job: Job, items: JobItem[]): Tab[] {
 
   return [
     { id: "details", label: "Job details" },
-    { id: "stock_req", label: "Stock request", count: d.pending },
-    { id: "received", label: "Received stock", count: d.issued },
-    { id: "discount_req", label: "Discount req", count: d.discReq },
-    { id: "discount_ok", label: "Approved discount", count: d.discOk },
+    ...(jobEnded
+      ? ([
+          { id: "stock_req", label: "Stock request", count: d.pending },
+          { id: "received", label: "Received stock", count: d.issued },
+          { id: "discount_req", label: "Discount req", count: d.discReq },
+          { id: "discount_ok", label: "Approved discount", count: d.discOk },
+        ] as Tab[])
+      : []),
     { id: "services", label: "Services", count: d.services },
   ];
 }
