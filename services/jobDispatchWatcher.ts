@@ -200,6 +200,7 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
     if (
       r.type === "INVENTORY_ISSUED" ||
       r.type === "DISCOUNT_DECISION" ||
+      r.type === "RATE_CHANGE_DECISION" ||
       r.priority === "high" ||
       r.priority === "urgent"
     ) {

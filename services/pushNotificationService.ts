@@ -144,7 +144,7 @@ function routeFromNotificationData(data: Record<string, unknown> | undefined) {
   if (!data) return;
   const type = String(data.type ?? "");
   const jobId = data.jobId ? String(data.jobId) : null;
-  if (jobId && (type === "JOB_DISPATCH" || type === "INVENTORY_ISSUED" || type === "DISCOUNT_DECISION")) {
+  if (jobId && (type === "JOB_DISPATCH" || type === "INVENTORY_ISSUED" || type === "DISCOUNT_DECISION" || type === "RATE_CHANGE_DECISION")) {
     router.push(`/jobs/${jobId}`);
     return;
   }

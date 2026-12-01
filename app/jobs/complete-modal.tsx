@@ -18,7 +18,7 @@ import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, 
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchCatalogServices, fetchJob, isQueuedOfflineResult, returnJobStock, transitionJob } from "@/services/jobsService";
+import { addJobServices, fetchCatalogServices, fetchJob, isQueuedOfflineResult, requestRateChange, returnJobStock, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -82,6 +82,55 @@ export default function CompleteModal() {
     queryKey: ["catalog-services"],
     queryFn: fetchCatalogServices,
   });
+  // Rate-change proposal (one line's form open at a time). Rates stay
+  // read-only here — this proposes a new rate for office approval.
+  const [rateChangeOpenId, setRateChangeOpenId] = useState<string | null>(null);
+  const [rateChangeRate, setRateChangeRate] = useState("");
+  const [rateChangeNote, setRateChangeNote] = useState("");
+  const [rateChangeError, setRateChangeError] = useState("");
+  const [rateChangeSubmitting, setRateChangeSubmitting] = useState(false);
+
+  const openRateChangeForm = (itemId: string, currentRate: number) => {
+    void haptic.select();
+    setRateChangeOpenId(itemId);
+    setRateChangeRate(String(currentRate));
+    setRateChangeNote("");
+    setRateChangeError("");
+  };
+
+  const submitRateChange = async (itemId: string, currentRate: number) => {
+    const proposedRate = Number(rateChangeRate);
+    if (!Number.isFinite(proposedRate) || proposedRate < 0) {
+      setRateChangeError("Enter a valid proposed rate (0 or more).");
+      return;
+    }
+    if (proposedRate === currentRate) {
+      setRateChangeError("Proposed rate must be different from the current rate.");
+      return;
+    }
+    if (!rateChangeNote.trim()) {
+      setRateChangeError("Add a note explaining why the rate should change.");
+      return;
+    }
+    setRateChangeError("");
+    setRateChangeSubmitting(true);
+    try {
+      const result = await requestRateChange(jobId!, itemId, proposedRate, rateChangeNote.trim());
+      if (isQueuedOfflineResult(result)) {
+        toast("Offline — rate change queued, not sent yet. It will send when you reconnect.", "error");
+        return;
+      }
+      toast("Rate change requested — waiting for office approval", "success");
+      setRateChangeOpenId(null);
+      setRateChangeNote("");
+      qc.invalidateQueries({ queryKey: ["job", jobId] });
+    } catch (e) {
+      setRateChangeError(e instanceof Error ? e.message : "Couldn't send the rate change request.");
+    } finally {
+      setRateChangeSubmitting(false);
+    }
+  };
+
   const [showServicePicker, setShowServicePicker] = useState(false);
   const [serviceSearch, setServiceSearch] = useState("");
   const [selectedServices, setSelectedServices] = useState<
@@ -526,6 +575,10 @@ export default function CompleteModal() {
               const line = parseJobLine(it);
               const qty = Number(it.quantityActual ?? it.quantityPlanned ?? 1);
               const rate = Number(it.unitRate ?? it.unitPrice ?? 0);
+              const pendingRateChange = (jobQuery.data?.rateChangeRequests ?? []).find(
+                (r) => r.jobItemId === it.id && r.status === "pending"
+              );
+              const rateChangeOpen = rateChangeOpenId === it.id;
               return (
                 <View
                   key={it.id}
@@ -621,6 +674,104 @@ export default function CompleteModal() {
                       {formatMoney(rate * qty)}
                     </Text>
                   </View>
+
+                  {/* Rate-change proposal: rates stay read-only above; this
+                      asks the office to approve a different rate. */}
+                  {pendingRateChange ? (
+                    <View
+                      style={{
+                        alignSelf: "flex-start",
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: radius.sm,
+                        backgroundColor: colors.primaryMuted,
+                        borderWidth: 1,
+                        borderColor: colors.primary,
+                      }}
+                    >
+                      <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>
+                        Rate change requested: {formatMoney(pendingRateChange.proposedRate)} — waiting for office
+                      </Text>
+                    </View>
+                  ) : rateChangeOpen ? (
+                    <View style={{ gap: 8 }}>
+                      <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
+                        Proposed rate (PKR)
+                      </Text>
+                      <TextInput
+                        value={rateChangeRate}
+                        onChangeText={setRateChangeRate}
+                        keyboardType="decimal-pad"
+                        placeholder="0"
+                        placeholderTextColor={colors.textDim}
+                        style={[field, { minHeight: 40, paddingVertical: 6 }]}
+                      />
+                      <TextInput
+                        value={rateChangeNote}
+                        onChangeText={setRateChangeNote}
+                        placeholder="Why should the rate change? (required)"
+                        placeholderTextColor={colors.textDim}
+                        style={[field, { minHeight: 40, paddingVertical: 6 }]}
+                      />
+                      {rateChangeError ? (
+                        <Text style={{ color: colors.high, fontSize: 12, fontWeight: "600" }}>
+                          {rateChangeError}
+                        </Text>
+                      ) : null}
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Submit rate change request"
+                          disabled={rateChangeSubmitting}
+                          onPress={() => void submitRateChange(it.id, rate)}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderRadius: radius.sm,
+                            backgroundColor: colors.primary,
+                            opacity: rateChangeSubmitting ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800" }}>
+                            {rateChangeSubmitting ? "Sending…" : "Submit"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Cancel rate change request"
+                          disabled={rateChangeSubmitting}
+                          onPress={() => {
+                            void haptic.select();
+                            setRateChangeOpenId(null);
+                            setRateChangeError("");
+                          }}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderRadius: radius.sm,
+                            backgroundColor: colors.surfaceElevated,
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                          }}
+                        >
+                          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>
+                            Cancel
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Request rate change"
+                      onPress={() => openRateChangeForm(it.id, rate)}
+                      style={{ alignSelf: "flex-start", paddingVertical: 2 }}
+                    >
+                      <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>
+                        Request rate change
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               );
             })

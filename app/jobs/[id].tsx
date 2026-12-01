@@ -198,6 +198,15 @@ export default function JobDetailScreen() {
   const discountRequests = job.discountRequests ?? [];
   const pendingDiscount = discountRequests.find((r) => r.status === "pending");
   const lastDecided = discountRequests.find((r) => r.status !== "pending");
+  const rateChangeRequests = job.rateChangeRequests ?? [];
+  const pendingRateChange = rateChangeRequests.find((r) => r.status === "pending");
+  const lastDecidedRateChange = rateChangeRequests.find(
+    (r) => r.status === "approved" || r.status === "rejected"
+  );
+  const feedbackGatePending =
+    !!job.feedbackGate &&
+    !job.feedbackGate.satisfied &&
+    ["AwaitingFeedback", "CompletedPendingVerification"].includes(String(job.status));
   // Parts & materials usage opens once the job has started (the technician
   // records usage while working — see the Parts card below).
   const jobStarted = ["InProgress", "Paused"].includes(String(job.status));
@@ -283,6 +292,15 @@ export default function JobDetailScreen() {
         ) : null}
 
         <JobOverviewCard job={job} />
+
+        {feedbackGatePending ? (
+          <View style={{ marginTop: 14 }}>
+            <InlineBanner
+              title="Waiting for customer feedback — the office records the customer's feedback call before final billing."
+              tone="info"
+            />
+          </View>
+        ) : null}
 
 
         {/* Services & Equipment Section */}
@@ -551,6 +569,22 @@ export default function JobDetailScreen() {
                   : lastDecided.decisionNote || "Office kept the normal price."
               }
               tone={lastDecided.status === "approved" ? "info" : "warn"}
+            />
+          ) : null}
+          {/* Rate-change request status (proposals are made from Finish Job) */}
+          {pendingRateChange ? (
+            <InlineBanner
+              title={`Rate change requested for ${pendingRateChange.itemDescription ?? "a service"}: ${formatMoney(pendingRateChange.currentRate)} → ${formatMoney(pendingRateChange.proposedRate)} — waiting for office approval.`}
+              tone="warn"
+            />
+          ) : lastDecidedRateChange ? (
+            <InlineBanner
+              title={
+                lastDecidedRateChange.status === "approved"
+                  ? `Rate updated: ${lastDecidedRateChange.itemDescription ?? "Service"} is now ${formatMoney(lastDecidedRateChange.proposedRate)} (approved by ${lastDecidedRateChange.decidedBy ?? "the office"}).`
+                  : `Rate change declined for ${lastDecidedRateChange.itemDescription ?? "a service"} — office kept ${formatMoney(lastDecidedRateChange.currentRate)}.`
+              }
+              tone={lastDecidedRateChange.status === "approved" ? "info" : "warn"}
             />
           ) : null}
           {canAskDiscount ? (

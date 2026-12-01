@@ -60,6 +60,27 @@ export type JobItem = {
   unit?: string;
 };
 
+export type JobRateChangeRequest = {
+  id: string;
+  jobItemId: string;
+  itemDescription?: string;
+  currentRate: number;
+  proposedRate: number;
+  note?: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled" | string;
+  requestedByName?: string;
+  decidedBy?: string | null;
+  decisionNote?: string | null;
+  createdAt: string;
+};
+
+/** Server-computed customer-feedback gate returned by GET /api/jobs/:id */
+export type JobFeedbackGate = {
+  satisfied: boolean;
+  via: "feedback" | "override" | null;
+  override: { by?: string | null; at?: string | null; reason?: string | null } | null;
+};
+
 export type JobDiscountRequest = {
   id: string;
   jobId: string;
@@ -157,6 +178,11 @@ export type Job = {
   /** "technician" (collect on site) | "office" (office/accounts collects; technician collects nothing) */
   paymentCollectionMode?: "technician" | "office" | string;
   discountRequests?: JobDiscountRequest[];
+  rateChangeRequests?: JobRateChangeRequest[];
+  feedbackGate?: JobFeedbackGate | null;
+  feedbackOverrideBy?: string | null;
+  feedbackOverrideAt?: string | null;
+  feedbackOverrideReason?: string | null;
   billingSummary?: JobBillingSummary;
   items?: JobItem[];
   assignedTechnicianId?: string | null;

@@ -106,6 +106,25 @@ export async function transitionJob(
   return api.updateJobStatus(jobId, payload);
 }
 
+/**
+ * ERP PATCH action: request_rate_change — the ONLY field rate-change path.
+ * Finish-screen rates are read-only (the ERP ignores rates sent with
+ * completion); the office approves/rejects the proposal instead.
+ */
+export async function requestRateChange(
+  jobId: string,
+  jobItemId: string,
+  proposedRate: number,
+  note: string
+) {
+  return transitionJob(jobId, {
+    action: "request_rate_change",
+    jobItemId,
+    proposedRate,
+    note,
+  });
+}
+
 export async function requestJobInventory(
   jobId: string,
   input: { technicianId: string; item: string; qtyRequested: number; productId?: string }
