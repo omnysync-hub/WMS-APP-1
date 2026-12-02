@@ -55,7 +55,18 @@ export default function DiscountModal() {
   });
   const job = jobQuery.data;
   const rawItems = job?.items ?? [];
-  const items = rawItems.filter((it) => !parseJobLine(it).isEquipment && lineGross(it) > 0);
+  // Discount targets = every billable job line (client feedback 2026-12-02):
+  // the old filter dropped 0-priced lines (lineGross > 0) and every
+  // equipment-classified line, so inventory the technician used — e.g.
+  // copper pipe / brackets priced PKR 0 — could never be selected. The only
+  // non-billable lines are unpriced equipment specs, excluded with exactly
+  // the predicate calculateJobBilling uses. A discount on a PKR 0 line
+  // computes to 0 and the ERP rejects it; the line is still listed and
+  // becomes functional once the office prices the product.
+  const items = rawItems.filter((it) => {
+    const line = parseJobLine(it);
+    return !(line.isEquipment && (!line.unitRate || line.unitRate <= 0));
+  });
   const requests: JobDiscountRequest[] = job?.discountRequests ?? [];
   const pending = requests.find((r) => r.status === "pending");
 
@@ -221,7 +232,7 @@ export default function DiscountModal() {
           ) : !REQUESTABLE.has(String(job.status)) ? (
             <InlineBanner
               title="Discount not available"
-              detail="Discounts can be requested at the finish stage — while finishing the job or just after completion, before the job is finalized."
+              detail="Discounts can be requested while finishing the job, from the Finish Job flow — not after the job has been finished."
               tone="warn"
             />
           ) : pending ? (

@@ -49,10 +49,16 @@ export default function ExpensesScreen() {
       receiptUrls: string[];
       jobNumbers: string[];
       pending: boolean;
+      isCommission: boolean;
     }>();
     for (const claim of claims) {
       const id = claim.allocationGroupId || claim.id;
       const existing = groups.get(id);
+      // Commission claims (auto per-job commission + manual commission
+      // claims) are NOT expenses — the client wants them in their own
+      // section (feedback 2026-12-02), mirroring the ERP split. Grouping
+      // key: the claim category / source, same as the ERP.
+      const isCommission = claim.category === "Commission" || claim.source === "auto_commission";
       // Auto claims (attendance food / meter petrol / job commission) are
       // labelled as such; the Fuel category is shown as "Petrol" to match
       // the client's words.
@@ -74,6 +80,7 @@ export default function ExpensesScreen() {
       ];
       if (existing) {
         existing.amount += Number(claim.amount || 0);
+        existing.isCommission ||= isCommission;
         if (claim.jobNumber) existing.jobNumbers.push(claim.jobNumber);
         existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
         for (const photo of claimPhotos) {
@@ -93,18 +100,47 @@ export default function ExpensesScreen() {
           receiptUrls,
           jobNumbers: claim.jobNumber ? [claim.jobNumber] : [],
           pending: (claim.status ?? "pending").toLowerCase() !== "paid",
+          isCommission,
         });
       }
     }
-    const expenses = [...groups.values()].sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+    const all = [...groups.values()].sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+    const expenses = all.filter((g) => !g.isCommission);
+    const commissions = all.filter((g) => g.isCommission);
     return {
       expenses,
+      commissions,
       total: expenses.reduce((sum, expense) => sum + expense.amount, 0),
       pending: expenses.filter((expense) => expense.pending).reduce((sum, expense) => sum + expense.amount, 0),
+      commissionTotal: commissions.reduce((sum, c) => sum + c.amount, 0),
+      commissionPending: commissions.filter((c) => c.pending).reduce((sum, c) => sum + c.amount, 0),
     };
   }, [query.data]);
 
   if (employee && !isTechnician) return <Redirect href="/(tabs)/attendance" />;
+
+  const renderClaimRow = (expense: (typeof data.expenses)[number]) => (
+    <Card key={expense.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
+      {expense.receiptUrl ? (
+        <Pressable
+          onPress={() => { setViewingReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!]); setViewingIndex(0); }}
+          accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
+          style={{ position: "relative" }}
+        >
+          <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
+          {expense.receiptUrls.length > 1 ? (
+            <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+              <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      ) : (
+        <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
+      )}
+      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.pending ? "pending" : "paid"}</Text></View>
+      <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
+    </Card>
+  );
 
   return (
     <ScrollView
@@ -125,8 +161,8 @@ export default function ExpensesScreen() {
       ) : (
         <>
           <View style={{ flexDirection: "row", gap: space.md }}>
-            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Submitted</Text><Text style={{ color: colors.text, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.total)}</Text></Card>
-            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Pending</Text><Text style={{ color: colors.high, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.pending)}</Text></Card>
+            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses submitted</Text><Text style={{ color: colors.text, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.total)}</Text></Card>
+            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses pending</Text><Text style={{ color: colors.high, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.pending)}</Text></Card>
           </View>
 
           <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.sm }}>Record an expense</Text>
@@ -136,28 +172,13 @@ export default function ExpensesScreen() {
           </Pressable>
 
           <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.md }}>Recent expenses</Text>
-          {data.expenses.length === 0 ? <EmptyState title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map((expense) => (
-              <Card key={expense.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
-                {expense.receiptUrl ? (
-                  <Pressable
-                    onPress={() => { setViewingReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!]); setViewingIndex(0); }}
-                    accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
-                    style={{ position: "relative" }}
-                  >
-                    <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
-                    {expense.receiptUrls.length > 1 ? (
-                      <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-                        <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
-                      </View>
-                    ) : null}
-                  </Pressable>
-                ) : (
-                  <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
-                )}
-                <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.pending ? "pending" : "paid"}</Text></View>
-                <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
-              </Card>
-          ))}
+          {data.expenses.length === 0 ? <EmptyState title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map(renderClaimRow)}
+
+          <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.sm }}>Commission</Text>
+          <Text style={{ color: colors.textMuted, ...type.subtitle, marginBottom: space.md }}>
+            Earned per completed job — separate from expenses. Total {money(data.commissionTotal)} · Pending {money(data.commissionPending)}
+          </Text>
+          {data.commissions.length === 0 ? <EmptyState title="No commission yet" message="Commission you earn on completed jobs will appear here." /> : data.commissions.slice(0, 20).map(renderClaimRow)}
         </>
       )}
       <Modal visible={!!viewingReceipt} transparent animationType="fade" onRequestClose={() => setViewingReceipts(null)}>

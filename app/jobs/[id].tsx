@@ -16,7 +16,6 @@ import {
   Banknote,
   Check,
   Package,
-  Percent,
   Wrench,
 } from "lucide-react-native";
 import { InventoryList, ServicesList } from "@/components/job/JobItemList";
@@ -216,12 +215,14 @@ export default function JobDetailScreen() {
   // is not what the client asked for.) Discount requests are additionally
   // hosted inside the Finish Job flow (complete-modal) while finishing.
   const jobEnded = isTechnicianDoneStatus(String(job.status));
-  // Statuses in which the ERP still accepts a technician discount request
-  // after completion (JobsService.requestJobDiscount).
-  const discountWindow = ["AwaitingFeedback", "CompletedPendingVerification"].includes(
-    String(job.status)
-  );
-  const canAskDiscount = !job.isFoc && discountWindow;
+  // Client feedback 2026-12-02: NO discount entry on the job detail screen
+  // once the job is finished. The Dec-01 batch kept an "Ask for discount"
+  // entry in the post-finish states (AwaitingFeedback /
+  // CompletedPendingVerification); the client objected — discount requests
+  // are made only while finishing, inside the Finish Job flow
+  // (complete-modal). The ERP endpoint still accepts office-side requests
+  // in those states (JobsService.requestJobDiscount); only this technician
+  // entry is gone. Request status stays visible via the banners below.
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -412,15 +413,6 @@ export default function JobDetailScreen() {
                 prev.map((it) => (it.id === itemId ? { ...it, quantityActual: qty } : it))
               )
             }
-            onDiscountPress={
-              discountWindow
-                ? (item) =>
-                    router.push({
-                      pathname: "/jobs/discount-modal",
-                      params: { jobId: id, itemId: item.id },
-                    })
-                : undefined
-            }
           />
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
@@ -585,17 +577,6 @@ export default function JobDetailScreen() {
                   : `Rate change declined for ${lastDecidedRateChange.itemDescription ?? "a service"} — office kept ${formatMoney(lastDecidedRateChange.currentRate)}.`
               }
               tone={lastDecidedRateChange.status === "approved" ? "info" : "warn"}
-            />
-          ) : null}
-          {canAskDiscount ? (
-            <Button
-              title={pendingDiscount ? "View discount request" : "Ask for discount"}
-              size="md"
-              icon={<Percent size={18} color="#fff" />}
-              onPress={() =>
-                router.push({ pathname: "/jobs/discount-modal", params: { jobId: id } })
-              }
-              style={{ backgroundColor: colors.surfaceElevated, borderWidth: 1.5, borderColor: colors.border }}
             />
           ) : null}
         </Card>
