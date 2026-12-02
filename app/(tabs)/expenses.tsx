@@ -50,7 +50,20 @@ export default function ExpensesScreen() {
       jobNumbers: string[];
       pending: boolean;
       isCommission: boolean;
+      // Partial payments (ERP instalment model, 2026-12-02): how much of
+      // this group has actually been paid out so far. A claim paid in
+      // part carries status "partially_paid" + paidAmount on the SAME
+      // row — the remainder is still owed to the technician.
+      paidToDate: number;
+      partiallyPaid: boolean;
     }>();
+    // What has actually reached the technician for one claim row.
+    const paidForClaim = (claim: any) => {
+      const status = (claim.status ?? "pending").toLowerCase();
+      if (status === "paid") return Number(claim.amount || 0);
+      if (status === "partially_paid") return Number(claim.paidAmount || 0);
+      return 0;
+    };
     for (const claim of claims) {
       const id = claim.allocationGroupId || claim.id;
       const existing = groups.get(id);
@@ -80,6 +93,8 @@ export default function ExpensesScreen() {
       ];
       if (existing) {
         existing.amount += Number(claim.amount || 0);
+        existing.paidToDate += paidForClaim(claim);
+        existing.partiallyPaid ||= (claim.status ?? "").toLowerCase() === "partially_paid";
         existing.isCommission ||= isCommission;
         if (claim.jobNumber) existing.jobNumbers.push(claim.jobNumber);
         existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
@@ -101,6 +116,8 @@ export default function ExpensesScreen() {
           jobNumbers: claim.jobNumber ? [claim.jobNumber] : [],
           pending: (claim.status ?? "pending").toLowerCase() !== "paid",
           isCommission,
+          paidToDate: paidForClaim(claim),
+          partiallyPaid: (claim.status ?? "").toLowerCase() === "partially_paid",
         });
       }
     }
@@ -111,9 +128,11 @@ export default function ExpensesScreen() {
       expenses,
       commissions,
       total: expenses.reduce((sum, expense) => sum + expense.amount, 0),
-      pending: expenses.filter((expense) => expense.pending).reduce((sum, expense) => sum + expense.amount, 0),
+      // Pending = what is still OWED (total − already paid out), so a
+      // partially paid claim counts only its remaining balance.
+      pending: expenses.reduce((sum, expense) => sum + Math.max(0, expense.amount - expense.paidToDate), 0),
       commissionTotal: commissions.reduce((sum, c) => sum + c.amount, 0),
-      commissionPending: commissions.filter((c) => c.pending).reduce((sum, c) => sum + c.amount, 0),
+      commissionPending: commissions.reduce((sum, c) => sum + Math.max(0, c.amount - c.paidToDate), 0),
     };
   }, [query.data]);
 
@@ -137,7 +156,7 @@ export default function ExpensesScreen() {
       ) : (
         <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
       )}
-      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.pending ? "pending" : "paid"}</Text></View>
+      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
       <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
     </Card>
   );
