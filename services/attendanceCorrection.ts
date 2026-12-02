@@ -9,26 +9,19 @@ import { apiRequest } from "@/services/api";
  * correction should affect payroll/attendance reporting, and the original
  * record stays untouched either way.
  *
- * ERP STATUS (verified 2026-12-01 against the ERP tree): there is NO
- * endpoint for this today.
- *  - POST /api/attendance only records a fresh punch and rejects a second
- *    punch of the same type for the day (no correction/adjustment action).
- *  - PATCH /api/attendance only resolves an already-flagged log and
- *    requires the `hrm.attendance` permission (admin/HR) — a technician
- *    cannot use it, and it records no correction request.
- * So this flow is FEATURE-FLAGGED OFF until the ERP endpoint documented in
- * the batch report lands:
+ * ERP STATUS (re-verified 2026-12-02 against ERP c64aef9, full audit
+ * Section B): the endpoint below EXISTS and is deployed — POST creates an
+ * AttendanceCorrectionRequest (201, status "pending", flaggedForReview,
+ * one pending per punch → 409, self-only, reason mandatory, mocked/sloppy
+ * GPS flagged with the same rules as a punch); GET/PATCH serve the HR
+ * review queue under `hrm.attendance`. ATTENDANCE_CORRECTION_ENABLED is
+ * therefore true. The app has no self-service status read-back: the GET
+ * is HR-only, so a technician cannot see the decision in-app (documented
+ * in the audit report as an ERP-side gap, not an app bug).
  *
  *   POST /api/attendance/corrections   (mobile Bearer, self only)
  *   body: { employeeId, originalLogId, requestedPunchType, reason,
  *           lat, lng, accuracy, mocked, timestamp, deviceId }
- *   → creates an AttendanceCorrectionRequest row (status "pending",
- *     flaggedForReview) linked to the original log; 201 with the request.
- *   The ERP must apply the same GPS-integrity rules as a punch
- *   (mocked fix / poor accuracy ⇒ flagged, never silently trusted).
- *
- * TODO(ERP): implement POST /api/attendance/corrections + an ERP review
- * queue, then flip ATTENDANCE_CORRECTION_ENABLED to true.
  */
 export const ATTENDANCE_CORRECTION_ENABLED = true;
 

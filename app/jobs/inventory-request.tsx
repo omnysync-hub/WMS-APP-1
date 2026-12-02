@@ -311,7 +311,12 @@ export default function InventoryRequestModal() {
             </View>
 
             {selectedProducts.map((p) => {
-              const qtyVal = selected[p.id] || "1";
+              // Display the RAW state: the old `|| "1"` fallback masked a
+              // cleared quantity back to "1" in the field while the state
+              // stayed empty — the exact silent-default class removed in
+              // the Dec-01 B7 sweep. A cleared field must LOOK cleared;
+              // Send validation blocks it with a part-naming message.
+              const qtyVal = selected[p.id] ?? "";
               return (
                 <View
                   key={p.id}
@@ -391,6 +396,8 @@ export default function InventoryRequestModal() {
 
                       <TextInput
                         value={qtyVal}
+                        placeholder="Qty"
+                        placeholderTextColor={colors.textDim}
                         onChangeText={(t) => setQtyDirect(p.id, t)}
                         onBlur={() => {
                           // Do not silently rewrite an empty/zero quantity to

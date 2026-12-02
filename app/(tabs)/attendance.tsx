@@ -532,8 +532,8 @@ export default function AttendanceScreen() {
       return;
     }
     if (!ATTENDANCE_CORRECTION_ENABLED) {
-      // TODO(ERP): POST /api/attendance/corrections does not exist yet —
-      // see services/attendanceCorrection.ts for the exact endpoint spec.
+      // Defensive only: the flag is true in production builds (the ERP
+      // endpoint exists — see services/attendanceCorrection.ts).
       setLastResultBanner({
         kind: "error",
         title: "Correction requests not available yet",

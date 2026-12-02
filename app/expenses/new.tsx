@@ -16,6 +16,7 @@ import { Camera, Check, ChevronDown, ImagePlus, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { api } from "@/services/api";
+import { isQueuedOfflineResult } from "@/services/jobsService";
 import { pktDateKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
@@ -137,6 +138,20 @@ export default function NewExpenseScreen() {
     onSuccess: (results) => {
       void queryClient.invalidateQueries({ queryKey: ["jobs", technicianId] });
       void queryClient.invalidateQueries({ queryKey: ["expenses", technicianId] });
+      // apiRequest resolves `{ queued: true }` when a submit never reached
+      // the ERP (network failure) — reporting that as "saved" was the
+      // Dec-01 false-success defect class, fixed on the job flows but
+      // missed here. A queued expense the server later rejects (4xx) is
+      // dropped by the sync drain, so the technician must know it is NOT
+      // saved yet.
+      if (results.some((r) => isQueuedOfflineResult(r))) {
+        toast(
+          "Offline — expense queued, NOT saved yet. It will send when you reconnect; check your expenses before re-entering it.",
+          "error"
+        );
+        router.back();
+        return;
+      }
       toast(
         results.length === 1
           ? "Expense saved"
