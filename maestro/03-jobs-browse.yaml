@@ -1,0 +1,59 @@
+appId: com.workmanservices.technician
+name: 03 - Jobs list and job detail (read-only)
+tags:
+  - smoke
+  - non-destructive
+  - read-only
+---
+# Journey: open the Jobs tab, assert the list renders, open the first
+# job's detail screen, assert it renders, go back. READ-ONLY: nothing on
+# this path writes (no Accept, no Start — those buttons are never tapped).
+#
+# Selectors from source (2026-12-08): list header subtitle and filter
+# chips in app/(tabs)/index.tsx; the card's "Details" button in
+# components/job/JobCard.tsx; detail sections in app/jobs/[id].tsx.
+# The detail screen has no static title (it shows the dynamic job
+# number), so the always-rendered "Job Billing & Total" card and the
+# "SERVICES" section are the render proof.
+#
+# If the demo account has no jobs, the list shows the "No jobs right now"
+# empty state and the detail portion is skipped by its visibility gate.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+# Jobs tab
+- tapOn: "Jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+
+# Filter chips row rendered
+- assertVisible: "All"
+- assertVisible: "In progress"
+
+# Empty-state is a legitimate pass for this section (nothing assigned).
+- assertVisible:
+    text: "No jobs right now"
+    optional: true
+
+# Open the first job card's detail, if any card exists.
+- runFlow:
+    when:
+      visible: "Details"
+    commands:
+      - tapOn: "Details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      - assertVisible: "SERVICES"
+      # Back to the list — detail screen is a stack screen, system back
+      # is the exit (ScreenHeader renders no back button).
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000

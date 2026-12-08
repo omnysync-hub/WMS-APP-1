@@ -1,0 +1,67 @@
+appId: com.workmanservices.technician
+name: 05 - New expense form renders (never saves)
+tags:
+  - smoke
+  - non-destructive
+---
+# Journey: Expenses tab -> "Add expense" -> assert the Log expenses form
+# renders (category picker, amount, note, receipt photos) -> open and
+# close the category picker WITHOUT changing the selection -> leave via
+# Back. The "Save expense" button is NEVER tapped: saving would POST a
+# real expense claim to production (app/expenses/new.tsx). An untouched
+# draft discarded via Back writes nothing.
+#
+# Selectors from source (2026-12-08): Expenses tab in
+# app/(tabs)/expenses.tsx ("Add expense" button, "Record an expense"
+# heading); form in app/expenses/new.tsx (header "Log expenses", labels
+# "Category" / "Amount (PKR)" / "What for?", category Pressable carries
+# accessibilityLabel "Expense category, Food" with default category
+# Food; the Fuel option displays as "Petrol (Fuel)").
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+# Expenses tab
+- tapOn: "Expenses"
+- extendedWaitUntil:
+    visible: "Record field costs separately from your jobs."
+    timeout: 30000
+- assertVisible: "Record an expense"
+
+# Open the form
+- tapOn: "Add expense"
+- extendedWaitUntil:
+    visible: "Log expenses"
+    timeout: 30000
+- assertVisible: "Add one or many. Each cost is divided equally across the jobs you handled that day."
+
+# Form fields rendered (first expense card)
+- assertVisible: "Expense 1"
+- assertVisible: "Category"
+- assertVisible: "Amount (PKR)"
+- assertVisible: "What for?"
+- assertVisible: "Receipt photos (optional)"
+- assertVisible: "Add another expense"
+
+# Category picker: open it, prove the option list renders, then close it
+# by re-selecting the already-selected category (Food) — the value does
+# not change, and nothing is saved either way.
+- tapOn:
+    id: "Expense category, Food"
+- extendedWaitUntil:
+    visible: "Petrol (Fuel)"
+    timeout: 10000
+- tapOn: "Food"
+
+# The save control exists — and stays untouched in this flow.
+- assertVisible: "Save expense"
+
+# Cancel out: system Back discards the untouched draft. No write occurs.
+- pressKey: Back
+- extendedWaitUntil:
+    visible: "Record an expense"
+    timeout: 15000

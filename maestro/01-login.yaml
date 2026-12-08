@@ -1,0 +1,71 @@
+appId: com.workmanservices.technician
+name: 01 - Login (demo technician)
+tags:
+  - smoke
+  - non-destructive
+---
+# Journey: cold start -> login form -> sign in as the demo technician ->
+# land on the Home (dashboard) tab.
+#
+# Credentials come from the environment, NEVER from this file:
+#   maestro test -e MAESTRO_USERNAME=demo.technician \
+#                -e MAESTRO_PASSWORD=<issued by Muhammad/HR> maestro/01-login.yaml
+# The demo.technician password was issued out-of-band (2026-11-16) and is
+# deliberately not stored in the repo.
+#
+# Selector notes (verified against app source, 2026-12-08):
+# - The app has ZERO testID props, so this flow uses visible text and the
+#   login inputs' placeholder text (app/(auth)/login.tsx). The inputs also
+#   carry accessibilityLabel "Username" / "Password" if a future Maestro
+#   version needs the id: selector instead.
+# - clearState gives a deterministic logged-out start.
+
+- launchApp:
+    clearState: true
+
+# Login screen: brand header from app/(auth)/login.tsx
+- extendedWaitUntil:
+    visible: "Field Companion"
+    timeout: 30000
+- assertVisible: "Sign in"
+
+# First-run system permission dialogs (location / notifications) may sit on
+# top of the form on a fresh device. Grant them if present; all optional so
+# the flow is unchanged on devices where they never appear. (The runbook
+# recommends pre-granting via adb instead — see maestro/README.md.)
+- tapOn:
+    text: "While using the app"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+
+# Username field (placeholder text is the most stable selector available)
+- tapOn: "username, phone, or email"
+- inputText: ${MAESTRO_USERNAME}
+
+# Password field
+- tapOn: "Password from admin or HR"
+- inputText: ${MAESTRO_PASSWORD}
+- hideKeyboard
+
+- tapOn: "Sign in"
+
+# Right after sign-in the app runs its technician location preparation,
+# which can raise the raw OS location dialogs. Grant and move on.
+- tapOn:
+    text: "While using the app"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+
+# Technician routing lands on the Home tab (dashboard): the brand bar and
+# the "Open all jobs" call-to-action only exist there
+# (app/(tabs)/dashboard.tsx). First sign-in also registers push and warms
+# the face cache, so allow a long wait.
+- extendedWaitUntil:
+    visible: "Open all jobs"
+    timeout: 45000
+- assertVisible: "Money & materials"
+- assertVisible: "Here is your field work at a glance."

@@ -1,0 +1,97 @@
+appId: com.workmanservices.technician
+name: 04 - Finish Job screen renders (dry run, never submits)
+tags:
+  - smoke
+  - non-destructive
+  - dry-run
+---
+# Journey: Jobs -> "In progress" filter -> open an in-progress job ->
+# tap "Finish & take payment" -> assert the Finish Job screen renders
+# (photos, services, stock, money/discount sections) -> leave via Back.
+#
+# *** THIS FLOW NEVER SUBMITS ***
+# The submit control ("Add a photo to submit" / "Submit & close") is
+# asserted as PRESENT only. Tapping it would complete the job in
+# production. Leaving via system Back discards the untouched form —
+# nothing on this path writes (app/jobs/complete-modal.tsx only writes
+# inside its submit mutation).
+#
+# Preconditions for the full path: the demo technician must have a job in
+# InProgress status. If there is none, each gated block below is skipped
+# and the flow ends on the jobs list — see the runbook's follow-up list
+# (a seeded in-progress demo job is the top data ask).
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn: "Jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+
+# Strictly InProgress jobs (the list's "In progress" filter matches
+# status == InProgress only — app/(tabs)/index.tsx).
+- tapOn: "In progress"
+
+- runFlow:
+    when:
+      visible: "Details"
+    commands:
+      - tapOn: "Details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      # The action toolbar shows Finish only for InProgress jobs
+      # (components/job/JobActionToolbar.tsx).
+      - runFlow:
+          when:
+            visible: "Finish & take payment"
+          commands:
+            - tapOn: "Finish & take payment"
+            # Finish Job screen (app/jobs/complete-modal.tsx)
+            - extendedWaitUntil:
+                visible: "Finish job"
+                timeout: 30000
+            - assertVisible: "Add proof photos, payment, then submit."
+            # Photo section
+            - assertVisible: "Proof of work photos"
+            - assertVisible: "Take photo"
+            - assertVisible: "From gallery"
+            # Services section
+            - assertVisible: "Services performed"
+            # Stock section — only rendered when the job carries
+            # material lines, so it is an optional assert.
+            - assertVisible:
+                text: "Parts used"
+                optional: true
+            # Money / discount-at-end section is below the fold.
+            - scrollUntilVisible:
+                element: "Money to Collect"
+                direction: DOWN
+            - assertVisible: "Total Expected Bill"
+            # "Ask for discount" lives in this card at the finish stage
+            # only; FOC jobs hide it, hence optional.
+            - assertVisible:
+                text: "Ask for discount"
+                optional: true
+            # Remarks + the (never to be tapped) submit control.
+            - scrollUntilVisible:
+                element: "What did you do?"
+                direction: DOWN
+            - assertVisible:
+                text: "Add a photo to submit"
+                optional: true
+            # Leave WITHOUT submitting. Nothing was written.
+            - pressKey: Back
+            - extendedWaitUntil:
+                visible: "Job Billing & Total"
+                timeout: 15000
+      # Back to the jobs list.
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000

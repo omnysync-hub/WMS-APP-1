@@ -1,0 +1,105 @@
+appId: com.workmanservices.technician
+name: 02 - Attendance screen and check-in entry (UI only)
+tags:
+  - smoke
+  - non-destructive
+---
+# Journey: open the Attendance tab, assert the duty screen renders, then
+# start the check-in (or check-out) flow ONLY as far as the face camera /
+# an information alert — and cancel straight back out.
+#
+# WHY IT STOPS THERE: a completed punch is a production write and needs a
+# real enrolled face + a real GPS fix, neither of which exists on a test
+# device. This flow NEVER taps "Verify & Check In" / "Verify & Check Out"
+# (the capture control) and NEVER taps "Continue" / "Continue anyway" on
+# the distance alerts. Every exit path below is the Cancel control, which
+# writes nothing (verified in app/(tabs)/attendance.tsx: the punch is only
+# submitted after a successful face capture).
+#
+# Run after 01-login.yaml in the same session, or standalone — the preamble
+# signs in first if the login form happens to be showing.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+# Attendance tab (tab bar title "Attendance")
+- tapOn: "Attendance"
+- extendedWaitUntil:
+    visible: "Attendance & Duty"
+    timeout: 30000
+- assertVisible: "Check in to start shift & get assigned jobs. Check out at day's end."
+
+# Duty status hero always shows exactly one of the three states
+# (app/(tabs)/attendance.tsx): off duty, checked in, or checked out.
+- assertVisible:
+    text: "Off Duty|Checked Out|Available & Ready"
+
+# --- Check-in branch (only when the demo account is currently off duty) ---
+- runFlow:
+    when:
+      visible: "Check In (Clock In)"
+    commands:
+      - tapOn: "Check In (Clock In)"
+      # Camera permission dialog may appear on a fresh device.
+      - tapOn:
+          text: "While using the app"
+          optional: true
+      - tapOn:
+          text: "Allow"
+          optional: true
+      # Possible safe exits, in order:
+      # 1. An alert ("Face not set up" / "Away from site" / "Far from
+      #    site") — its Cancel button dismisses it with no write.
+      - tapOn:
+          text: "Cancel"
+          optional: true
+      # 2. No GPS on the test device -> "Location needed" banner, no
+      #    camera at all. That is a valid end state for this flow.
+      - assertVisible:
+          text: "Location needed"
+          optional: true
+      # 3. The face camera opened — assert its capture label rendered,
+      #    then leave via its Cancel button. DO NOT tap the capture
+      #    label itself.
+      - extendedWaitUntil:
+          visible: "Verify & Check In"
+          timeout: 15000
+          optional: true
+      - tapOn:
+          text: "Cancel"
+          optional: true
+
+# --- Check-out branch (only when the demo account is already checked in) --
+# Same shape as check-in: opens the camera flow, cancels out, no capture,
+# so no punch is ever submitted.
+- runFlow:
+    when:
+      visible: "Check Out (Clock Out)"
+    commands:
+      - tapOn: "Check Out (Clock Out)"
+      - tapOn:
+          text: "While using the app"
+          optional: true
+      - tapOn:
+          text: "Allow"
+          optional: true
+      - tapOn:
+          text: "Cancel"
+          optional: true
+      - assertVisible:
+          text: "Location needed"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Verify & Check Out"
+          timeout: 15000
+          optional: true
+      - tapOn:
+          text: "Cancel"
+          optional: true
+
+# Whatever branch ran, we must be back on the duty screen.
+- assertVisible: "Attendance & Duty"
