@@ -4,6 +4,14 @@ import * as SecureStore from "expo-secure-store";
 import { enqueueMutation, processSyncQueue } from "@/services/syncService";
 import { isMobileAccessDisabledResponse } from "@/services/loginErrors";
 import { describeApiError } from "@/services/apiErrors";
+import { isSignedMobileToken } from "@/services/authToken";
+import {
+  clearCachedAuthToken,
+  getCachedApiUrlOverride,
+  getCachedAuthToken,
+  setCachedApiUrlOverride,
+  setCachedAuthToken,
+} from "@/services/sessionToken";
 
 /** Android emulator → host machine. Physical device: set EXPO_PUBLIC_API_URL to LAN IP. */
 export const DEFAULT_ERP_BASE_URL =
@@ -60,6 +68,9 @@ export function setErpBaseUrl(url: string) {
   if (!safeUrl) throw new Error("Unsafe API server address.");
   ERP_BASE_URL = safeUrl;
   apiClient.defaults.baseURL = ERP_BASE_URL;
+  // Keep the interceptor's in-memory override cache in step (P3) — the
+  // Switch Tenant screen writes SecureStore then calls this.
+  setCachedApiUrlOverride(safeUrl);
 }
 
 export const apiClient = axios.create({
@@ -69,15 +80,17 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  // Both SecureStore reads run on EVERY request — fetch them in parallel
-  // instead of two sequential round-trips to the keystore.
+  // P3: token + base-URL override come from the in-memory session cache
+  // (hydrated from SecureStore once at startup) — the old interceptor paid
+  // two keystore round-trips and a dynamic import on EVERY request.
   const [override, token] = await Promise.all([
-    SecureStore.getItemAsync("wms_api_url"),
-    SecureStore.getItemAsync("wms_auth_token"),
+    getCachedApiUrlOverride(),
+    getCachedAuthToken(),
   ]);
   if (override && override !== apiClient.defaults.baseURL) {
     const safeOverride = normalizeSafeApiBaseUrl(override);
     if (!safeOverride) {
+      setCachedApiUrlOverride(null);
       await SecureStore.deleteItemAsync("wms_api_url");
     } else {
       setErpBaseUrl(safeOverride);
@@ -86,8 +99,8 @@ apiClient.interceptors.request.use(async (config) => {
   }
   // Identity/role come ONLY from the signed Bearer token; the server strips any x-actor-* headers.
   if (token) {
-    const { isSignedMobileToken } = await import("@/services/authToken");
     if (!isSignedMobileToken(token)) {
+      clearCachedAuthToken();
       await SecureStore.deleteItemAsync("wms_auth_token");
     } else {
       config.headers.Authorization = `Bearer ${token}`;
@@ -131,7 +144,7 @@ async function refreshMobileToken(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
-        const current = await SecureStore.getItemAsync("wms_auth_token");
+        const current = await getCachedAuthToken();
         if (!current) return { kind: "transient" };
         const res = await axios.post(
           `${ERP_BASE_URL}/api/mobile/auth/refresh`,
@@ -141,6 +154,7 @@ async function refreshMobileToken(): Promise<RefreshOutcome> {
         const next = (res.data as { token?: unknown })?.token;
         if (typeof next !== "string" || !next) return { kind: "transient" };
         await SecureStore.setItemAsync("wms_auth_token", next);
+        setCachedAuthToken(next);
         const { useAuthStore } = await import("@/store/authStore");
         if (useAuthStore.getState().isAuthenticated) {
           useAuthStore.setState({ token: next });
@@ -234,12 +248,27 @@ apiClient.interceptors.response.use(
   }
 );
 
-/** Queue write mutations when offline; callers pass `offlineQueue: true`. */
+/**
+ * Queue write mutations when offline; callers pass `offlineQueue: true`.
+ *
+ * `idempotencyKey` (audit C1): sent as the `Idempotency-Key` header so the
+ * ERP can dedupe a retried submit (F1) — and, just as importantly, stored
+ * on the offline-queue row so a drain replay reuses the SAME key instead
+ * of minting a new one. Keys are per logical action and stable across
+ * retries of that action; see the call sites in jobsService.
+ */
 export async function apiRequest<T = unknown>(
-  config: AxiosRequestConfig & { offlineQueue?: boolean }
+  config: AxiosRequestConfig & { offlineQueue?: boolean; idempotencyKey?: string }
 ): Promise<T> {
+  const { idempotencyKey, ...requestConfig } = config;
+  if (idempotencyKey) {
+    requestConfig.headers = {
+      ...(requestConfig.headers as Record<string, string> | undefined),
+      "Idempotency-Key": idempotencyKey,
+    };
+  }
   try {
-    const res = await apiClient.request<T>(config);
+    const res = await apiClient.request<T>(requestConfig);
     return res.data;
   } catch (err: unknown) {
     const isNetwork =
@@ -249,6 +278,7 @@ export async function apiRequest<T = unknown>(
         endpoint: config.url,
         method: config.method.toUpperCase(),
         payload: config.data ?? {},
+        idempotencyKey,
       });
       // Kick a drain immediately — connectivity may already be back, and the
       // queue previously only drained on a NetInfo transition.
@@ -354,20 +384,22 @@ export const api = {
 
   getJob: (jobId: string) => apiClient.get(`/api/jobs/${jobId}`),
 
-  updateJobStatus: (jobId: string, payload: Record<string, unknown>) =>
+  updateJobStatus: (jobId: string, payload: Record<string, unknown>, idempotencyKey?: string) =>
     apiRequest({
       method: "PATCH",
       url: `/api/jobs/${jobId}`,
       data: payload,
       offlineQueue: true,
+      idempotencyKey,
     }),
 
-  batchAcceptJobs: (data: { jobIds: string[]; technicianId: string }) =>
+  batchAcceptJobs: (data: { jobIds: string[]; technicianId: string }, idempotencyKey?: string) =>
     apiRequest({
       method: "POST",
       url: "/api/jobs",
       data: { action: "batch_accept", ...data },
       offlineQueue: true,
+      idempotencyKey,
     }),
 
   claimJobExpense: (
@@ -395,7 +427,7 @@ export const api = {
     receiptUrl?: string;
     receiptUrls?: string[];
     photos?: string[];
-  }) =>
+  }, idempotencyKey?: string) =>
     apiRequest<{
       id: string;
       amount: number;
@@ -408,17 +440,20 @@ export const api = {
       url: "/api/mobile/expenses",
       data,
       offlineQueue: true,
+      idempotencyKey,
     }),
 
   requestJobInventory: (
     jobId: string,
-    data: { technicianId: string; item: string; qtyRequested: number; productId?: string }
+    data: { technicianId: string; item: string; qtyRequested: number; productId?: string },
+    idempotencyKey?: string
   ) =>
     apiRequest({
       method: "POST",
       url: `/api/jobs/${jobId}/inventory-request`,
       data,
       offlineQueue: true,
+      idempotencyKey,
     }),
 
   returnJobStock: (
@@ -430,13 +465,15 @@ export const api = {
       /** Job line the parts came from — ERP resolves the warehouse product via its "(SKU)". */
       jobItemId?: string;
       productId?: string;
-    }
+    },
+    idempotencyKey?: string
   ) =>
     apiRequest({
       method: "POST",
       url: `/api/jobs/${jobId}/stock-return`,
       data,
       offlineQueue: true,
+      idempotencyKey,
     }),
 
   getInventoryProducts: () => apiClient.get("/api/inventory"),

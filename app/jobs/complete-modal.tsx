@@ -18,7 +18,7 @@ import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, 
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchCatalogServices, fetchJob, isQueuedOfflineResult, requestRateChange, returnJobStock, transitionJob } from "@/services/jobsService";
+import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct, isQueuedOfflineResult, newIdempotencyKey, requestRateChange, returnJobStock, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -78,9 +78,27 @@ export default function CompleteModal() {
   const [unusedReason, setUnusedReason] = useState("");
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const itemsInitializedRef = useRef(false);
+  // Audit F1: one submit key per Finish-screen session. Every side-effecting
+  // step of the submit derives its Idempotency-Key from it, so a retry of
+  // the SAME submit replays/dedupes server-side (C1/E1) instead of
+  // applying twice; the returned-lines set below gives the same protection
+  // app-side even where the server doesn't honour the key yet.
+  const submitKeyRef = useRef<string | null>(null);
+  const returnedLinesRef = useRef<Set<string>>(new Set());
+  const getSubmitKey = () => (submitKeyRef.current ??= newIdempotencyKey("finish"));
+  // Audit P6: ONE shared catalogue query — the same ["warehouse-products"]
+  // key as add-services and inventory-request, so moving between those
+  // screens reuses the cached download instead of fetching the full
+  // ~238-product catalogue again under a different key. This screen's
+  // slice (services only) is derived with `select`, and the query is
+  // gated on the picker actually opening — it used to download the whole
+  // catalogue on every Finish-screen mount even if never opened.
+  const [showServicePicker, setShowServicePicker] = useState(false);
   const catalogQuery = useQuery({
-    queryKey: ["catalog-services"],
-    queryFn: fetchCatalogServices,
+    queryKey: ["warehouse-products"],
+    queryFn: fetchWarehouseProducts,
+    enabled: showServicePicker,
+    select: (products) => products.filter(isServiceProduct),
   });
   // Rate-change proposal (one line's form open at a time). Rates stay
   // read-only here — this proposes a new rate for office approval.
@@ -131,7 +149,6 @@ export default function CompleteModal() {
     }
   };
 
-  const [showServicePicker, setShowServicePicker] = useState(false);
   const [serviceSearch, setServiceSearch] = useState("");
   const [selectedServices, setSelectedServices] = useState<
     Array<{ id: string; name: string; unitPrice: number; qty: number }>
@@ -242,7 +259,13 @@ export default function CompleteModal() {
       if (photoUris.length === 0) {
         throw new Error("Add at least one proof photo of the finished work.");
       }
-      let hasUnused = false;
+      // Audit F1 ordering: EVERYTHING that can fail without side effects
+      // runs first (quantity validation, photo encoding, service-qty
+      // validation). The old order returned leftover stock line-by-line
+      // BEFORE the photos were encoded — a "photo too large" throw (or a
+      // failed complete) then made the technician retry, and the retry
+      // returned the same leftover quantities to stock a SECOND time.
+      const leftoverLines: Array<{ it: JobItem; line: ReturnType<typeof parseJobLine>; unused: number }> = [];
       for (const it of items) {
         const line = parseJobLine(it);
         if (line.isService) continue;
@@ -252,20 +275,13 @@ export default function CompleteModal() {
           throw new Error(`${line.title}: used quantity must be between 0 and ${planned}.`);
         }
         const unused = Math.max(0, planned - actual);
-        if (unused > 0) {
-          hasUnused = true;
-          if (!employee?.id) throw new Error("Not signed in");
-          if (!unusedReason.trim()) {
-            throw new Error("Say why leftover parts weren’t used");
-          }
-            const unitLabel = line.unit ? ` ${line.unit}` : "";
-            await returnJobStock(jobId!, {
-              technicianId: employee.id,
-              item: `${line.title} [Unused: ${unused}${unitLabel} — ${unusedReason.trim()}]`,
-              qtyReturned: unused,
-              // ERP resolves the warehouse product from this line's "(SKU)" (required to restock)
-              jobItemId: it.id,
-            });
+        if (unused > 0) leftoverLines.push({ it, line, unused });
+      }
+      const hasUnused = leftoverLines.length > 0;
+      if (hasUnused) {
+        if (!employee?.id) throw new Error("Not signed in");
+        if (!unusedReason.trim()) {
+          throw new Error("Say why leftover parts weren’t used");
         }
       }
 
@@ -290,6 +306,28 @@ export default function CompleteModal() {
         }
       }
 
+      // Side effects start here. Each stock-return line carries its own
+      // derived idempotency key and is recorded in returnedLinesRef the
+      // moment it succeeds (or queues offline with the key stored on the
+      // queue row), so a retry of this submit skips lines already done.
+      const submitKey = getSubmitKey();
+      for (const { it, line, unused } of leftoverLines) {
+        if (returnedLinesRef.current.has(it.id)) continue;
+        const unitLabel = line.unit ? ` ${line.unit}` : "";
+        await returnJobStock(
+          jobId!,
+          {
+            technicianId: employee!.id,
+            item: `${line.title} [Unused: ${unused}${unitLabel} — ${unusedReason.trim()}]`,
+            qtyReturned: unused,
+            // ERP resolves the warehouse product from this line's "(SKU)" (required to restock)
+            jobItemId: it.id,
+          },
+          `${submitKey}:return:${it.id}`
+        );
+        returnedLinesRef.current.add(it.id);
+      }
+
       // Sync any newly added local services to ERP — and REMAP their local
       // `srv_local_…` ids to the real JobItem ids the ERP created. Without
       // this, the complete payload below still carried the local ids, the
@@ -305,7 +343,8 @@ export default function CompleteModal() {
             quantity: Number(it.quantityActual ?? it.quantityPlanned ?? 1),
             unitRate: Number(it.unitRate ?? it.unitPrice ?? 0),
           })),
-          actor
+          actor,
+          `${submitKey}:addsvc`
         );
         const addedRows: Array<{ id?: string; description?: string }> = Array.isArray(added)
           ? (added as Array<{ id?: string; description?: string }>)
@@ -365,7 +404,7 @@ export default function CompleteModal() {
         },
         actor: actor,
         technicianId: employee?.id,
-      });
+      }, `${submitKey}:complete`);
     },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["job", jobId] });

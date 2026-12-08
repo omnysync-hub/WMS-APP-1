@@ -24,6 +24,22 @@ export function getDatabase() {
           "ALTER TABLE pending_mutations ADD COLUMN nextAttemptAt INTEGER DEFAULT 0"
         );
       }
+      if (!columns.some((column) => column.name === "idempotencyKey")) {
+        // Audit C1: the Idempotency-Key minted for the original submit is
+        // stored on the queued row so a drain replay reuses the SAME key
+        // and the ERP dedupes instead of double-applying the action.
+        await db.execAsync(
+          "ALTER TABLE pending_mutations ADD COLUMN idempotencyKey TEXT"
+        );
+      }
+      if (!columns.some((column) => column.name === "deadLetter")) {
+        // Audit F2: rows the server definitively rejected (4xx) are parked
+        // as dead letters — kept for the failed-sync surface, never
+        // silently deleted and never replayed.
+        await db.execAsync(
+          "ALTER TABLE pending_mutations ADD COLUMN deadLetter INTEGER DEFAULT 0"
+        );
+      }
       return db;
     })();
   }

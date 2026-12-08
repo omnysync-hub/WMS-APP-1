@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,8 +18,9 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { CallStorekeeperButton } from "@/components/job/CallStorekeeperButton";
 import {
   fetchJob,
-  fetchPhysicalInventoryProducts,
+  fetchWarehouseProducts,
   isPhysicalInventoryProduct,
+  newIdempotencyKey,
   requestJobInventory,
 } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
@@ -48,9 +49,12 @@ export default function InventoryRequestModal() {
   const [search, setSearch] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
+  // Audit P6: shared ["warehouse-products"] catalogue query (same key as
+  // complete-modal and add-services); the physical-only slice is the
+  // isPhysicalInventoryProduct filter below.
   const productsQuery = useQuery({
-    queryKey: ["physical-warehouse-products"],
-    queryFn: fetchPhysicalInventoryProducts,
+    queryKey: ["warehouse-products"],
+    queryFn: fetchWarehouseProducts,
   });
 
   // Store/material requests open only once the job has started — the ERP
@@ -98,26 +102,51 @@ export default function InventoryRequestModal() {
     return !Number.isFinite(q) || q <= 0;
   });
 
+  // Audit F1: this submit fans out into one POST per line. If line 2
+  // fails after line 1 succeeded, a naive retry re-POSTs line 1 and the
+  // store queue gets it twice. Two defences, both session-scoped:
+  // (a) a per-line Idempotency-Key (signature → key, minted once per
+  // screen session) the ERP dedupes on (C1/E1);
+  // (b) a sent-lines set — lines already accepted this session are
+  // skipped on retry even where the server doesn't honour the key yet.
+  const lineKeysRef = useRef<Map<string, string>>(new Map());
+  const sentLinesRef = useRef<Set<string>>(new Set());
+  const sentResultsRef = useRef<unknown[]>([]);
+  const keyForLine = (signature: string) => {
+    let key = lineKeysRef.current.get(signature);
+    if (!key) {
+      key = newIdempotencyKey("invreq");
+      lineKeysRef.current.set(signature, key);
+    }
+    return key;
+  };
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!employee?.id || !jobId) throw new Error("Sign in again");
       if (lines.length === 0) throw new Error("Pick at least one part");
 
-      const results = [];
       for (const line of lines) {
         const qty = parseFloat(line.qty);
         if (isNaN(qty) || qty <= 0) {
           throw new Error(`Please enter a valid quantity greater than 0 for ${line.label}`);
         }
-        const res = await requestJobInventory(jobId, {
-          technicianId: employee.id,
-          item: line.label,
-          qtyRequested: qty,
-          productId: line.key,
-        });
-        results.push(res);
+        const signature = `${jobId}:${line.key}:${qty}`;
+        if (sentLinesRef.current.has(signature)) continue;
+        const res = await requestJobInventory(
+          jobId,
+          {
+            technicianId: employee.id,
+            item: line.label,
+            qtyRequested: qty,
+            productId: line.key,
+          },
+          keyForLine(signature)
+        );
+        sentLinesRef.current.add(signature);
+        sentResultsRef.current.push(res);
       }
-      return results;
+      return sentResultsRef.current;
     },
     onSuccess: (results) => {
       const queued = results.some((r) => (r as { queued?: boolean })?.queued);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -50,8 +50,36 @@ export default function JobDetailScreen() {
     queryFn: () => fetchJob(id!),
   });
 
+  // Audit F3: local items used to be overwritten from query.data on EVERY
+  // data change — any background refetch (e.g. a late response racing the
+  // post-save invalidation) reset quantities the technician was mid-edit
+  // on. Now the local copy only re-syncs when the job changes or the
+  // server's item-id set changes, and rows the technician has edited
+  // (dirty ids) keep their local values across a re-sync.
+  const dirtyItemIdsRef = useRef<Set<string>>(new Set());
+  const itemSyncRef = useRef<{ jobId: string | null; idsKey: string }>({
+    jobId: null,
+    idsKey: "",
+  });
+
   useEffect(() => {
-    if (query.data?.items) setItems(query.data.items);
+    const serverItems = query.data?.items;
+    if (serverItems) {
+      const idsKey = serverItems.map((it) => it.id).join(",");
+      const jobChanged = itemSyncRef.current.jobId !== id;
+      const setChanged = itemSyncRef.current.idsKey !== idsKey;
+      if (jobChanged || setChanged) {
+        if (jobChanged) dirtyItemIdsRef.current.clear();
+        const dirty = dirtyItemIdsRef.current;
+        setItems((prev) =>
+          serverItems.map((srv) => {
+            if (!dirty.has(srv.id)) return srv;
+            return prev.find((p) => p.id === srv.id) ?? srv;
+          })
+        );
+        itemSyncRef.current = { jobId: id ?? null, idsKey };
+      }
+    }
     if (query.data?.status && query.data.status !== "Assigned") {
       void markJobAsAccepted(id).catch(() => {});
     }
@@ -104,15 +132,20 @@ export default function JobDetailScreen() {
         gpsTimestamp = new Date(loc.timestamp || Date.now()).toISOString();
       }
     }
-    await mutation.mutateAsync({
-      action,
-      lat,
-      lng,
-      accuracy,
-      mocked,
-      gpsTimestamp,
-      actor: employee?.name ?? "Technician",
-    });
+    // Audit F5: the mutation's onError already alerts — swallow the
+    // rejection here so the `void withGps(...)` call sites don't ALSO
+    // surface it as an unhandled promise rejection.
+    await mutation
+      .mutateAsync({
+        action,
+        lat,
+        lng,
+        accuracy,
+        mocked,
+        gpsTimestamp,
+        actor: employee?.name ?? "Technician",
+      })
+      .catch(() => {});
   }
 
   const [savingInventory, setSavingInventory] = useState(false);
@@ -339,20 +372,22 @@ export default function JobDetailScreen() {
           <ServicesList
             items={items}
             editable={job.status === "InProgress"}
-            onChangeRate={(itemId, rate) =>
+            onChangeRate={(itemId, rate) => {
+              dirtyItemIdsRef.current.add(itemId);
               setItems((prev) =>
                 prev.map((it) =>
                   it.id === itemId ? { ...it, unitRate: rate, unitPrice: rate } : it
                 )
-              )
-            }
-            onChangeActual={(itemId, qty) =>
+              );
+            }}
+            onChangeActual={(itemId, qty) => {
+              dirtyItemIdsRef.current.add(itemId);
               setItems((prev) =>
                 prev.map((it) =>
                   it.id === itemId ? { ...it, quantityActual: qty, quantityPlanned: qty } : it
                 )
-              )
-            }
+              );
+            }}
 
           />
 
@@ -408,11 +443,12 @@ export default function JobDetailScreen() {
           <InventoryList
             items={items}
             editable={job.status === "InProgress" || job.status === "Accepted"}
-            onChangeActual={(itemId, qty) =>
+            onChangeActual={(itemId, qty) => {
+              dirtyItemIdsRef.current.add(itemId);
               setItems((prev) =>
                 prev.map((it) => (it.id === itemId ? { ...it, quantityActual: qty } : it))
-              )
-            }
+              );
+            }}
           />
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>

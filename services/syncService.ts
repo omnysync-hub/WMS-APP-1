@@ -23,14 +23,25 @@ export async function enqueueMutation(input: {
   endpoint: string;
   method: string;
   payload: unknown;
+  /** Audit C1: minted by the caller per logical action; stored so the
+   * drain replay sends the SAME Idempotency-Key the original submit used. */
+  idempotencyKey?: string;
 }) {
   const ownerId = await getCurrentOwnerId();
   if (!ownerId) throw new Error("Sign in before saving an offline action.");
   const db = await getDatabase();
   await db.runAsync(
-    `INSERT INTO pending_mutations (id, ownerId, endpoint, method, payloadJson, createdAt, retryCount)
-     VALUES (?, ?, ?, ?, ?, ?, 0)`,
-    [uuid(), ownerId, input.endpoint, input.method, JSON.stringify(input.payload), Date.now()]
+    `INSERT INTO pending_mutations (id, ownerId, endpoint, method, payloadJson, createdAt, retryCount, idempotencyKey)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+    [
+      uuid(),
+      ownerId,
+      input.endpoint,
+      input.method,
+      JSON.stringify(input.payload),
+      Date.now(),
+      input.idempotencyKey ?? null,
+    ]
   );
   const count = await getPendingCount();
   useSyncStore.getState().setPendingCount(count);
@@ -41,7 +52,19 @@ export async function getPendingCount() {
   if (!ownerId) return 0;
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM pending_mutations WHERE ownerId = ?`,
+    `SELECT COUNT(*) as c FROM pending_mutations WHERE ownerId = ? AND COALESCE(deadLetter, 0) = 0`,
+    [ownerId]
+  );
+  return row?.c ?? 0;
+}
+
+/** Audit F2: dead-lettered mutations (server definitively rejected them). */
+export async function getFailedCount() {
+  const ownerId = await getCurrentOwnerId();
+  if (!ownerId) return 0;
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM pending_mutations WHERE ownerId = ? AND COALESCE(deadLetter, 0) = 1`,
     [ownerId]
   );
   return row?.c ?? 0;
@@ -54,6 +77,7 @@ type PendingRow = {
   payloadJson: string;
   retryCount: number;
   nextAttemptAt: number | null;
+  idempotencyKey: string | null;
 };
 
 const DRAIN_BATCH = 50;
@@ -61,7 +85,7 @@ const DRAIN_BATCH = 50;
 const DRAIN_MAX_PASSES = 20;
 
 export async function processSyncQueue() {
-  const { isSyncing, setSyncing, setPendingCount, setLastSyncedAt } =
+  const { isSyncing, setSyncing, setPendingCount, setFailedCount, setLastSyncedAt } =
     useSyncStore.getState();
   if (isSyncing) return;
 
@@ -94,7 +118,7 @@ export async function processSyncQueue() {
     for (let pass = 0; pass < DRAIN_MAX_PASSES; pass++) {
       const rows = await db.getAllAsync<PendingRow>(
         `SELECT * FROM pending_mutations
-         WHERE ownerId = ? AND COALESCE(nextAttemptAt, 0) <= ?
+         WHERE ownerId = ? AND COALESCE(deadLetter, 0) = 0 AND COALESCE(nextAttemptAt, 0) <= ?
          ORDER BY createdAt ASC LIMIT ${DRAIN_BATCH}`,
         [ownerId, Date.now()]
       );
@@ -130,6 +154,12 @@ export async function processSyncQueue() {
             url: row.endpoint,
             method: row.method.toLowerCase(),
             data: payload,
+            // Audit C1: replay with the SAME Idempotency-Key the original
+            // submit used, so the ERP replays/dedupes instead of applying
+            // the action a second time.
+            headers: row.idempotencyKey
+              ? { "Idempotency-Key": row.idempotencyKey }
+              : undefined,
             validateStatus: (s) => s >= 200 && s < 300,
           });
           await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
@@ -140,23 +170,54 @@ export async function processSyncQueue() {
             stopPass = true;
             break;
           }
-          if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
-            // Retrying validation/permission/not-found failures can never succeed
-            // and used to block every later offline action indefinitely.
+          // Audit C2: a 409 IDEMPOTENCY_IN_PROGRESS means the original
+          // request is still being processed server-side — the replay must
+          // be parked and retried shortly, NOT dropped as a hopeless 4xx.
+          const errorCode = axios.isAxiosError(error)
+            ? (error.response?.data as { code?: unknown } | undefined)?.code
+            : undefined;
+          const idempotencyInProgress =
+            status === 409 && errorCode === "IDEMPOTENCY_IN_PROGRESS";
+          if (
+            !idempotencyInProgress &&
+            status &&
+            status >= 400 &&
+            status < 500 &&
+            status !== 408 &&
+            status !== 429
+          ) {
+            // Definitive rejection (validation/permission/not-found):
+            // retrying can never succeed. Audit F2 — work mutations are
+            // NEVER silently deleted: they move to the dead-letter state
+            // and are counted on the failed-sync surface so the technician
+            // and office can act. Telemetry pings are disposable and keep
+            // the old drop behaviour.
+            if (isTelemetry) {
+              await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            } else {
+              await db.runAsync(
+                `UPDATE pending_mutations SET deadLetter = 1 WHERE id = ?`,
+                [row.id]
+              );
+            }
+            progressed = true;
+            continue;
+          }
+          if (isTelemetry && row.retryCount >= 4) {
             await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
             progressed = true;
             continue;
           }
-          if (row.retryCount >= 4) {
-            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
-            progressed = true;
-            continue;
-          }
-          // Transient failure: bump the retry count and park the row behind a
-          // capped exponential backoff so the drain doesn't hammer a dead
-          // network on every trigger.
+          // Transient failure (network, 5xx, 408/429, idempotency 409):
+          // bump the retry count and park the row behind a capped
+          // exponential backoff so the drain doesn't hammer a dead network
+          // on every trigger. Audit F2 — work mutations are no longer
+          // deleted at a retry ceiling: they keep retrying on each drain
+          // trigger with the backoff capped at 5 minutes.
           const nextRetryCount = row.retryCount + 1;
-          const backoffMs = Math.min(2 ** nextRetryCount, 32) * 1000;
+          const backoffMs = isTelemetry
+            ? Math.min(2 ** nextRetryCount, 32) * 1000
+            : Math.min(2 ** nextRetryCount * 1000, 300_000);
           await db.runAsync(
             `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
             [nextRetryCount, Date.now() + backoffMs, row.id]
@@ -176,6 +237,7 @@ export async function processSyncQueue() {
     }
 
     setPendingCount(await getPendingCount());
+    setFailedCount(await getFailedCount());
     setLastSyncedAt(Date.now());
   } finally {
     setSyncing(false);
@@ -186,6 +248,7 @@ export async function clearOfflineUserData() {
   const db = await getDatabase();
   await db.execAsync("DELETE FROM pending_mutations; DELETE FROM local_jobs;");
   useSyncStore.getState().setPendingCount(0);
+  useSyncStore.getState().setFailedCount(0);
 }
 
 export async function cacheJob(job: {

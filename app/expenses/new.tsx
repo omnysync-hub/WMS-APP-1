@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -16,7 +16,7 @@ import { Camera, Check, ChevronDown, ImagePlus, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { api } from "@/services/api";
-import { isQueuedOfflineResult } from "@/services/jobsService";
+import { isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService";
 import { pktDateKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
@@ -82,6 +82,24 @@ export default function NewExpenseScreen() {
   const [rows, setRows] = useState<Draft[]>([blankDraft()]);
   const [openCategoryKey, setOpenCategoryKey] = useState<string | null>(null);
 
+  // Audit F1: each row POSTs independently. With Promise.all, one row's
+  // failure rejected the batch while the other rows HAD saved — a retry
+  // then re-posted the saved rows as duplicate claims. Defences:
+  // (a) a per-row Idempotency-Key, stable while the row's content is
+  // unchanged (fingerprint), reminted when the row is edited — the ERP
+  // dedupes a retry on the key (C1/E1), and the key also rides the
+  // offline queue row so a drain replay dedupes too;
+  // (b) allSettled semantics: rows that saved (or queued) LEAVE the
+  // screen, only failed rows stay for correction and retry.
+  const rowKeysRef = useRef<Map<string, { fingerprint: string; key: string }>>(new Map());
+  const keyForRow = (rowKey: string, fingerprint: string) => {
+    const existing = rowKeysRef.current.get(rowKey);
+    if (existing && existing.fingerprint === fingerprint) return existing.key;
+    const key = newIdempotencyKey("exp");
+    rowKeysRef.current.set(rowKey, { fingerprint, key });
+    return key;
+  };
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!technicianId) throw new Error("Not signed in");
@@ -93,6 +111,7 @@ export default function NewExpenseScreen() {
       }
 
       const valid = entered.map((r) => ({
+        rowKey: r.key,
         amount: Number(r.amount.trim()),
         category: r.category,
         note: r.note.trim() || `${r.category} expense`,
@@ -116,24 +135,66 @@ export default function NewExpenseScreen() {
 
       // Each row is an independent POST /api/mobile/expenses (the server
       // allocates it across that day's jobs in its own transaction) — there
-      // is no ordering between rows, so submit them in parallel instead of
-      // N sequential round-trips. Promise.all preserves row order in the
-      // results and rejects if any row fails.
+      // is no ordering between rows, so submit them in parallel.
+      // allSettled (not Promise.all): one row's failure must not strand
+      // the rows that already saved into a blind full-batch retry.
       const expenseDate = todayPkt();
-      return Promise.all(
-        valid.map((row) =>
-          api.submitTechnicianExpense({
-            technicianId,
-            amount: row.amount,
-            category: row.category,
-            note: row.note,
-            expenseDate,
-            receiptUrl: row.receiptUrl,
-            receiptUrls: row.receiptUrls,
-            photos: row.photos,
-          })
-        )
+      const settled = await Promise.allSettled(
+        valid.map((row) => {
+          const { rowKey, ...payload } = row;
+          const fingerprint = JSON.stringify(payload);
+          return api.submitTechnicianExpense(
+            {
+              technicianId,
+              amount: row.amount,
+              category: row.category,
+              note: row.note,
+              expenseDate,
+              receiptUrl: row.receiptUrl,
+              receiptUrls: row.receiptUrls,
+              photos: row.photos,
+            },
+            keyForRow(rowKey, fingerprint)
+          );
+        })
       );
+
+      const savedKeys = new Set<string>();
+      const results: unknown[] = [];
+      let firstFailure: unknown = null;
+      settled.forEach((outcome, i) => {
+        if (outcome.status === "fulfilled") {
+          savedKeys.add(valid[i].rowKey);
+          results.push(outcome.value);
+        } else if (firstFailure === null) {
+          firstFailure = outcome.reason;
+        }
+      });
+
+      if (savedKeys.size > 0) {
+        // Saved/queued rows leave the screen (and their keys are retired)
+        // so a retry can only ever re-send the rows that actually failed.
+        for (const key of savedKeys) rowKeysRef.current.delete(key);
+        setRows((prev) => {
+          const remaining = prev.filter((r) => !savedKeys.has(r.key));
+          return remaining.length > 0 ? remaining : [blankDraft()];
+        });
+        void queryClient.invalidateQueries({ queryKey: ["jobs", technicianId] });
+        void queryClient.invalidateQueries({ queryKey: ["expenses", technicianId] });
+      }
+
+      if (firstFailure !== null) {
+        const savedNote =
+          savedKeys.size > 0
+            ? `${savedKeys.size} expense${savedKeys.size === 1 ? "" : "s"} saved. `
+            : "";
+        throw new Error(
+          `${savedNote}The rest couldn't be saved and ${savedKeys.size > 0 ? "are" : "is"} still on screen — fix and save again. (${
+            firstFailure instanceof Error ? firstFailure.message : "request failed"
+          })`
+        );
+      }
+      return results as Array<{ queued?: boolean }>;
     },
     onSuccess: (results) => {
       void queryClient.invalidateQueries({ queryKey: ["jobs", technicianId] });

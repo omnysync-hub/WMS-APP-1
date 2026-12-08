@@ -9,6 +9,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { fetchJobs } from "@/services/jobsService";
 import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
+import { useSyncStore } from "@/store/syncStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { addPktDays, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
@@ -29,6 +30,7 @@ function money(value: number) {
 export default function DashboardScreen() {
   const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
+  const failedSyncCount = useSyncStore((s) => s.failedCount);
   const isTechnician = employee?.role === "technician";
   const jobsQuery = useQuery({
     queryKey: ["jobs", employee?.id],
@@ -147,6 +149,13 @@ export default function DashboardScreen() {
               ? jobsQuery.error.message
               : "Pull down to try again."
           }
+          tone="error"
+        />
+      ) : null}
+      {failedSyncCount > 0 ? (
+        <InlineBanner
+          title={`${failedSyncCount} offline action${failedSyncCount === 1 ? "" : "s"} couldn't be sent`}
+          detail="The server rejected them, so they were kept on this phone instead of being lost. Please tell the office — they can see what needs re-doing."
           tone="error"
         />
       ) : null}
