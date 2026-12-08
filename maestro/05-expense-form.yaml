@@ -11,12 +11,14 @@ tags:
 # real expense claim to production (app/expenses/new.tsx). An untouched
 # draft discarded via Back writes nothing.
 #
-# Selectors from source (2026-12-08): Expenses tab in
-# app/(tabs)/expenses.tsx ("Add expense" button, "Record an expense"
-# heading); form in app/expenses/new.tsx (header "Log expenses", labels
-# "Category" / "Amount (PKR)" / "What for?", category Pressable carries
-# accessibilityLabel "Expense category, Food" with default category
-# Food; the Fuel option displays as "Petrol (Fuel)").
+# Selectors from source (2026-12-08; testIDs added in commit 7181c4ca):
+# Expenses tab in app/(tabs)/expenses.tsx ("Add expense" button,
+# "Record an expense" heading); form in app/expenses/new.tsx (header
+# "Log expenses", labels "Category" / "Amount (PKR)" / "What for?").
+# The tab, the category picker and the Save control are targeted by
+# testID (tab-expenses, expense-category, expense-save); the picker
+# previously needed its accessibilityLabel "Expense category, Food".
+# Default category is Food; the Fuel option displays as "Petrol (Fuel)".
 
 - launchApp
 - waitForAnimationToEnd
@@ -25,8 +27,9 @@ tags:
       visible: "Sign in"
     file: 01-login.yaml
 
-# Expenses tab
-- tapOn: "Expenses"
+# Expenses tab (testID tab-expenses)
+- tapOn:
+    id: "tab-expenses"
 - extendedWaitUntil:
     visible: "Record field costs separately from your jobs."
     timeout: 30000
@@ -51,14 +54,16 @@ tags:
 # by re-selecting the already-selected category (Food) — the value does
 # not change, and nothing is saved either way.
 - tapOn:
-    id: "Expense category, Food"
+    id: "expense-category"
 - extendedWaitUntil:
     visible: "Petrol (Fuel)"
     timeout: 10000
 - tapOn: "Food"
 
-# The save control exists — and stays untouched in this flow.
-- assertVisible: "Save expense"
+# The save control exists (asserted by its expense-save testID) — and
+# stays untouched in this flow.
+- assertVisible:
+    id: "expense-save"
 
 # Cancel out: system Back discards the untouched draft. No write occurs.
 - pressKey: Back

@@ -12,6 +12,9 @@ tags:
 # Selectors from source (2026-12-08): list header subtitle and filter
 # chips in app/(tabs)/index.tsx; the card's "Details" button in
 # components/job/JobCard.tsx; detail sections in app/jobs/[id].tsx.
+# Updated 2026-12-08: the tab and the card's Details button are targeted
+# by testID (tab-jobs, job-card-details — commit 7181c4ca); headings and
+# section assertions stay text (they assert rendered content).
 # The detail screen has no static title (it shows the dynamic job
 # number), so the always-rendered "Job Billing & Total" card and the
 # "SERVICES" section are the render proof.
@@ -26,8 +29,9 @@ tags:
       visible: "Sign in"
     file: 01-login.yaml
 
-# Jobs tab
-- tapOn: "Jobs"
+# Jobs tab (testID tab-jobs)
+- tapOn:
+    id: "tab-jobs"
 - extendedWaitUntil:
     visible: "Your assigned jobs — tap one to open it"
     timeout: 30000
@@ -44,9 +48,11 @@ tags:
 # Open the first job card's detail, if any card exists.
 - runFlow:
     when:
-      visible: "Details"
+      visible:
+        id: "job-card-details"
     commands:
-      - tapOn: "Details"
+      - tapOn:
+          id: "job-card-details"
       - extendedWaitUntil:
           visible: "Job Billing & Total"
           timeout: 30000

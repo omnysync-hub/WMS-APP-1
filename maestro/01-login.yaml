@@ -13,11 +13,12 @@ tags:
 # The demo.technician password was issued out-of-band (2026-11-16) and is
 # deliberately not stored in the repo.
 #
-# Selector notes (verified against app source, 2026-12-08):
-# - The app has ZERO testID props, so this flow uses visible text and the
-#   login inputs' placeholder text (app/(auth)/login.tsx). The inputs also
-#   carry accessibilityLabel "Username" / "Password" if a future Maestro
-#   version needs the id: selector instead.
+# Selector notes (updated 2026-12-08, after the testID pass — commit
+# 7181c4ca): the login form controls are targeted by testID
+# (login-username / login-password / login-submit in
+# app/(auth)/login.tsx). Visible-text assertions stay text on purpose —
+# they assert the screen's content rendered, not an interaction target.
+# OS permission dialogs have no testIDs and stay text.
 # - clearState gives a deterministic logged-out start.
 
 - launchApp:
@@ -40,16 +41,19 @@ tags:
     text: "Allow"
     optional: true
 
-# Username field (placeholder text is the most stable selector available)
-- tapOn: "username, phone, or email"
+# Username field (testID on the input in app/(auth)/login.tsx)
+- tapOn:
+    id: "login-username"
 - inputText: ${MAESTRO_USERNAME}
 
 # Password field
-- tapOn: "Password from admin or HR"
+- tapOn:
+    id: "login-password"
 - inputText: ${MAESTRO_PASSWORD}
 - hideKeyboard
 
-- tapOn: "Sign in"
+- tapOn:
+    id: "login-submit"
 
 # Right after sign-in the app runs its technician location preparation,
 # which can raise the raw OS location dialogs. Grant and move on.

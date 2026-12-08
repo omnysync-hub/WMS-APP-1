@@ -23,18 +23,27 @@ must be able to pass on a device with **no GPS fix and no enrolled face**.
 
 ## Selectors — read this before touching a flow
 
-The app currently has **zero `testID` props** (census of `app/` +
-`components/`, 2026-12-08). The flows therefore select by:
+The app gained **26 `testID` props** in commit `7181c4ca` (2026-12-08;
+full inventory in the device-testing SETUP.md), and the flows have
+been switched over. They now select by:
 
-- **Visible text** (button titles, section headings) — the primary key.
-- **Placeholder text** for the two login inputs
-  (`app/(auth)/login.tsx`: "username, phone, or email",
-  "Password from admin or HR").
-- **`accessibilityLabel`** via Maestro's `id:` selector where text is
-  ambiguous (expense category picker: `Expense category, Food`).
+- **`id:` testID selectors for every interaction** — tab taps
+  (`tab-jobs`, `tab-attendance`, `tab-expenses`), button taps
+  (`login-submit`, `job-finish`, `attendance-checkin` /
+  `attendance-checkout`, `job-card-details`), input focus
+  (`login-username`, `login-password`), the category picker
+  (`expense-category`), and presence-only assertions for the
+  never-tapped controls (`finish-submit`, `expense-save`,
+  `face-capture` — waited on, never tapped).
+- **Visible text for content assertions** — headings, state labels
+  and section titles are asserted as text on purpose: the assertion
+  is that the copy rendered, not merely that a control exists.
+- **Visible text where no testID exists** — filter chips, OS
+  permission dialogs, native alert buttons, picker options, and the
+  login-screen gate (`visible: "Sign in"`) in the shared preamble.
 
-Text selectors break when copy changes. That is accepted for this first
-pass; the follow-up list at the bottom is the fix.
+If you add a control to a covered screen, give it a testID in source
+and switch the flow step to `id:` in the same change.
 
 ## Credentials
 
@@ -170,23 +179,21 @@ on flagships:
    `InProgress` status (with at least one material line and one
    service) or the finish-screen path stays gated off. Office/HR to
    assign one, or accept the gated pass.
-2. **testIDs** — add to source (small, high-value; do it in one pass):
-   - `app/(auth)/login.tsx`: `login-username`, `login-password`,
-     `login-submit` (inputs + Sign in button).
-   - `components/job/JobCard.tsx`: `job-card-details` on the Details
-     button.
-   - `components/job/JobActionToolbar.tsx`: `job-accept`, `job-start`,
-     `job-resume`, `job-finish`, `job-pause`.
-   - `app/jobs/complete-modal.tsx`: `finish-photos`, `finish-services`,
-     `finish-parts`, `finish-money`, `finish-submit`.
-   - `app/(tabs)/attendance.tsx`: `attendance-checkin`,
-     `attendance-checkout`, and on `components/face/FaceCaptureCamera.tsx`:
-     `face-cancel`, `face-capture`.
-   - `app/expenses/new.tsx`: `expense-category`, `expense-amount`,
-     `expense-note`, `expense-save`.
-   - Tab bar (`app/(tabs)/_layout.tsx`): `tab-home`, `tab-jobs`,
-     `tab-expenses`, `tab-attendance` (text labels work today; IDs make
-     them locale/copy-proof).
+2. **testIDs** — ✅ DONE 2026-12-08. Added to source in commit
+   `7181c4ca` (26 IDs: login inputs + submit; `job-card-details`;
+   `job-accept` / `job-start` / `job-resume` / `job-finish` /
+   `job-pause`; `finish-photos` / `finish-services` / `finish-parts` /
+   `finish-money` / `finish-submit`; `attendance-checkin` /
+   `attendance-checkout`; `face-cancel` / `face-capture`;
+   `expense-category` / `expense-amount` / `expense-note` /
+   `expense-save`; tab bar `tab-home` / `tab-jobs` / `tab-expenses` /
+   `tab-attendance` — full inventory in the device-testing SETUP.md).
+   The flows were switched to `id:` selectors for all interactions in
+   the follow-on commit; text remains only for content assertions and
+   elements without testIDs. Not every ID is used by a flow:
+   `job-accept` / `job-start` / `job-resume` / `job-pause` are never
+   tapped by design (safety contract), `tab-home` needs no tap, and
+   `expense-amount` / `expense-note` have no typing steps.
 3. **Dynamic-text anchors:** the Home greeting ("Good day, <name>"),
    Jobs header ("Hi, <name>") and the job-detail title (job number)
    are data-dependent — flows already assert static neighbours instead;
