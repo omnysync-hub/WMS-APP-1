@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { GeofenceMapCard } from "@/components/attendance/GeofenceMapCard";
@@ -15,6 +16,7 @@ import {
   fetchGeofenceZones,
   findNearestZone,
   getStableDeviceId,
+  isCheckOutLog,
   submitAttendancePunch,
 } from "@/services/attendanceService";
 import { evaluateCheckInFace, warmFaceModels } from "@/services/face/pipeline";
@@ -30,13 +32,13 @@ import {
   requestPunchCorrection,
 } from "@/services/attendanceCorrection";
 import { useAuthStore } from "@/store/authStore";
-import { formatPktTime, pktDateKey, pktTodayKey } from "@/lib/pktTime";
+import { deviceClockSkewMs, formatPktTime, pktDateKey, pktTodayKey, serverNow } from "@/lib/pktTime";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { colors, space, type } from "@/constants/theme";
 import type { AttendanceLog, GeofenceZone } from "@/types";
 import type { DetectedFace } from "@/services/face/pipeline";
 
-export default function AttendanceScreen() {
+function AttendanceScreen() {
   const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
   const setFaceHydrationError = useAuthStore((s) => s.setFaceHydrationError);
@@ -79,14 +81,20 @@ export default function AttendanceScreen() {
   const enrolledRef = useRef<number[] | null>(null);
 
   const refreshLocation = useCallback(async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") return;
-    // Pinpoint capture (was Balanced): the zone preview and any fallback
-    // punch fix should be the best the phone can produce.
-    const loc = await getPinpointFix({ timeoutMs: 3000 });
-    if (!loc) return;
-    setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
-    setCoordsMeta(fixWireFields(loc));
+    // Hardening A8: fired with `void` from mount/refresh handlers — a
+    // permission or GPS rejection must not escape as unhandled.
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return;
+      // Pinpoint capture (was Balanced): the zone preview and any fallback
+      // punch fix should be the best the phone can produce.
+      const loc = await getPinpointFix({ timeoutMs: 3000 });
+      if (!loc) return;
+      setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+      setCoordsMeta(fixWireFields(loc));
+    } catch {
+      /* the zone card simply keeps its last state */
+    }
   }, []);
 
   const loadZones = useCallback(
@@ -149,24 +157,14 @@ export default function AttendanceScreen() {
   }, [history.data]);
 
   const latestTodayPunch = todayLogs[0] ?? null;
-  const isLatestCheckOut = Boolean(
-    latestTodayPunch &&
-      (latestTodayPunch.notes?.includes("[CHECK_OUT]") ||
-        latestTodayPunch.type?.toLowerCase() === "check_out" ||
-        latestTodayPunch.notes?.toLowerCase().includes("check out") ||
-        latestTodayPunch.notes?.toLowerCase().includes("clock out"))
-  );
+  // Hardening A6: one shared classification (attendanceService) — the
+  // copy-pasted versions here called .toLowerCase() on unguarded fields.
+  const isLatestCheckOut = Boolean(latestTodayPunch && isCheckOutLog(latestTodayPunch));
 
   const isCheckedIn = Boolean(latestTodayPunch && !isLatestCheckOut);
 
   const firstTodayCheckIn = useMemo(() => {
-    const checkIns = todayLogs.filter(
-      (l) =>
-        !l.notes?.includes("[CHECK_OUT]") &&
-        l.type?.toLowerCase() !== "check_out" &&
-        !l.notes?.toLowerCase().includes("check out") &&
-        !l.notes?.toLowerCase().includes("clock out")
-    );
+    const checkIns = todayLogs.filter((l) => !isCheckOutLog(l));
     return checkIns[checkIns.length - 1] ?? null;
   }, [todayLogs]);
 
@@ -209,7 +207,11 @@ export default function AttendanceScreen() {
       const zones = await loadZones();
       const near = findNearestZone(punchLat, punchLng, zones);
       const deviceId = await getStableDeviceId();
-      const timestamp = new Date().toISOString();
+      // Hardening C15 + C8: file the punch at the instant the face photo
+      // was CAPTURED (captureTimestampRef — previously written but never
+      // read, so the timestamp was minted after the GPS wait), anchored
+      // to the server clock so a wrong device clock can't mis-file it.
+      const timestamp = captureTimestampRef.current ?? serverNow().toISOString();
       const { faceMatchScore, livenessScore, notes } = scoresRef.current;
       if (livenessScore == null || Number.isNaN(livenessScore)) {
         throw new Error("Face check incomplete — try again.");
@@ -435,7 +437,9 @@ export default function AttendanceScreen() {
   async function onFaceCaptured(uri: string, face: DetectedFace) {
     if (!enrolledRef.current) return;
     setProcessingFace(true);
-    captureTimestampRef.current = new Date().toISOString();
+    // Hardening C15/C8: stamp the capture instant (server-anchored) NOW —
+    // the punch payload files exactly this moment, not the later submit.
+    captureTimestampRef.current = serverNow().toISOString();
     try {
       const result = await evaluateCheckInFace({
         photoUri: uri,
@@ -550,9 +554,7 @@ export default function AttendanceScreen() {
       const fresh = await getPinpointFix().catch(() => null);
       if (!fresh) throw new Error("Could not get your current location. Turn on GPS and try again.");
       const meta = fixWireFields(fresh);
-      const isCheckOutPunch = Boolean(
-        original.notes?.includes("[CHECK_OUT]") || original.type?.toLowerCase() === "check_out"
-      );
+      const isCheckOutPunch = isCheckOutLog(original);
       await requestPunchCorrection({
         employeeId: employee!.id,
         originalLogId: original.id,
@@ -562,7 +564,7 @@ export default function AttendanceScreen() {
         lng: fresh.coords.longitude,
         accuracy: meta.accuracy,
         mocked: meta.mocked,
-        timestamp: new Date().toISOString(),
+        timestamp: serverNow().toISOString(),
         deviceId: await getStableDeviceId(),
       });
       setCorrectionReason("");
@@ -600,7 +602,7 @@ export default function AttendanceScreen() {
       });
       return;
     }
-    captureTimestampRef.current = new Date().toISOString();
+    captureTimestampRef.current = serverNow().toISOString();
     scoresRef.current = {
       faceMatchScore: 0,
       livenessScore: 0,
@@ -644,6 +646,14 @@ export default function AttendanceScreen() {
         <InlineBanner
           title="You’re offline"
           detail="Check-in needs an internet connection — punches are verified with the server in real time."
+          tone="warn"
+        />
+      )}
+
+      {deviceClockSkewMs() > 120_000 && (
+        <InlineBanner
+          title="Phone clock looks wrong"
+          detail="This phone's date/time differs from the office system. Your punch is still filed at the correct server time, but turn on automatic date & time in phone Settings so times display right."
           tone="warn"
         />
       )}
@@ -885,9 +895,7 @@ export default function AttendanceScreen() {
               </Text>
               {todayLogs.map((log) => {
                 const selected = (correctionLogId ?? latestTodayPunch?.id) === log.id;
-                const isOut = Boolean(
-                  log.notes?.includes("[CHECK_OUT]") || log.type?.toLowerCase() === "check_out"
-                );
+                const isOut = isCheckOutLog(log);
                 return (
                   <Pressable
                     key={log.id}
@@ -971,3 +979,5 @@ export default function AttendanceScreen() {
     </ScrollView>
   );
 }
+
+export default withErrorBoundary(AttendanceScreen, "the attendance screen");

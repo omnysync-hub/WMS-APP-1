@@ -54,17 +54,36 @@ export function LocationEnforcementGate() {
   const verify = useCallback(async () => {
     if (!isAuthenticated || !employee?.id) {
       wasReadyRef.current = false;
-      setState((prev) => ({ ...prev, isReady: true }));
+      setState((prev) => (prev.isReady ? prev : { ...prev, isReady: true }));
       return;
     }
     setChecking(true);
     try {
       const res = await checkLocationEnforcement();
-      setState(res);
+      // Hardening A11/B20: skip the state write when nothing changed —
+      // the heartbeat used to setState a fresh object every tick, which
+      // re-rendered the gate subtree (and, via effect deps, tore down and
+      // recreated the interval + BackHandler subscription) all session.
+      setState((prev) =>
+        prev.servicesEnabled === res.servicesEnabled &&
+        prev.foregroundGranted === res.foregroundGranted &&
+        prev.backgroundGranted === res.backgroundGranted &&
+        prev.permissionGranted === res.permissionGranted &&
+        prev.canAskAgain === res.canAskAgain &&
+        prev.foregroundCanAskAgain === res.foregroundCanAskAgain &&
+        prev.backgroundCanAskAgain === res.backgroundCanAskAgain &&
+        prev.isReady === res.isReady
+          ? prev
+          : res
+      );
       if (res.isReady && !wasReadyRef.current) {
         void resumeTelemetryIfPossible(employee.id);
       }
       wasReadyRef.current = res.isReady;
+    } catch {
+      // checkLocationEnforcement is guarded internally; if a native
+      // permission call still throws on an OEM build, keep the last
+      // known state instead of surfacing an unhandled rejection.
     } finally {
       setChecking(false);
       setInitialChecked(true);
@@ -89,10 +108,15 @@ export function LocationEnforcementGate() {
       }
     });
 
-    // Continuous heartbeat verification: immediately catches when GPS is switched OFF from quick settings
+    // Continuous heartbeat verification: catches when GPS is switched OFF
+    // from quick settings. Hardening A11/B20: the cadence follows the
+    // gate state — while BLOCKING, 2.5s keeps the unlock feeling instant;
+    // while READY (the whole shift, modal hidden), 30s is plenty to catch
+    // a mid-shift GPS/permission change, and the old flat 2.5s meant
+    // ~1,150 native permission calls + state writes per hour for nothing.
     const timer = setInterval(() => {
       void verify();
-    }, 2500);
+    }, state.isReady ? 30_000 : 2500);
 
     // Prevent hardware back button from closing gate when location is off
     const backSub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -115,7 +139,13 @@ export function LocationEnforcementGate() {
 
   const handleEnableGps = async () => {
     void haptic.press();
-    await enableDeviceLocationProvider();
+    // Hardening A8: these handlers are passed straight to onPress — a
+    // native rejection would escape as an unhandled rejection. Guard all.
+    try {
+      await enableDeviceLocationProvider();
+    } catch {
+      /* the verify passes below surface the real state */
+    }
     // Fast verification sequence as soon as OS location starts up
     setTimeout(() => void verify(), 400);
     setTimeout(() => void verify(), 1200);
@@ -140,21 +170,27 @@ export function LocationEnforcementGate() {
 
   const handleGrantPermission = async () => {
     void haptic.press();
-    if (!state.foregroundGranted) {
-      // Step 1: foreground permission.
-      if (state.foregroundCanAskAgain) {
-        await requestForegroundLocationPermission();
-        void verify();
-      } else {
-        openAppLocationSettings();
+    try {
+      if (!state.foregroundGranted) {
+        // Step 1: foreground permission.
+        if (state.foregroundCanAskAgain) {
+          await requestForegroundLocationPermission();
+          void verify();
+        } else {
+          openAppLocationSettings();
+        }
+        return;
       }
-      return;
-    }
-    // Step 2: foreground granted, background ("All the time") missing.
-    if (backgroundViaSettings) {
-      openAppLocationSettings();
-    } else {
-      await requestBackgroundLocationPermission();
+      // Step 2: foreground granted, background ("All the time") missing.
+      if (backgroundViaSettings) {
+        openAppLocationSettings();
+      } else {
+        await requestBackgroundLocationPermission();
+        void verify();
+      }
+    } catch {
+      // Permission APIs can reject on OEM builds — re-verify so the gate
+      // shows the true state instead of the tap doing nothing.
       void verify();
     }
   };

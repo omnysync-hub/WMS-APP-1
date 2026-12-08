@@ -11,17 +11,30 @@ export type LocationPermState = {
 };
 
 export async function getLocationPermState(): Promise<LocationPermState> {
-  const fg = await Location.getForegroundPermissionsAsync();
-  const bg = await Location.getBackgroundPermissionsAsync();
-  const trackingReady =
-    fg.status === Location.PermissionStatus.GRANTED &&
-    bg.status === Location.PermissionStatus.GRANTED;
-  return {
-    foreground: fg.status,
-    background: bg.status,
-    canAskAgain: fg.canAskAgain !== false && bg.canAskAgain !== false,
-    trackingReady,
-  };
+  // Hardening A7: the gate and the launch-resume path call this without
+  // their own guards — a native permission call throwing on an OEM build
+  // (seen on cheap import handsets) escaped as an unhandled rejection at
+  // root. Degrade to "not granted" so the gate shows its guidance UI.
+  try {
+    const fg = await Location.getForegroundPermissionsAsync();
+    const bg = await Location.getBackgroundPermissionsAsync();
+    const trackingReady =
+      fg.status === Location.PermissionStatus.GRANTED &&
+      bg.status === Location.PermissionStatus.GRANTED;
+    return {
+      foreground: fg.status,
+      background: bg.status,
+      canAskAgain: fg.canAskAgain !== false && bg.canAskAgain !== false,
+      trackingReady,
+    };
+  } catch {
+    return {
+      foreground: Location.PermissionStatus.UNDETERMINED,
+      background: Location.PermissionStatus.UNDETERMINED,
+      canAskAgain: true,
+      trackingReady: false,
+    };
+  }
 }
 
 export async function wasLocationFlowCompleted(employeeId: string): Promise<boolean> {

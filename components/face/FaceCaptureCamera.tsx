@@ -137,6 +137,9 @@ export function FaceCaptureCamera({
   const samplesRef = useRef<LandmarkSample[]>([]);
   const blinkOkRef = useRef(!wantBlink);
   const shutterLock = useRef(false);
+  // Hardening A13: the post-capture hand-off timer — cleared on unmount
+  // so a punch can never be submitted after the user cancelled.
+  const captureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const faceSinceRef = useRef<number | null>(null);
   const lastStatusRef = useRef("");
   const sessionReady = useRef(false);
@@ -150,6 +153,12 @@ export function FaceCaptureCamera({
   const [phase, setPhase] = useState<"seek" | "blink" | "hold" | "done">("seek");
   const [capturing, setCapturing] = useState(false);
   const [eyeLabel, setEyeLabel] = useState<string | null>(null);
+  // Hardening A9: camera failures must be VISIBLE in production — the old
+  // onError handlers only logged in __DEV__, so a busy/dead camera on a
+  // cheap phone showed a frozen preview and a Capture button that never
+  // enabled, with no explanation and no way out.
+  const [cameraError, setCameraError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const faceOutput = useMemo(
     () =>
@@ -162,6 +171,10 @@ export function FaceCaptureCamera({
         onFacesDetected: (faces) => onFacesRef.current(faces),
         onError: (err) => {
           if (__DEV__) console.warn("[face] detect", err);
+          // Hardening A9: surface detector failures in all builds —
+          // setStatusSafe dedupes, so a repeatedly failing detector
+          // doesn't thrash state.
+          setStatusSafe("Face detection hiccup — hold still");
         },
       }),
     []
@@ -206,8 +219,16 @@ export function FaceCaptureCamera({
   }, [wantBlink, shotIndex, shotTotal]);
 
   useEffect(() => {
-    if (!hasPermission) void requestPermission();
+    // Hardening A8: requestPermission can reject on OEM builds — never
+    // leave it as an unhandled rejection.
+    if (!hasPermission) void requestPermission().catch(() => {});
   }, [hasPermission, requestPermission]);
+
+  useEffect(() => {
+    return () => {
+      if (captureTimerRef.current) clearTimeout(captureTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     armSession();
@@ -262,7 +283,7 @@ export function FaceCaptureCamera({
 
       // Stay locked until parent advances shotIndex (or unmounts on last shot).
       // Unlocking here caused endless re-capture with a stale onShot closure.
-      setTimeout(() => {
+      captureTimerRef.current = setTimeout(() => {
         onCapturedRef.current({
           uri,
           face,
@@ -362,7 +383,7 @@ export function FaceCaptureCamera({
     return (
       <View style={styles.fallback}>
         <Text style={styles.text}>Camera permission required</Text>
-        <Button title="Allow camera" onPress={() => void requestPermission()} />
+        <Button title="Allow camera" onPress={() => void requestPermission().catch(() => {})} />
       </View>
     );
   }
@@ -393,6 +414,7 @@ export function FaceCaptureCamera({
   return (
     <View style={styles.wrap}>
       <Camera
+        key={retryNonce}
         style={StyleSheet.absoluteFill}
         device={device}
         isActive={true}
@@ -405,8 +427,35 @@ export function FaceCaptureCamera({
         }}
         onError={(err) => {
           if (__DEV__) console.warn("[face] camera", err);
+          // Hardening A9: a dead/busy camera (another app holding it,
+          // OEM camera-service failure) must show a recovery path in
+          // production, not a silently frozen preview.
+          sessionReady.current = false;
+          setCameraError(true);
+          setStatusSafe("Camera problem — tap Try again");
         }}
       />
+      {cameraError && (
+        <View style={styles.errorOverlay}>
+          <Text style={styles.hint}>Camera isn't responding</Text>
+          <Text style={styles.meta}>
+            Another app may be using it. Close other camera apps, then try again.
+          </Text>
+          <Button
+            title="Try again"
+            onPress={() => {
+              setCameraError(false);
+              sessionReady.current = false;
+              setRetryNonce((n) => n + 1);
+              armSession();
+            }}
+            style={{ marginTop: 12 }}
+          />
+          {!!onCancel && (
+            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          )}
+        </View>
+      )}
       <View style={styles.vignette} pointerEvents="none" />
       <View pointerEvents="none" style={[styles.oval, { borderColor: ringColor }]} />
 
@@ -463,6 +512,13 @@ const styles = StyleSheet.create({
     left: 14,
     right: 14,
     bottom: 14,
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.82)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
   },
   hint: {
     color: "#fff",

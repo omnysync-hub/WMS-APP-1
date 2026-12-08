@@ -154,12 +154,17 @@ function routeFromNotificationData(data: Record<string, unknown> | undefined) {
 /** Foreground toasts + tap-to-open + cold launch handler. Call once from root layout. */
 export function attachPushListeners() {
   // Check cold launch from notification tap when app was closed/killed
-  void Notifications.getLastNotificationResponseAsync().then((response) => {
-    if (response) {
-      const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-      routeFromNotificationData(data);
-    }
-  });
+  // Hardening A8: .catch added — a rejection here (notifications module
+  // unavailable on a Play-services-less handset) was an unhandled
+  // rejection on every cold start.
+  void Notifications.getLastNotificationResponseAsync()
+    .then((response) => {
+      if (response) {
+        const data = response.notification.request.content.data as Record<string, unknown> | undefined;
+        routeFromNotificationData(data);
+      }
+    })
+    .catch(() => {});
 
   const received = Notifications.addNotificationReceivedListener((n) => {
     const data = n.request.content.data as Record<string, unknown> | undefined;

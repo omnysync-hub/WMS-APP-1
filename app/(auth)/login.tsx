@@ -26,6 +26,7 @@ import { colors, radius, space, type } from "@/constants/theme";
 export default function LoginScreen() {
   const router = useRouter();
   const { isAuthenticated, employee, isHydrated } = useAuthStore();
+  const sessionReadFailed = useAuthStore((s) => s.sessionReadFailed);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,11 +38,18 @@ export default function LoginScreen() {
   useEffect(() => {
     if (SKIP_LOGIN) return;
     void (async () => {
-      const enabled = await SecureStore.getItemAsync("wms_bio_enabled");
-      const hasHw = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      setBioAvailable(enabled === "1" && hasHw && enrolled);
-      if (enabled === "1" && hasHw && enrolled) void tryBiometric();
+      // Hardening A8: biometric capability probes can reject on OEM
+      // builds — an unguarded throw here was an unhandled rejection on
+      // every login-screen mount.
+      try {
+        const enabled = await SecureStore.getItemAsync("wms_bio_enabled");
+        const hasHw = await LocalAuthentication.hasHardwareAsync();
+        const enrolled = await LocalAuthentication.isEnrolledAsync();
+        setBioAvailable(enabled === "1" && hasHw && enrolled);
+        if (enabled === "1" && hasHw && enrolled) void tryBiometric();
+      } catch {
+        setBioAvailable(false);
+      }
     })();
   }, []);
 
@@ -54,17 +62,24 @@ export default function LoginScreen() {
   }, [lockRemainingSec != null && lockRemainingSec > 0]);
 
   async function tryBiometric() {
-    const enabled = await SecureStore.getItemAsync("wms_bio_enabled");
-    if (enabled !== "1") return;
-    const hasHw = await LocalAuthentication.hasHardwareAsync();
-    const enrolled = await LocalAuthentication.isEnrolledAsync();
-    if (!hasHw || !enrolled) return;
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Unlock Workman Companion",
-      fallbackLabel: "Use password",
-    });
-    if (result.success && useAuthStore.getState().isAuthenticated) {
-      routeAfterLogin(useAuthStore.getState().employee?.role);
+    // Hardening A8: called fire-and-forget from the mount effect and the
+    // biometric button — wrap the whole flow so no step can reject into
+    // the void.
+    try {
+      const enabled = await SecureStore.getItemAsync("wms_bio_enabled");
+      if (enabled !== "1") return;
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hasHw || !enrolled) return;
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: "Unlock Workman Companion",
+        fallbackLabel: "Use password",
+      });
+      if (result.success && useAuthStore.getState().isAuthenticated) {
+        routeAfterLogin(useAuthStore.getState().employee?.role);
+      }
+    } catch {
+      /* biometric unavailable — password sign-in remains */
     }
   }
 
@@ -243,6 +258,18 @@ export default function LoginScreen() {
           >
             Sign in with your work username and password from admin or HR.
           </Text>
+          {sessionReadFailed ? (
+            <Text
+              style={{
+                color: colors.danger,
+                marginTop: space.sm,
+                textAlign: "center",
+                fontSize: 13,
+              }}
+            >
+              Couldn't read your saved sign-in on this phone — please sign in again.
+            </Text>
+          ) : null}
         </View>
 
         {errorKind === "deactivated" && (
