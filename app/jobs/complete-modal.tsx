@@ -18,7 +18,8 @@ import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, 
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct, isQueuedOfflineResult, newIdempotencyKey, requestRateChange, returnJobStock, transitionJob } from "@/services/jobsService";
+import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct, isQueuedOfflineResult, newIdempotencyKey, requestRateChange, returnJobStock, transitionJob, uploadJobPhoto } from "@/services/jobsService";
+import { isNetworkFailure } from "@/services/api";
 import {
   clearFinishState,
   getFinishState,
@@ -43,23 +44,23 @@ const PAYMENTS = [
 
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 2_000_000;
-const MAX_ENCODED_PHOTO_CHARS = 8_000_000;
 
-async function uriToDataUrl(uri: string): Promise<string> {
-  const info = await FileSystem.getInfoAsync(uri);
-  if (info.exists && typeof info.size === "number" && info.size > MAX_PHOTO_BYTES) {
-    throw new Error("A photo is too large. Choose a smaller image or retake it.");
+/**
+ * Audit P8: photos are uploaded as FILES at submit time (see
+ * uploadJobPhoto) — nothing is base64-encoded anymore. This size check
+ * stays as the fail-fast, no-side-effects validation so an oversized
+ * photo is rejected before any stock is returned.
+ */
+async function assertPhotoSizes(uris: string[]): Promise<void> {
+  for (const uri of uris) {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists) {
+      throw new Error("A proof photo is missing from the device. Please retake it.");
+    }
+    if (typeof info.size === "number" && info.size > MAX_PHOTO_BYTES) {
+      throw new Error("A photo is too large. Choose a smaller image or retake it.");
+    }
   }
-  const base64 = await FileSystem.readAsStringAsync(uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-  const lower = uri.toLowerCase();
-  const mime = lower.includes(".png")
-    ? "image/png"
-    : lower.includes(".webp")
-      ? "image/webp"
-      : "image/jpeg";
-  return `data:${mime};base64,${base64}`;
 }
 
 /**
@@ -122,6 +123,9 @@ export default function CompleteModal() {
   // app-side even where the server doesn't honour the key yet.
   const submitKeyRef = useRef<string | null>(null);
   const returnedLinesRef = useRef<Set<string>>(new Set());
+  // Audit P8: photo URI -> uploaded URL, per modal session, so a retried
+  // submit never re-uploads a photo that already reached the server.
+  const uploadedPhotosRef = useRef<Map<string, string>>(new Map());
   const getSubmitKey = () => (submitKeyRef.current ??= newIdempotencyKey("finish"));
   // Audit P6: ONE shared catalogue query — the same ["warehouse-products"]
   // key as add-services and inventory-request, so moving between those
@@ -377,9 +381,9 @@ export default function CompleteModal() {
         throw new Error("Add at least one proof photo of the finished work.");
       }
       // Audit F1 ordering: EVERYTHING that can fail without side effects
-      // runs first (quantity validation, photo encoding, service-qty
+      // runs first (quantity validation, photo size checks, service-qty
       // validation). The old order returned leftover stock line-by-line
-      // BEFORE the photos were encoded — a "photo too large" throw (or a
+      // BEFORE the photos were validated — a "photo too large" throw (or a
       // failed complete) then made the technician retry, and the retry
       // returned the same leftover quantities to stock a SECOND time.
       const leftoverLines: Array<{ it: JobItem; line: ReturnType<typeof parseJobLine>; unused: number }> = [];
@@ -402,16 +406,9 @@ export default function CompleteModal() {
         }
       }
 
-      const photos: string[] = [];
-      let encodedChars = 0;
-      for (const uri of photoUris) {
-        const photo = await uriToDataUrl(uri);
-        encodedChars += photo.length;
-        if (encodedChars > MAX_ENCODED_PHOTO_CHARS) {
-          throw new Error("The selected photos are too large together. Remove one and try again.");
-        }
-        photos.push(photo);
-      }
+      // Photo sizes validated here (no side effects); the files
+      // themselves are uploaded later, just before the complete call.
+      await assertPhotoSizes(photoUris);
 
       // Service quantities are mandatory and must be > 0 (decimals allowed).
       for (const it of items) {
@@ -507,6 +504,34 @@ export default function CompleteModal() {
         }
       }
 
+      // Audit P8: upload the proof photos as FILES (in parallel) and
+      // send only the returned URLs with the completion — no base64 in
+      // the payload, no multi-MB JSON.stringify on the JS thread.
+      // Uploads are cached per photo for this session, so a retry after
+      // a partial failure doesn't re-upload. If the network is down,
+      // the completion queues with the LOCAL photo URIs stored on the
+      // queued row (completionDetails.photoUris) and the sync drain
+      // uploads them at replay time — a photo is never silently dropped
+      // and never falls back to embedding base64. A server rejection
+      // (too large / wrong type) fails the submit honestly here.
+      let photos: string[] = [];
+      let pendingPhotoUris: string[] | undefined;
+      try {
+        photos = await Promise.all(
+          photoUris.map(async (uri) => {
+            const cached = uploadedPhotosRef.current.get(uri);
+            if (cached) return cached;
+            const url = await uploadJobPhoto(uri);
+            uploadedPhotosRef.current.set(uri, url);
+            return url;
+          })
+        );
+      } catch (e) {
+        if (!isNetworkFailure(e)) throw e;
+        pendingPhotoUris = [...photoUris];
+        photos = [];
+      }
+
       return transitionJob(jobId!, {
         action: "complete",
         actualItems: effectiveItems.map((it) => {
@@ -528,6 +553,10 @@ export default function CompleteModal() {
           paymentNotes: "",
           unusedReason: hasUnused ? unusedReason.trim() : undefined,
           photos,
+          // Only present when the submit is queueing offline: the drain
+          // uploads these local files and replaces them with URLs
+          // before the payload reaches the ERP (audit P8).
+          ...(pendingPhotoUris ? { photoUris: pendingPhotoUris } : {}),
           technicianEmployeeId: employee?.id,
         },
         actor: actor,
