@@ -2,13 +2,14 @@
   "expo": {
     "name": "Workman Field Companion",
     "slug": "workman-field-companion",
+    "owner": "muhammadmurtaazaas-team",
     "version": "1.0.13",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "scheme": "workman",
     "updates": {
-      "url": "https://u.expo.dev/e45789c5-e0e2-4e8a-91b6-f3a01ea18ed4",
+      "url": "https://u.expo.dev/02cd72ac-c893-47b4-bbab-c0cfd7f96042",
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
@@ -107,7 +108,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "e45789c5-e0e2-4e8a-91b6-f3a01ea18ed4"
+        "projectId": "02cd72ac-c893-47b4-bbab-c0cfd7f96042"
       }
     }
   }
