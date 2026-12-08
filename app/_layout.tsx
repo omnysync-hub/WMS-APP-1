@@ -26,6 +26,7 @@ import { colors } from "@/constants/theme";
 import { LocationEnforcementGate } from "@/components/location/LocationEnforcementGate";
 import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
 import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
+import { UpdateGate } from "@/components/updates/UpdateGate";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -128,6 +129,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <QueryClientProvider client={queryClient}>
+        {/* OTA gate (2026-12-08): once per cold start, before Bootstrap
+            mounts anything, a published update is applied behind the
+            professional update screen. Every failure path falls through
+            to the app on the current version — see UpdateGate. It wraps
+            Bootstrap (not the other way round) so no screen, watcher or
+            gate below can race the update screen. */}
+        <UpdateGate>
         <Bootstrap>
           <StatusBar style="light" />
           {/* Hardening A1: app-level error boundary — a render throw in
@@ -168,6 +176,7 @@ export default function RootLayout() {
           <IncomingJobRingBanner />
           </AppErrorBoundary>
         </Bootstrap>
+        </UpdateGate>
       </QueryClientProvider>
     </GestureHandlerRootView>
   );
