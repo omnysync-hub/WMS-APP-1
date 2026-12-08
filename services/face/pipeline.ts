@@ -58,6 +58,13 @@ async function prepareShot(
 }
 
 export async function warmFaceModels() {
+  // Hardening B1: model files are copied/downloaded HERE — at the moment
+  // face is actually about to be used — instead of on every cold start in
+  // the root layout. bootstrapFaceModels is idempotent and cheap when the
+  // files already exist (two size checks); ensureFaceSessions throws
+  // ModelsMissingError if they don't, so the bootstrap must run first.
+  const { bootstrapFaceModels } = await import("@/services/face/modelBootstrap");
+  await bootstrapFaceModels();
   return ensureFaceSessions();
 }
 

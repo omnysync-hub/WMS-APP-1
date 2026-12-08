@@ -1,5 +1,6 @@
 import { getDatabase } from "@/db/database";
 import { apiClient } from "@/services/api";
+import { getCachedEmployeeId, setCachedEmployeeId } from "@/services/sessionToken";
 import { useSyncStore } from "@/store/syncStore";
 import * as SecureStore from "expo-secure-store";
 import axios from "axios";
@@ -9,11 +10,19 @@ function uuid() {
 }
 
 async function getCurrentOwnerId(): Promise<string | null> {
+  // Hardening B15: the employee id is cached in memory by the auth store
+  // (sessionToken) — the old code did a SecureStore read + JSON.parse on
+  // EVERY enqueue and EVERY count, and keystore reads are among the
+  // slowest calls on low-end Android. SecureStore is only the cold path.
+  const cached = getCachedEmployeeId();
+  if (cached) return cached;
   const raw = await SecureStore.getItemAsync("wms_employee");
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as { id?: unknown };
-    return typeof parsed.id === "string" && parsed.id ? parsed.id : null;
+    const id = typeof parsed.id === "string" && parsed.id ? parsed.id : null;
+    if (id) setCachedEmployeeId(id);
+    return id;
   } catch {
     return null;
   }
@@ -30,6 +39,24 @@ export async function enqueueMutation(input: {
   const ownerId = await getCurrentOwnerId();
   if (!ownerId) throw new Error("Sign in before saving an offline action.");
   const db = await getDatabase();
+  let replaced = false;
+  if (input.idempotencyKey) {
+    // Hardening C5: a second enqueue with the same key for the same
+    // owner is the same logical action submitted twice (e.g. the app was
+    // killed and relaunched mid-submit, or a double-tap raced the first
+    // queue write). Replace the pending row instead of queueing a
+    // duplicate that would replay the action twice.
+    const existing = await db.getFirstAsync<{ id: string }>(
+      `SELECT id FROM pending_mutations
+       WHERE ownerId = ? AND idempotencyKey = ? AND COALESCE(deadLetter, 0) = 0
+       LIMIT 1`,
+      [ownerId, input.idempotencyKey]
+    );
+    if (existing) {
+      await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [existing.id]);
+      replaced = true;
+    }
+  }
   await db.runAsync(
     `INSERT INTO pending_mutations (id, ownerId, endpoint, method, payloadJson, createdAt, retryCount, idempotencyKey)
      VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
@@ -43,8 +70,12 @@ export async function enqueueMutation(input: {
       input.idempotencyKey ?? null,
     ]
   );
-  const count = await getPendingCount();
-  useSyncStore.getState().setPendingCount(count);
+  // Hardening B15: keep the badge count incrementally instead of a full
+  // COUNT query per enqueue; the drain recomputes exact counts anyway.
+  if (!replaced) {
+    const state = useSyncStore.getState();
+    state.setPendingCount(state.pendingCount + 1);
+  }
 }
 
 export async function getPendingCount() {
@@ -101,13 +132,15 @@ export async function processSyncQueue() {
     // Only the newest queued ping per employee carries useful information —
     // drop the superseded ones so a day offline doesn't turn into hundreds
     // of sequential uploads blocking real work mutations behind them.
+    // Hardening C13: rowid tiebreak — rows enqueued in the same millisecond
+    // (bulk offline submits) must compact/replay in true insertion order.
     await db.runAsync(
       `DELETE FROM pending_mutations
        WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
          AND id NOT IN (
            SELECT id FROM pending_mutations
            WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
-           ORDER BY createdAt DESC LIMIT 1
+           ORDER BY createdAt DESC, rowid DESC LIMIT 1
          )`,
       [ownerId, ownerId]
     );
@@ -119,7 +152,7 @@ export async function processSyncQueue() {
       const rows = await db.getAllAsync<PendingRow>(
         `SELECT * FROM pending_mutations
          WHERE ownerId = ? AND COALESCE(deadLetter, 0) = 0 AND COALESCE(nextAttemptAt, 0) <= ?
-         ORDER BY createdAt ASC LIMIT ${DRAIN_BATCH}`,
+         ORDER BY createdAt ASC, rowid ASC LIMIT ${DRAIN_BATCH}`,
         [ownerId, Date.now()]
       );
       if (rows.length === 0) break;
@@ -127,15 +160,43 @@ export async function processSyncQueue() {
       let progressed = false;
       let stopPass = false;
 
+      // Hardening B15: row outcomes are collected and written back in ONE
+      // transaction per pass instead of a separate write (and fsync) per
+      // row. If the app is killed before the batch lands, the rows simply
+      // replay on the next drain — safe because work replays carry their
+      // original Idempotency-Key (audit C1) and telemetry is disposable.
+      const succeededIds: string[] = [];
+      const dropIds: string[] = [];
+      const deadLetterIds: string[] = [];
+      const backoffUpdates: Array<{ id: string; retryCount: number; nextAttemptAt: number }> = [];
+
       for (const row of rows) {
         const isTelemetry = row.endpoint.includes("/api/mobile/telemetry");
+        let payload: Record<string, unknown>;
         try {
-          let payload = JSON.parse(row.payloadJson) as Record<string, unknown>;
-
+          const parsed: unknown = JSON.parse(row.payloadJson);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("Queued payload is not an object");
+          }
+          payload = parsed as Record<string, unknown>;
+        } catch {
+          // Hardening A3: an unparseable payload can NEVER succeed, but
+          // the old code let JSON.parse throw into the transient path —
+          // the row was backed off and retried forever at the head of
+          // the FIFO, silently blocking every real action queued behind
+          // it for the rest of the shift. Park it like a definitive
+          // rejection: dead-letter for work (visible on the failed-sync
+          // surface), drop for disposable telemetry.
+          if (isTelemetry) dropIds.push(row.id);
+          else deadLetterIds.push(row.id);
+          progressed = true;
+          continue;
+        }
+        try {
           // Attendance is proof-of-presence and must never be backdated or have
           // its capture time rewritten. Remove legacy queued punches safely.
           if (row.endpoint.includes("/api/attendance")) {
-            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            dropIds.push(row.id);
             progressed = true;
             continue;
           }
@@ -162,7 +223,7 @@ export async function processSyncQueue() {
               : undefined,
             validateStatus: (s) => s >= 200 && s < 300,
           });
-          await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+          succeededIds.push(row.id);
           progressed = true;
         } catch (error) {
           const status = axios.isAxiosError(error) ? error.response?.status : undefined;
@@ -193,18 +254,15 @@ export async function processSyncQueue() {
             // and office can act. Telemetry pings are disposable and keep
             // the old drop behaviour.
             if (isTelemetry) {
-              await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+              dropIds.push(row.id);
             } else {
-              await db.runAsync(
-                `UPDATE pending_mutations SET deadLetter = 1 WHERE id = ?`,
-                [row.id]
-              );
+              deadLetterIds.push(row.id);
             }
             progressed = true;
             continue;
           }
           if (isTelemetry && row.retryCount >= 4) {
-            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [row.id]);
+            dropIds.push(row.id);
             progressed = true;
             continue;
           }
@@ -218,10 +276,11 @@ export async function processSyncQueue() {
           const backoffMs = isTelemetry
             ? Math.min(2 ** nextRetryCount, 32) * 1000
             : Math.min(2 ** nextRetryCount * 1000, 300_000);
-          await db.runAsync(
-            `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
-            [nextRetryCount, Date.now() + backoffMs, row.id]
-          );
+          backoffUpdates.push({
+            id: row.id,
+            retryCount: nextRetryCount,
+            nextAttemptAt: Date.now() + backoffMs,
+          });
           progressed = true;
           // A parked telemetry ping must not hold up real work behind it.
           // Job/work mutations keep strict FIFO: stop the pass so a later
@@ -233,12 +292,40 @@ export async function processSyncQueue() {
         }
       }
 
+      if (succeededIds.length || dropIds.length || deadLetterIds.length || backoffUpdates.length) {
+        await db.withTransactionAsync(async () => {
+          for (const id of [...succeededIds, ...dropIds]) {
+            await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [id]);
+          }
+          for (const id of deadLetterIds) {
+            await db.runAsync(
+              `UPDATE pending_mutations SET deadLetter = 1 WHERE id = ?`,
+              [id]
+            );
+          }
+          for (const update of backoffUpdates) {
+            await db.runAsync(
+              `UPDATE pending_mutations SET retryCount = ?, nextAttemptAt = ? WHERE id = ?`,
+              [update.retryCount, update.nextAttemptAt, update.id]
+            );
+          }
+        });
+      }
+
       if (stopPass || !progressed) break;
     }
 
     setPendingCount(await getPendingCount());
     setFailedCount(await getFailedCount());
     setLastSyncedAt(Date.now());
+  } catch (error) {
+    // Hardening A2: every caller fires this with `void` (AppState, NetInfo,
+    // apiRequest) — a rejection escaping the old try/finally became an
+    // unhandled rejection on every drain failure. The queue is durable;
+    // the next trigger retries. Swallow + log, never crash the caller.
+    if (__DEV__) {
+      console.warn("[sync] queue drain failed", error);
+    }
   } finally {
     setSyncing(false);
   }
@@ -249,24 +336,10 @@ export async function clearOfflineUserData() {
   await db.execAsync("DELETE FROM pending_mutations; DELETE FROM local_jobs;");
   useSyncStore.getState().setPendingCount(0);
   useSyncStore.getState().setFailedCount(0);
+  useSyncStore.getState().setJobsCacheServedAt(null);
 }
 
-export async function cacheJob(job: {
-  id: string;
-  jobNumber: string;
-  status: string;
-  customerJson: string;
-  itemsJson: string;
-}) {
-  const db = await getDatabase();
-  await db.runAsync(
-    `INSERT OR REPLACE INTO local_jobs (id, jobNumber, status, customerJson, itemsJson, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [job.id, job.jobNumber, job.status, job.customerJson, job.itemsJson, Date.now()]
-  );
-}
-
-/** Batch variant of cacheJob: writes every row in ONE transaction. */
+/** Batch cache write: every row in ONE transaction. */
 export async function cacheJobs(
   jobs: Array<{
     id: string;
@@ -287,5 +360,13 @@ export async function cacheJobs(
         [job.id, job.jobNumber, job.status, job.customerJson, job.itemsJson, now]
       );
     }
+    // Hardening C10: the cache was append-only for the life of the
+    // install — months of completed jobs accumulated and were served as
+    // the offline fallback. Prune anything not refreshed within 7 days
+    // (a live fetch refreshes every current job's row, so only genuinely
+    // stale jobs are dropped).
+    await db.runAsync(`DELETE FROM local_jobs WHERE updatedAt < ?`, [
+      now - 7 * 24 * 3_600_000,
+    ]);
   });
 }

@@ -2,7 +2,12 @@ import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 import type { Employee } from "@/types";
 import { isSignedMobileToken } from "@/services/authToken";
-import { clearCachedAuthToken, setCachedAuthToken } from "@/services/sessionToken";
+import {
+  clearCachedAuthToken,
+  clearCachedEmployeeId,
+  setCachedAuthToken,
+  setCachedEmployeeId,
+} from "@/services/sessionToken";
 import { clearCachedEnrollmentEmbedding } from "@/services/face/embeddingCache";
 import { stopContinuousJobRing } from "@/services/jobAssignmentAlert";
 import { getDatabase } from "@/db/database";
@@ -22,6 +27,10 @@ type AuthState = {
   appConfig: AppConfig | null;
   isAuthenticated: boolean;
   isHydrated: boolean;
+  /** Hardening C11: the saved-session read timed out (hung keystore on a
+   * cheap phone). Stored credentials are left untouched — the user lands
+   * on the login screen with a notice instead of a permanent spinner. */
+  sessionReadFailed: boolean;
   /** Last face-embedding hydration failure (login / attendance), if any. */
   faceHydrationError: string | null;
   setFaceHydrationError: (message: string | null) => void;
@@ -41,6 +50,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   appConfig: null,
   isAuthenticated: false,
   isHydrated: false,
+  sessionReadFailed: false,
   faceHydrationError: null,
 
   setFaceHydrationError: (message) => set({ faceHydrationError: message }),
@@ -78,6 +88,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await SecureStore.setItemAsync(KEY_TOKEN, token);
     setCachedAuthToken(token);
     await SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee));
+    setCachedEmployeeId(employee.id);
     // Server-provided app config rides along with the session when present;
     // when the caller doesn't pass one, any previously stored config is kept.
     if (appConfig !== undefined) {
@@ -102,6 +113,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await SecureStore.deleteItemAsync(KEY_TOKEN).catch(() => {});
     clearCachedAuthToken();
     await SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee));
+    setCachedEmployeeId(employee.id);
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});
     await SecureStore.deleteItemAsync("wms_pending_current_pin").catch(() => {});
     set({ token: null, employee, isAuthenticated: true });
@@ -109,16 +121,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setEmployee: (employee) => {
     SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee)).catch(() => {});
+    setCachedEmployeeId(employee.id);
     set({ employee });
   },
 
   hydrate: async () => {
+    const READ_TIMEOUT = Symbol("hydrate-timeout");
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const [token, raw, rawConfig] = await Promise.all([
-        SecureStore.getItemAsync(KEY_TOKEN),
-        SecureStore.getItemAsync(KEY_EMPLOYEE),
-        SecureStore.getItemAsync(KEY_APP_CONFIG),
+      // Hardening C11: the three keystore reads used to be awaited with no
+      // timeout — a hung SecureStore read on a cheap phone left the app on
+      // the splash spinner forever. Race them against 5s; on timeout the
+      // stored session is left UNTOUCHED (it may be perfectly valid) and
+      // the user lands on login with a notice (sessionReadFailed).
+      const reads = await Promise.race([
+        Promise.all([
+          SecureStore.getItemAsync(KEY_TOKEN),
+          SecureStore.getItemAsync(KEY_EMPLOYEE),
+          SecureStore.getItemAsync(KEY_APP_CONFIG),
+        ]),
+        new Promise<typeof READ_TIMEOUT>((resolve) => {
+          timer = setTimeout(() => resolve(READ_TIMEOUT), 5000);
+        }),
       ]);
+      if (reads === READ_TIMEOUT) {
+        set({ isHydrated: true, sessionReadFailed: true });
+        return;
+      }
+      const [token, raw, rawConfig] = reads;
 
       let appConfig: AppConfig | null = null;
       if (rawConfig) {
@@ -132,6 +162,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (token && !isSignedMobileToken(token)) {
         await SecureStore.deleteItemAsync(KEY_TOKEN);
         clearCachedAuthToken();
+        clearCachedEmployeeId();
         await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
         await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
         if (raw) {
@@ -142,19 +173,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             /* ignore */
           }
         }
-        set({ token: null, employee: null, appConfig: null, isAuthenticated: false, isHydrated: true });
+        set({ token: null, employee: null, appConfig: null, isAuthenticated: false, isHydrated: true, sessionReadFailed: false });
         return;
       }
 
       if (token && raw) {
-        const employee = JSON.parse(raw) as Employee;
+        let employee: Employee;
+        try {
+          employee = JSON.parse(raw) as Employee;
+        } catch {
+          // Hardening A12: a corrupt stored employee record used to throw
+          // into the outer catch, which only set isHydrated — the corrupt
+          // bytes stayed in the keystore and re-threw on EVERY cold start
+          // (a soft-brick until app data was cleared by hand). Treat it
+          // like the bad-token path: clear the stored session so the next
+          // launch is clean and the user can sign in again.
+          await SecureStore.deleteItemAsync(KEY_TOKEN).catch(() => {});
+          clearCachedAuthToken();
+          clearCachedEmployeeId();
+          await SecureStore.deleteItemAsync(KEY_EMPLOYEE).catch(() => {});
+          await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
+          set({ token: null, employee: null, appConfig: null, isAuthenticated: false, isHydrated: true, sessionReadFailed: false });
+          return;
+        }
         setCachedAuthToken(token);
-        set({ token, employee, appConfig, isAuthenticated: true, isHydrated: true });
+        setCachedEmployeeId(employee.id);
+        set({ token, employee, appConfig, isAuthenticated: true, isHydrated: true, sessionReadFailed: false });
       } else {
-        set({ isHydrated: true });
+        set({ isHydrated: true, sessionReadFailed: false });
       }
     } catch {
       set({ isHydrated: true });
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   },
 
@@ -174,6 +225,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     await SecureStore.deleteItemAsync(KEY_TOKEN);
     clearCachedAuthToken();
+    clearCachedEmployeeId();
     await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
     await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});

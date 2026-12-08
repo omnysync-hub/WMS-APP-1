@@ -2,7 +2,7 @@ import "@/services/telemetryBackgroundTask";
 import "@/services/backgroundNotificationTask";
 import "../global.css";
 import { useEffect, type ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, InteractionManager } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,17 +19,23 @@ import {
 import { startJobDispatchWatcher } from "@/services/jobDispatchWatcher";
 import { processSyncQueue } from "@/services/syncService";
 import { configureAudioForCriticalAlerts } from "@/services/jobAssignmentAlert";
-import { bootstrapFaceModels } from "@/services/face/modelBootstrap";
 import { ensureDevSession } from "@/services/authService";
 import { resumeTechnicianLocationOnLaunch } from "@/services/technicianLocationGate";
 import { SKIP_LOGIN } from "@/constants/dev";
 import { colors } from "@/constants/theme";
 import { LocationEnforcementGate } from "@/components/location/LocationEnforcementGate";
 import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
+import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, staleTime: 60_000 },
+    queries: {
+      // Hardening B17: the inherited default used to be retry: 1 — on a
+      // dead 2G link every failing screen silently doubled its requests
+      // (30s+ per attempt). Screens that want a retry opt in explicitly.
+      retry: false,
+      staleTime: 60_000,
+    },
   },
 });
 
@@ -41,7 +47,10 @@ function Bootstrap({ children }: { children: ReactNode }) {
   useNetworkStatus();
 
   useEffect(() => {
-    void initDatabase();
+    // Hardening A7: every bootstrap step is individually guarded — one
+    // failing subsystem (audio, channels, push, location) must never
+    // reject into the void or block the others on a cheap phone.
+    void initDatabase().catch(() => {});
     // Drain the offline queue on app start and whenever the app returns to
     // the foreground — previously it only drained on a NetInfo transition,
     // so queued actions could sit unsent for a whole session.
@@ -49,25 +58,46 @@ function Bootstrap({ children }: { children: ReactNode }) {
     const syncSub = AppState.addEventListener("change", (s) => {
       if (s === "active") void processSyncQueue();
     });
-    void configureAudioForCriticalAlerts();
-    void ensureAndroidChannels();
+    // Hardening B2: audio-mode setup and notification-channel creation are
+    // not needed for the first interactive frame — defer them until after
+    // the first screen has painted and settled instead of racing DB init,
+    // hydrate and the first queries for the same cold-start milliseconds.
+    const deferred = InteractionManager.runAfterInteractions(() => {
+      void configureAudioForCriticalAlerts().catch(() => {});
+      void ensureAndroidChannels().catch(() => {});
+    });
     void (async () => {
-      await hydrate();
-      if (SKIP_LOGIN) await ensureDevSession();
-      const { employee: emp, isAuthenticated: ok } = useAuthStore.getState();
-      if (ok && emp?.role === "technician" && emp.id) {
-        // OS permission dialogs only — never show the old policy screen.
-        await resumeTechnicianLocationOnLaunch(emp.id);
+      try {
+        await hydrate();
+        if (SKIP_LOGIN) await ensureDevSession();
+        const { employee: emp, isAuthenticated: ok } = useAuthStore.getState();
+        if (ok && emp?.role === "technician" && emp.id) {
+          // OS permission dialogs only — never show the old policy screen.
+          await resumeTechnicianLocationOnLaunch(emp.id);
+        }
+      } catch {
+        // hydrate() already degrades to the login screen on failure; a
+        // throw from the dev-session/location steps must not surface as
+        // an unhandled rejection at root.
       }
     })();
-    void bootstrapFaceModels();
-    return () => syncSub.remove();
+    // Hardening B1: face-model bootstrap (9.5 MB of file copies, possibly
+    // a HuggingFace download) no longer runs on EVERY cold start — it
+    // moved into warmFaceModels(), which attendance and enrolment already
+    // call when face is actually about to be used.
+    return () => {
+      syncSub.remove();
+      deferred.cancel();
+    };
   }, [hydrate, router]);
 
   useEffect(() => {
     const detach = attachPushListeners();
     if (isAuthenticated && employee?.id) {
-      void registerForPushNotifications(employee.id);
+      // Hardening A7: push registration failing (no Play services on a
+      // cheap import handset, OEM push restrictions) must never be an
+      // unhandled rejection.
+      void registerForPushNotifications(employee.id).catch(() => {});
     }
     return detach;
   }, [isAuthenticated, employee?.id]);
@@ -100,6 +130,15 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <Bootstrap>
           <StatusBar style="light" />
+          {/* Hardening A1: app-level error boundary — a render throw in
+              any screen or overlay degrades to a recovery card (with a
+              query reset) instead of unmounting the whole app. Hot
+              screens additionally wrap themselves via withErrorBoundary
+              so a crash stays on that screen. */}
+          <AppErrorBoundary
+            label="the app"
+            onReset={() => void queryClient.invalidateQueries()}
+          >
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.surface },
@@ -127,6 +166,7 @@ export default function RootLayout() {
           <ToastHost />
           <LocationEnforcementGate />
           <IncomingJobRingBanner />
+          </AppErrorBoundary>
         </Bootstrap>
       </QueryClientProvider>
     </GestureHandlerRootView>
