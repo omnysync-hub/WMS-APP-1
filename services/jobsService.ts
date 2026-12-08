@@ -1,5 +1,7 @@
-import { api } from "@/services/api";
+import { api, apiClient } from "@/services/api";
 import { cacheJobs } from "@/services/syncService";
+import * as FileSystem from "expo-file-system/legacy";
+import axios from "axios";
 import { funnelFetch, invalidateFunnel } from "@/services/fetchFunnel";
 import type { Job } from "@/types";
 
@@ -185,6 +187,63 @@ export async function transitionJob(
     // funnel serve the pre-mutation payload to the next reader.
     invalidateFunnel("jobs:");
     invalidateFunnel("requests:");
+  }
+}
+
+/** Server-side cap on POST /api/mobile/photos (audit P8) — mirror of the ERP's JOB_PHOTO_MAX_BYTES. */
+export const MAX_JOB_PHOTO_BYTES = 2_000_000;
+
+/**
+ * Audit P8: upload ONE proof-of-work photo as a FILE (multipart) to
+ * POST /api/mobile/photos and return the stored reference URL
+ * ("/api/mobile/photos/<id>"). The Finish payload then carries only
+ * these short URLs — no base64, no multi-MB JSON.stringify on the JS
+ * thread. Deliberately NOT routed through apiRequest's offline queue:
+ * an upload has no replayable JSON body. Callers handle failure —
+ * network errors mean "queue the completion with the local URI" (the
+ * sync drain uploads at replay time via this same function); a server
+ * rejection (413/415/4xx) is definitive and must fail the submit.
+ */
+export async function uploadJobPhoto(uri: string): Promise<string> {
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists) {
+    throw new Error("A proof photo is missing from the device. Please retake it.");
+  }
+  if (typeof info.size === "number" && info.size > MAX_JOB_PHOTO_BYTES) {
+    throw new Error("A photo is too large. Choose a smaller image or retake it.");
+  }
+  const lower = uri.toLowerCase();
+  const type = lower.includes(".png")
+    ? "image/png"
+    : lower.includes(".webp")
+      ? "image/webp"
+      : "image/jpeg";
+  const name =
+    type === "image/png" ? "photo.png" : type === "image/webp" ? "photo.webp" : "photo.jpg";
+  const form = new FormData();
+  // React Native FormData file object — the runtime accepts {uri, name, type}.
+  form.append("photo", { uri, name, type } as unknown as Blob);
+  try {
+    const { data } = await apiClient.post("/api/mobile/photos", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      // A 2 MB photo on a weak site connection needs more than the
+      // client's default timeout.
+      timeout: 60_000,
+    });
+    const url = (data as { url?: unknown } | null)?.url;
+    if (typeof url !== "string" || !url) {
+      throw new Error("Photo upload failed. Please try again.");
+    }
+    return url;
+  } catch (err) {
+    // Surface the ERP's { error } message like apiRequest does.
+    if (axios.isAxiosError(err) && err.response?.data) {
+      const data = err.response.data as { error?: unknown };
+      if (typeof data.error === "string" && data.error.trim()) {
+        throw new Error(data.error);
+      }
+    }
+    throw err;
   }
 }
 

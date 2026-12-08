@@ -270,6 +270,16 @@ apiClient.interceptors.response.use(
  * of minting a new one. Keys are per logical action and stable across
  * retries of that action; see the call sites in jobsService.
  */
+/**
+ * True when a request never reached the server (offline / DNS / timeout) —
+ * the same test apiRequest uses to decide a mutation may queue offline.
+ * Callers that must distinguish "queue it" from "the server said no"
+ * (audit P8 photo uploads) use this instead of re-deriving it.
+ */
+export function isNetworkFailure(err: unknown): boolean {
+  return axios.isAxiosError(err) && (!err.response || err.code === "ERR_NETWORK");
+}
+
 export async function apiRequest<T = unknown>(
   config: AxiosRequestConfig & { offlineQueue?: boolean; idempotencyKey?: string }
 ): Promise<T> {
@@ -427,22 +437,6 @@ export const api = {
       offlineQueue: true,
       idempotencyKey,
       timeout: 120000,
-    }),
-
-  claimJobExpense: (
-    jobId: string,
-    data: {
-      technicianId: string;
-      amount: number;
-      note: string;
-      receiptUrl?: string;
-    }
-  ) =>
-    apiRequest({
-      method: "POST",
-      url: `/api/jobs/${jobId}/expense`,
-      data,
-      offlineQueue: true,
     }),
 
   submitTechnicianExpense: (data: {

@@ -211,6 +211,35 @@ export async function processSyncQueue() {
             };
           }
 
+          // Audit P8: a completion queued offline carries the LOCAL photo
+          // URIs under completionDetails.photoUris (the submit had no
+          // network to upload them). Upload the files now and swap in
+          // the stored URLs before replaying — `photos` only ever leaves
+          // the device as server URLs (or legacy data URLs from old
+          // queued rows). An upload failure throws and lands in the
+          // transient-retry path below, so the row (and its photos) is
+          // retried, never dropped.
+          const details = payload.completionDetails as
+            | Record<string, unknown>
+            | undefined;
+          if (
+            details &&
+            Array.isArray(details.photoUris) &&
+            details.photoUris.length > 0
+          ) {
+            const { uploadJobPhoto } = await import("@/services/jobsService");
+            const urls: string[] = [];
+            for (const uri of details.photoUris) {
+              if (typeof uri === "string") urls.push(await uploadJobPhoto(uri));
+            }
+            const nextDetails: Record<string, unknown> = {
+              ...details,
+              photos: urls,
+            };
+            delete nextDetails.photoUris;
+            payload = { ...payload, completionDetails: nextDetails };
+          }
+
           await apiClient.request({
             url: row.endpoint,
             method: row.method.toLowerCase(),
