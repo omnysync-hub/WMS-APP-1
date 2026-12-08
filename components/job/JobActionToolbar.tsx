@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircle2, PauseCircle, Play, ThumbsUp, RotateCcw } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { colors } from "@/constants/theme";
@@ -21,6 +22,7 @@ export function JobActionToolbar({
   onPause: () => void;
   onComplete: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
     <View
       style={{
@@ -29,7 +31,10 @@ export function JobActionToolbar({
         right: 0,
         bottom: 0,
         padding: 16,
-        paddingBottom: 28,
+        // Keep the action buttons clear of the system navigation / gesture
+        // area: at least the original 28px, more when the device reports a
+        // bottom inset (same defect class as the tab bar fix).
+        paddingBottom: Math.max(28, insets.bottom + 12),
         backgroundColor: colors.background,
         borderTopWidth: 1,
         borderTopColor: colors.border,

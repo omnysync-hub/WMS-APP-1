@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/authStore";
 import {
   getLocationPermState,
@@ -14,6 +15,7 @@ import { colors } from "@/constants/theme";
  */
 export function LocationRevokedBanner() {
   const { employee, isAuthenticated, isTechnician } = useAuthStore();
+  const insets = useSafeAreaInsets();
   const [revoked, setRevoked] = useState(false);
 
   async function check() {
@@ -48,7 +50,11 @@ export function LocationRevokedBanner() {
         position: "absolute",
         left: 12,
         right: 12,
-        bottom: 88,
+        // Float 16px above the tab bar. The tab bar is now 62 +
+        // max(insets.bottom, 10) tall, so this offset tracks it instead of
+        // the old fixed 88 (= old 72px bar + 16), which inset phones would
+        // have overlapped once the bar grew.
+        bottom: 78 + Math.max(insets.bottom, 10),
         zIndex: 50,
         backgroundColor: colors.surface,
         borderWidth: 1,

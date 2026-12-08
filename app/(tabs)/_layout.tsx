@@ -1,5 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, User } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
@@ -9,6 +10,16 @@ import { useLiveRequestsStream } from "@/hooks/useLiveRequestsStream";
 export default function TabLayout() {
   const { employee, isAuthenticated, isHydrated } = useAuthStore();
   const isTechnician = employee?.role === "technician";
+  const insets = useSafeAreaInsets();
+  // The tab bar must clear the system navigation / gesture area on every
+  // phone: grow the bar by the device's bottom inset (never less than the
+  // original 10px breathing room) so icons and labels stay fully visible
+  // and tappable above the system bar. The old fixed height: 72 /
+  // paddingBottom: 10 ignored the inset, so on gesture-nav and
+  // translucent-nav phones the system bar overlapped the labels.
+  // 62 = the original content zone (72 total − 10 bottom padding), so
+  // zero-inset devices render exactly as before.
+  const tabBarBottomPad = Math.max(insets.bottom, 10);
 
   useLiveRequestsStream(employee?.id, isAuthenticated && !!isTechnician);
 
@@ -32,8 +43,8 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.surfaceElevated,
-          height: 72,
-          paddingBottom: 10,
+          height: 62 + tabBarBottomPad,
+          paddingBottom: tabBarBottomPad,
           paddingTop: 8,
         },
         tabBarLabelStyle: { fontSize: 12, fontWeight: "800" },
