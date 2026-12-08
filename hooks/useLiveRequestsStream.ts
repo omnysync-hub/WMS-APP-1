@@ -2,8 +2,12 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 /**
- * Kept for Requests tab — real watch/ringtone runs globally from app/_layout.
- * This only refreshes the inbox list on an interval.
+ * Mounted ONCE, from the tabs layout (audit P1 — it used to also be
+ * mounted by the Requests tab, doubling the invalidation loop). This is
+ * the single background invalidation driver; the underlying fetches go
+ * through the services funnel (fetchFunnel), so an invalidation inside
+ * the TTL window costs no network round-trip.
+ * The real watch/ringtone runs globally from app/_layout (dispatch watcher).
  */
 export function useLiveRequestsStream(employeeId?: string | null, enabled = true) {
   const qc = useQueryClient();

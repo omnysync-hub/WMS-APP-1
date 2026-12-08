@@ -11,7 +11,6 @@ import { Redirect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { fetchRequests, respondToRequest } from "@/services/requestsService";
-import { useLiveRequestsStream } from "@/hooks/useLiveRequestsStream";
 import { useAuthStore } from "@/store/authStore";
 import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
 import { colors } from "@/constants/theme";
@@ -22,7 +21,11 @@ export default function RequestsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const isTechnician = employee?.role === "technician";
 
-  useLiveRequestsStream(employee?.id, isTechnician);
+  // Audit P1: useLiveRequestsStream used to be mounted here AND in the
+  // tabs layout — two 60s invalidation loops refetching the same queries.
+  // The layout mount is the single driver now; this screen's query below
+  // keeps its own visible-screen refetchInterval, and the services funnel
+  // (fetchFunnel) makes repeat fetches cheap cache reads inside the TTL.
 
   const query = useQuery({
     queryKey: ["requests", employee?.id],

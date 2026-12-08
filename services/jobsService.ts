@@ -1,51 +1,93 @@
 import { api } from "@/services/api";
 import { cacheJobs } from "@/services/syncService";
+import { funnelFetch, invalidateFunnel } from "@/services/fetchFunnel";
 import type { Job } from "@/types";
+
+/** Mint a per-action idempotency key (audit C1/F1). ≤200 chars per the ERP contract. */
+export function newIdempotencyKey(scope: string): string {
+  return `${scope}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+type JobsEnvelope = {
+  jobs: Job[];
+  unallocatedClaims: ExpenseClaimRow[];
+};
+
+/**
+ * The one raw jobs-list fetch (audit P1). api.getJobs requests the ERP's
+ * lite list mode (?view=mobile), which answers with a { jobs, nextCursor }
+ * envelope — the Array branch stays for older cached responses. The
+ * SQLite cache write happens here, inside the funnel, so it runs once per
+ * actual network fetch instead of once per caller.
+ */
+async function fetchJobsEnvelope(technicianId: string, status?: string): Promise<JobsEnvelope> {
+  const { data } = await api.getJobs(technicianId, status);
+  const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
+  // Cache in the background (one batched transaction) — the list must
+  // never wait on SQLite writes before it can render.
+  void cacheJobs(
+    jobs.map((job) => ({
+      id: job.id,
+      jobNumber: job.jobNumber,
+      status: job.status,
+      customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
+      itemsJson: JSON.stringify(job.items ?? []),
+    }))
+  ).catch(() => {
+    /* SQLite cache failure must never prevent jobs from loading */
+  });
+  const unallocatedClaims: ExpenseClaimRow[] =
+    !Array.isArray(data) && Array.isArray(data?.unallocatedExpenseClaims)
+      ? data.unallocatedExpenseClaims
+      : [];
+  return { jobs, unallocatedClaims };
+}
+
+/**
+ * Shared, funnelled envelope: the dispatch watcher (30s poll / SSE /
+ * foreground), the tab screens and the telemetry piggyback all consume
+ * this one path — concurrent calls share the in-flight promise and a
+ * completed fetch is reused for ~45s (audit P1). The app's own mutations
+ * invalidate the funnel explicitly (see transitionJob & friends below).
+ */
+function jobsEnvelopeShared(technicianId: string, status?: string): Promise<JobsEnvelope> {
+  return funnelFetch(`jobs:${technicianId}:${status ?? ""}`, () =>
+    fetchJobsEnvelope(technicianId, status)
+  );
+}
+
+async function jobsFromSqliteCache(): Promise<Job[] | null> {
+  try {
+    const { getDatabase } = await import("@/db/database");
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{
+      id: string;
+      jobNumber: string;
+      status: string;
+      customerJson: string;
+      itemsJson: string;
+    }>("SELECT * FROM local_jobs ORDER BY updatedAt DESC");
+    if (rows && rows.length > 0) {
+      return rows.map((r) => ({
+        id: r.id,
+        jobNumber: r.jobNumber,
+        status: r.status as any,
+        customer: JSON.parse(r.customerJson),
+        items: JSON.parse(r.itemsJson),
+      })) as Job[];
+    }
+  } catch {
+    /* ignore offline fallback errors */
+  }
+  return null;
+}
 
 export async function fetchJobs(technicianId: string, status?: string) {
   try {
-    // api.getJobs requests the ERP's lite list mode (?view=mobile), which
-    // answers with a { jobs, nextCursor } envelope — the data?.jobs branch
-    // below unwraps it (the array branch stays for older cached responses).
-    const { data } = await api.getJobs(technicianId, status);
-    const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
-    // Cache in the background (one batched transaction) — the list must
-    // never wait on SQLite writes before it can render.
-    void cacheJobs(
-      jobs.map((job) => ({
-        id: job.id,
-        jobNumber: job.jobNumber,
-        status: job.status,
-        customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
-        itemsJson: JSON.stringify(job.items ?? []),
-      }))
-    ).catch(() => {
-      /* SQLite cache failure must never prevent jobs from loading */
-    });
-    return jobs;
+    return (await jobsEnvelopeShared(technicianId, status)).jobs;
   } catch (err) {
-    try {
-      const { getDatabase } = await import("@/db/database");
-      const db = await getDatabase();
-      const rows = await db.getAllAsync<{
-        id: string;
-        jobNumber: string;
-        status: string;
-        customerJson: string;
-        itemsJson: string;
-      }>("SELECT * FROM local_jobs ORDER BY updatedAt DESC");
-      if (rows && rows.length > 0) {
-        return rows.map((r) => ({
-          id: r.id,
-          jobNumber: r.jobNumber,
-          status: r.status as any,
-          customer: JSON.parse(r.customerJson),
-          items: JSON.parse(r.itemsJson),
-        })) as Job[];
-      }
-    } catch {
-      /* ignore offline fallback errors */
-    }
+    const cached = await jobsFromSqliteCache();
+    if (cached) return cached;
     throw err;
   }
 }
@@ -67,24 +109,10 @@ export interface ExpenseOverview {
  */
 export async function fetchExpenseOverview(technicianId: string): Promise<ExpenseOverview> {
   try {
-    const { data } = await api.getJobs(technicianId);
-    const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
-    void cacheJobs(
-      jobs.map((job) => ({
-        id: job.id,
-        jobNumber: job.jobNumber,
-        status: job.status,
-        customerJson: JSON.stringify(job.customer ?? { name: job.customerName }),
-        itemsJson: JSON.stringify(job.items ?? []),
-      }))
-    ).catch(() => {
-      /* SQLite cache failure must never prevent expenses from loading */
-    });
-    const unallocatedClaims: ExpenseClaimRow[] =
-      !Array.isArray(data) && Array.isArray(data?.unallocatedExpenseClaims)
-        ? data.unallocatedExpenseClaims
-        : [];
-    return { jobs, unallocatedClaims };
+    // Same funnelled envelope as fetchJobs (P1) — the Expenses tab no
+    // longer triggers a second download of the same payload.
+    const envelope = await jobsEnvelopeShared(technicianId);
+    return { jobs: envelope.jobs, unallocatedClaims: envelope.unallocatedClaims };
   } catch (err) {
     // Offline: fall back to the cached jobs exactly like fetchJobs —
     // unallocated claims need the server, so the list degrades to the
@@ -101,9 +129,17 @@ export async function fetchJob(jobId: string) {
 
 export async function transitionJob(
   jobId: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  idempotencyKey?: string
 ) {
-  return api.updateJobStatus(jobId, payload);
+  try {
+    return await api.updateJobStatus(jobId, payload, idempotencyKey);
+  } finally {
+    // Our own mutation may have changed the list — never let the P1
+    // funnel serve the pre-mutation payload to the next reader.
+    invalidateFunnel("jobs:");
+    invalidateFunnel("requests:");
+  }
 }
 
 /**
@@ -127,9 +163,14 @@ export async function requestRateChange(
 
 export async function requestJobInventory(
   jobId: string,
-  input: { technicianId: string; item: string; qtyRequested: number; productId?: string }
+  input: { technicianId: string; item: string; qtyRequested: number; productId?: string },
+  idempotencyKey?: string
 ) {
-  return api.requestJobInventory(jobId, input);
+  try {
+    return await api.requestJobInventory(jobId, input, idempotencyKey);
+  } finally {
+    invalidateFunnel("jobs:");
+  }
 }
 
 export async function returnJobStock(
@@ -140,9 +181,14 @@ export async function returnJobStock(
     qtyReturned: number;
     jobItemId?: string;
     productId?: string;
-  }
+  },
+  idempotencyKey?: string
 ) {
-  return api.returnJobStock(jobId, input);
+  try {
+    return await api.returnJobStock(jobId, input, idempotencyKey);
+  } finally {
+    invalidateFunnel("jobs:");
+  }
 }
 
 export function isServiceProduct(p: {
@@ -204,20 +250,22 @@ export async function fetchPhysicalInventoryProducts() {
 export async function addJobServices(
   jobId: string,
   services: Array<{ description: string; quantity: number; unitRate: number }>,
-  actor: string
+  actor: string,
+  idempotencyKey?: string
 ) {
   return transitionJob(jobId, {
     action: "add_service",
     services,
     actor,
-  });
+  }, idempotencyKey);
 }
 
 /** ERP PATCH action: save_inventory_usage — persists used stock quantities directly from technician screen. */
 export async function saveJobInventoryUsage(
   jobId: string,
   items: Array<{ id: string; quantityActual: number }>,
-  actor: string
+  actor: string,
+  idempotencyKey?: string
 ) {
   return transitionJob(jobId, {
     action: "save_inventory_usage",
@@ -232,7 +280,7 @@ export async function saveJobInventoryUsage(
       actualQty: it.quantityActual,
     })),
     actor,
-  });
+  }, idempotencyKey);
 }
 
 /**
@@ -249,8 +297,13 @@ export function isQueuedOfflineResult(result: unknown): boolean {
   );
 }
 
-export async function batchAcceptJobs(jobIds: string[], technicianId: string) {
-  return api.batchAcceptJobs({ jobIds, technicianId });
+export async function batchAcceptJobs(jobIds: string[], technicianId: string, idempotencyKey?: string) {
+  try {
+    return await api.batchAcceptJobs({ jobIds, technicianId }, idempotencyKey);
+  } finally {
+    invalidateFunnel("jobs:");
+    invalidateFunnel("requests:");
+  }
 }
 
 export function isJobVisibleToTechnician(job: Job, technicianId: string) {

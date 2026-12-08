@@ -2,6 +2,7 @@ import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 import type { Employee } from "@/types";
 import { isSignedMobileToken } from "@/services/authToken";
+import { clearCachedAuthToken, setCachedAuthToken } from "@/services/sessionToken";
 import { clearCachedEnrollmentEmbedding } from "@/services/face/embeddingCache";
 import { stopContinuousJobRing } from "@/services/jobAssignmentAlert";
 import { getDatabase } from "@/db/database";
@@ -75,6 +76,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await clearCachedEnrollmentEmbedding(previousId).catch(() => {});
     }
     await SecureStore.setItemAsync(KEY_TOKEN, token);
+    setCachedAuthToken(token);
     await SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee));
     // Server-provided app config rides along with the session when present;
     // when the caller doesn't pass one, any previously stored config is kept.
@@ -98,6 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setDevSession: async (employee) => {
     await SecureStore.deleteItemAsync(KEY_TOKEN).catch(() => {});
+    clearCachedAuthToken();
     await SecureStore.setItemAsync(KEY_EMPLOYEE, JSON.stringify(employee));
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});
     await SecureStore.deleteItemAsync("wms_pending_current_pin").catch(() => {});
@@ -128,6 +131,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (token && !isSignedMobileToken(token)) {
         await SecureStore.deleteItemAsync(KEY_TOKEN);
+        clearCachedAuthToken();
         await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
         await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
         if (raw) {
@@ -144,6 +148,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (token && raw) {
         const employee = JSON.parse(raw) as Employee;
+        setCachedAuthToken(token);
         set({ token, employee, appConfig, isAuthenticated: true, isHydrated: true });
       } else {
         set({ isHydrated: true });
@@ -168,6 +173,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       /* best-effort */
     }
     await SecureStore.deleteItemAsync(KEY_TOKEN);
+    clearCachedAuthToken();
     await SecureStore.deleteItemAsync(KEY_EMPLOYEE);
     await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});

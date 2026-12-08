@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -143,11 +143,64 @@ export default function JobsScreen() {
     },
   });
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
-  };
+  }, []);
+
+  // Audit C3: `acceptingId` is set INSIDE mutationFn — after the tap — so
+  // two rapid taps on the same card could both fire an accept PATCH before
+  // state flushed. This ref guard is synchronous: the second tap is a
+  // no-op the moment the first one lands.
+  const acceptingRef = useRef<Set<string>>(new Set());
+  const acceptMutateRef = useRef(acceptOneMutation.mutate);
+  acceptMutateRef.current = acceptOneMutation.mutate;
+  const handleAccept = useCallback((jobId: string) => {
+    if (acceptingRef.current.has(jobId)) return;
+    acceptingRef.current.add(jobId);
+    acceptMutateRef.current(jobId, {
+      onSettled: () => {
+        acceptingRef.current.delete(jobId);
+      },
+    });
+  }, []);
+
+  // Audit P5: stable renderItem so memoised JobCards only re-render when
+  // their own props change, not on every screen state change.
+  const renderJobItem = useCallback(
+    ({ item }: { item: Job }) => (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        {selectMode && item.status === "Assigned" ? (
+          <Pressable
+            onPress={() => toggleSelect(item.id)}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              borderWidth: 2,
+              borderColor: selectedIds.includes(item.id) ? colors.primary : colors.border,
+              backgroundColor: selectedIds.includes(item.id) ? colors.primary : "transparent",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "900" }}>
+              {selectedIds.includes(item.id) ? "OK" : ""}
+            </Text>
+          </Pressable>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <JobCard
+            job={item}
+            accepting={acceptingId === item.id}
+            onAccept={handleAccept}
+          />
+        </View>
+      </View>
+    ),
+    [selectMode, selectedIds, acceptingId, handleAccept, toggleSelect]
+  );
 
   if (employee && !isTechnician) {
     return <Redirect href="/(tabs)/attendance" />;
@@ -331,36 +384,8 @@ export default function JobsScreen() {
               message="Pull down to refresh, or try another filter."
             />
           }
-          renderItem={({ item }) => (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              {selectMode && item.status === "Assigned" ? (
-                <Pressable
-                  onPress={() => toggleSelect(item.id)}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 8,
-                    borderWidth: 2,
-                    borderColor: selectedIds.includes(item.id) ? colors.primary : colors.border,
-                    backgroundColor: selectedIds.includes(item.id) ? colors.primary : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: "#fff", fontWeight: "900" }}>
-                    {selectedIds.includes(item.id) ? "OK" : ""}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <View style={{ flex: 1 }}>
-                <JobCard
-                  job={item}
-                  accepting={acceptingId === item.id}
-                  onAccept={(jobId) => acceptOneMutation.mutate(jobId)}
-                />
-              </View>
-            </View>
-          )}
+          renderItem={renderJobItem}
+          extraData={selectedIds}
         />
       )}
     </View>

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -29,7 +29,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export function LocationEnforcementGate() {
   const insets = useSafeAreaInsets();
-  const { employee, isAuthenticated } = useAuthStore();
+  // Audit P7: selectors — the gate used to subscribe to the WHOLE auth
+  // store, re-rendering on every unrelated auth state change.
+  const employee = useAuthStore((s) => s.employee);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [state, setState] = useState<LocationEnforcementState>({
     servicesEnabled: true,
     foregroundGranted: true,
@@ -42,9 +45,15 @@ export function LocationEnforcementGate() {
   });
   const [checking, setChecking] = useState(false);
   const [initialChecked, setInitialChecked] = useState(false);
+  // Audit P7: telemetry only needs resuming on the not-ready → ready
+  // TRANSITION. The 2.5s heartbeat used to call resumeTelemetryIfPossible
+  // on every tick while ready — a permission check plus a SecureStore
+  // read every 2.5s, forever, for no benefit.
+  const wasReadyRef = useRef(false);
 
   const verify = useCallback(async () => {
     if (!isAuthenticated || !employee?.id) {
+      wasReadyRef.current = false;
       setState((prev) => ({ ...prev, isReady: true }));
       return;
     }
@@ -52,14 +61,21 @@ export function LocationEnforcementGate() {
     try {
       const res = await checkLocationEnforcement();
       setState(res);
-      if (res.isReady) {
+      if (res.isReady && !wasReadyRef.current) {
         void resumeTelemetryIfPossible(employee.id);
       }
+      wasReadyRef.current = res.isReady;
     } finally {
       setChecking(false);
       setInitialChecked(true);
     }
   }, [isAuthenticated, employee?.id]);
+
+  // A different employee signing in must re-run the resume check even if
+  // the gate never left the ready state for the previous session.
+  useEffect(() => {
+    wasReadyRef.current = false;
+  }, [employee?.id]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

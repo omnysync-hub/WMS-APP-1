@@ -85,7 +85,26 @@ const EQUIPMENT_KEYWORDS =
 const BRAND_KEYWORDS =
   /\b(gree|haier|dawlance|orient|kenwood|pel|changhong|tcl|waves|ecostar|homage)\b/i;
 
+/**
+ * Parse-once cache (audit P4). parseJobLine runs several regex passes over
+ * the description; the Finish screen alone re-ran it ~6× per line per
+ * keystroke (every section filter/map plus the billing memo), and job
+ * lists re-parsed per card render. JobItem objects are treated
+ * immutably everywhere in the app (edits always create a new object), so
+ * identity-keyed memoisation is exact: same object in → same parse out,
+ * edited row → new object → one fresh parse.
+ */
+const parsedLineCache = new WeakMap<JobItem, ParsedJobLine>();
+
 export function parseJobLine(item: JobItem): ParsedJobLine {
+  const cached = parsedLineCache.get(item);
+  if (cached) return cached;
+  const parsed = parseJobLineUncached(item);
+  parsedLineCache.set(item, parsed);
+  return parsed;
+}
+
+function parseJobLineUncached(item: JobItem): ParsedJobLine {
   const raw = (item.description ?? item.name ?? "Item").trim();
   const discountRequested = matchTag(raw, "Discount Requested:");
   const discountApproved = matchTag(raw, "Discount Approved:");

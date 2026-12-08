@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Phone, MapPin, ChevronRight, Clock3 } from "lucide-react-native";
@@ -21,7 +22,14 @@ function nextActionHint(status: JobStatus): string {
   return "Tap to open";
 }
 
-export function JobCard({
+/**
+ * Audit P5: memoised — the Jobs list used to re-render every mounted card
+ * on any screen state change (acceptingId, selection, filter) because
+ * renderItem/onAccept were fresh closures per render. With memo + stable
+ * callbacks from the list, a card only re-renders when ITS job object,
+ * accepting flag or handler actually changes.
+ */
+export const JobCard = memo(function JobCard({
   job,
   onAccept,
   accepting,
@@ -202,7 +210,7 @@ export function JobCard({
       ) : null}
     </Card>
   );
-}
+});
 
 const chip = {
   flexDirection: "row" as const,

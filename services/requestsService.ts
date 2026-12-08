@@ -1,12 +1,20 @@
 import { api } from "@/services/api";
+import { funnelFetch, invalidateFunnel } from "@/services/fetchFunnel";
 import type { DispatchRequest } from "@/types";
 
+/**
+ * Funnelled like fetchJobs (audit P1): the dispatch watcher, the tabs
+ * layout stream and the Requests/Jobs screens all share one in-flight
+ * promise and a ~45s TTL instead of each polling the endpoint directly.
+ */
 export async function fetchRequests(technicianId: string) {
-  const { data } = await api.getRequests(technicianId);
-  return {
-    requests: (data?.requests ?? []) as DispatchRequest[],
-    unreadCount: (data?.unreadCount ?? 0) as number,
-  };
+  return funnelFetch(`requests:${technicianId}`, async () => {
+    const { data } = await api.getRequests(technicianId);
+    return {
+      requests: (data?.requests ?? []) as DispatchRequest[],
+      unreadCount: (data?.unreadCount ?? 0) as number,
+    };
+  });
 }
 
 export async function respondToRequest(
@@ -18,6 +26,11 @@ export async function respondToRequest(
     etaMinutes?: number;
   }
 ) {
-  const { data } = await api.respondRequest(requestId, payload);
-  return data;
+  try {
+    const { data } = await api.respondRequest(requestId, payload);
+    return data;
+  } finally {
+    invalidateFunnel("requests:");
+    invalidateFunnel("jobs:");
+  }
 }
