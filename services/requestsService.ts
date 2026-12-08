@@ -10,9 +10,12 @@ import type { DispatchRequest } from "@/types";
 export async function fetchRequests(technicianId: string) {
   return funnelFetch(`requests:${technicianId}`, async () => {
     const { data } = await api.getRequests(technicianId);
+    // Hardening A5: guarantee the array — a non-array `requests` field
+    // (error body, renamed field) used to reach the list as-is and crash
+    // the render on .map.
     return {
-      requests: (data?.requests ?? []) as DispatchRequest[],
-      unreadCount: (data?.unreadCount ?? 0) as number,
+      requests: (Array.isArray(data?.requests) ? data.requests : []) as DispatchRequest[],
+      unreadCount: (typeof data?.unreadCount === "number" ? data.unreadCount : 0) as number,
     };
   });
 }

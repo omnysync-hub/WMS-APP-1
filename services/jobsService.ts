@@ -22,7 +22,11 @@ type JobsEnvelope = {
  */
 async function fetchJobsEnvelope(technicianId: string, status?: string): Promise<JobsEnvelope> {
   const { data } = await api.getJobs(technicianId, status);
-  const jobs: Job[] = Array.isArray(data) ? data : data?.jobs ?? data?.data ?? [];
+  // Hardening A5: guarantee an array — `data.jobs` from an unexpected
+  // payload shape (error body, renamed field) used to flow into .map
+  // calls in the cache writer and the list screens and crash the render.
+  const rawJobs: unknown = Array.isArray(data) ? data : data?.jobs ?? data?.data;
+  const jobs: Job[] = Array.isArray(rawJobs) ? (rawJobs as Job[]) : [];
   // Cache in the background (one batched transaction) — the list must
   // never wait on SQLite writes before it can render.
   void cacheJobs(
@@ -60,21 +64,41 @@ async function jobsFromSqliteCache(): Promise<Job[] | null> {
   try {
     const { getDatabase } = await import("@/db/database");
     const db = await getDatabase();
+    // Hardening B16/C10: the fallback used to parse EVERY cached row ever
+    // written (the cache was append-only) — bounded now to the same
+    // 7-day freshness window cacheJobs prunes to, capped at 200 rows.
     const rows = await db.getAllAsync<{
       id: string;
       jobNumber: string;
       status: string;
       customerJson: string;
       itemsJson: string;
-    }>("SELECT * FROM local_jobs ORDER BY updatedAt DESC");
+    }>(
+      "SELECT * FROM local_jobs WHERE updatedAt > ? ORDER BY updatedAt DESC LIMIT 200",
+      [Date.now() - 7 * 24 * 3_600_000]
+    );
     if (rows && rows.length > 0) {
-      return rows.map((r) => ({
-        id: r.id,
-        jobNumber: r.jobNumber,
-        status: r.status as any,
-        customer: JSON.parse(r.customerJson),
-        items: JSON.parse(r.itemsJson),
-      })) as Job[];
+      const jobs: Job[] = [];
+      for (const r of rows) {
+        try {
+          jobs.push({
+            id: r.id,
+            jobNumber: r.jobNumber,
+            status: r.status as any,
+            customer: JSON.parse(r.customerJson),
+            items: JSON.parse(r.itemsJson),
+          } as Job);
+        } catch {
+          // One corrupt cache row must not sink the whole fallback list.
+        }
+      }
+      if (jobs.length > 0) {
+        // Hardening C10: mark the provenance so the UI can say these are
+        // saved jobs, not live ones.
+        const { useSyncStore } = await import("@/store/syncStore");
+        useSyncStore.getState().setJobsCacheServedAt(Date.now());
+        return jobs;
+      }
     }
   } catch {
     /* ignore offline fallback errors */
@@ -84,7 +108,12 @@ async function jobsFromSqliteCache(): Promise<Job[] | null> {
 
 export async function fetchJobs(technicianId: string, status?: string) {
   try {
-    return (await jobsEnvelopeShared(technicianId, status)).jobs;
+    const jobs = (await jobsEnvelopeShared(technicianId, status)).jobs;
+    const { useSyncStore } = await import("@/store/syncStore");
+    if (useSyncStore.getState().jobsCacheServedAt != null) {
+      useSyncStore.getState().setJobsCacheServedAt(null);
+    }
+    return jobs;
   } catch (err) {
     const cached = await jobsFromSqliteCache();
     if (cached) return cached;
@@ -122,9 +151,26 @@ export async function fetchExpenseOverview(technicianId: string): Promise<Expens
   }
 }
 
-export async function fetchJob(jobId: string) {
-  const { data } = await api.getJob(jobId);
-  return (data?.job ?? data) as Job;
+export async function fetchJob(jobId: string, signal?: AbortSignal) {
+  const { data } = await api.getJob(jobId, signal);
+  const raw = (data?.job ?? data) as Job | null;
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Job not found.");
+  }
+  // Hardening A5: the detail screen calls .find on these collections —
+  // a payload where one arrives as a non-array (null, object) crashed
+  // the render. Guarantee arrays at the boundary, keep everything else.
+  const job = { ...raw } as Job & Record<string, unknown>;
+  for (const key of [
+    "items",
+    "assignments",
+    "discountRequests",
+    "rateChangeRequests",
+    "expenseClaims",
+  ] as const) {
+    if (!Array.isArray(job[key])) job[key] = [];
+  }
+  return job as Job;
 }
 
 export async function transitionJob(
@@ -222,9 +268,13 @@ export function isPhysicalInventoryProduct(p: {
   return !isServiceProduct(p);
 }
 
-export async function fetchWarehouseProducts() {
-  const { data } = await api.getInventoryProducts();
-  const list = Array.isArray(data) ? data : data?.products ?? [];
+export async function fetchWarehouseProducts(ctx?: { signal?: AbortSignal }) {
+  // Accepts the React Query context shape so screens can keep passing
+  // this function directly as queryFn — its `signal` is forwarded to the
+  // request (hardening B18: unmount cancels the catalogue download).
+  const { data } = await api.getInventoryProducts(ctx?.signal);
+  const rawList: unknown = Array.isArray(data) ? data : data?.products;
+  const list = Array.isArray(rawList) ? rawList : [];
   return list as Array<{
     id: string;
     name: string;

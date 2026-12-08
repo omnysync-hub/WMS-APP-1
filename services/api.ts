@@ -9,6 +9,7 @@ import {
   clearCachedAuthToken,
   getCachedApiUrlOverride,
   getCachedAuthToken,
+  noteServerDateHeader,
   setCachedApiUrlOverride,
   setCachedAuthToken,
 } from "@/services/sessionToken";
@@ -149,7 +150,9 @@ async function refreshMobileToken(): Promise<RefreshOutcome> {
         const res = await axios.post(
           `${ERP_BASE_URL}/api/mobile/auth/refresh`,
           null,
-          { headers: { Authorization: `Bearer ${current}` }, timeout: 15000 }
+          // Hardening B17: the refresh is a tiny call — a 10s ceiling keeps
+          // a hanging refresh from stalling the 401-retry path on 2G.
+          { headers: { Authorization: `Bearer ${current}` }, timeout: 10000 }
         );
         const next = (res.data as { token?: unknown })?.token;
         if (typeof next !== "string" || !next) return { kind: "transient" };
@@ -175,8 +178,18 @@ async function refreshMobileToken(): Promise<RefreshOutcome> {
 }
 
 apiClient.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // Hardening C8: anchor the server clock from the HTTP Date header on
+    // every successful response — business timestamps are filed against
+    // serverNow() (lib/pktTime) so a wrong device clock can't mis-file
+    // punches, expenses or meter readings.
+    noteServerDateHeader(res.headers?.date as string | undefined);
+    return res;
+  },
   async (error) => {
+    if (axios.isAxiosError(error) && error.response) {
+      noteServerDateHeader(error.response.headers?.date as string | undefined);
+    }
     if (!axios.isAxiosError(error) || !error.response) {
       if (axios.isAxiosError(error)) error.message = describeApiError(error);
       return Promise.reject(error);
@@ -377,13 +390,25 @@ export const api = {
   // { jobs, nextCursor } envelope. Limit 200 covers a technician's active
   // + recent jobs in one page; the full payload for one job still comes
   // from getJob (GET /api/jobs/[id]) on the detail screen.
-  getJobs: (technicianId: string, status?: string) =>
+  // Hardening B17/B18: read helpers take an explicit 25s ceiling (the old
+  // single 15s global timeout killed the 200-row jobs list mid-download
+  // on 3G and made the retry policy meaningless) and an optional
+  // AbortSignal so React Query can cancel a fetch whose screen unmounted.
+  getJobs: (technicianId: string, status?: string, signal?: AbortSignal) =>
     apiClient.get(`/api/jobs`, {
       params: { technicianId, status, view: "mobile", limit: 200 },
+      timeout: 25000,
+      signal,
     }),
 
-  getJob: (jobId: string) => apiClient.get(`/api/jobs/${jobId}`),
+  getJob: (jobId: string, signal?: AbortSignal) =>
+    apiClient.get(`/api/jobs/${jobId}`, { timeout: 25000, signal }),
 
+  // Hardening B17: job mutations can carry multi-MB photo payloads
+  // (Finish photos, stock returns) — on 2G the old 15s global timeout
+  // aborted them mid-upload and the user re-submitted (the exact F1
+  // double-submit class). 120s ceiling for mutation helpers; the
+  // idempotency keys make an eventual retry safe.
   updateJobStatus: (jobId: string, payload: Record<string, unknown>, idempotencyKey?: string) =>
     apiRequest({
       method: "PATCH",
@@ -391,6 +416,7 @@ export const api = {
       data: payload,
       offlineQueue: true,
       idempotencyKey,
+      timeout: 120000,
     }),
 
   batchAcceptJobs: (data: { jobIds: string[]; technicianId: string }, idempotencyKey?: string) =>
@@ -400,6 +426,7 @@ export const api = {
       data: { action: "batch_accept", ...data },
       offlineQueue: true,
       idempotencyKey,
+      timeout: 120000,
     }),
 
   claimJobExpense: (
@@ -441,6 +468,9 @@ export const api = {
       data,
       offlineQueue: true,
       idempotencyKey,
+      // Receipt photos ride along as data URLs — same 2G reasoning as
+      // updateJobStatus (hardening B17).
+      timeout: 120000,
     }),
 
   requestJobInventory: (
@@ -454,6 +484,7 @@ export const api = {
       data,
       offlineQueue: true,
       idempotencyKey,
+      timeout: 120000,
     }),
 
   returnJobStock: (
@@ -474,17 +505,21 @@ export const api = {
       data,
       offlineQueue: true,
       idempotencyKey,
+      timeout: 120000,
     }),
 
-  getInventoryProducts: () => apiClient.get("/api/inventory"),
+  getInventoryProducts: (signal?: AbortSignal) =>
+    apiClient.get("/api/inventory", { timeout: 25000, signal }),
 
-  getTechnicianLedger: (technicianId: string) =>
+  getTechnicianLedger: (technicianId: string, signal?: AbortSignal) =>
     apiClient.get("/api/accounts", {
       params: { view: "technicians", technicianId },
+      timeout: 25000,
+      signal,
     }),
 
-  getEssEmployee: (employeeId: string) =>
-    apiClient.get(`/api/hrm/employees/${employeeId}`),
+  getEssEmployee: (employeeId: string, signal?: AbortSignal) =>
+    apiClient.get(`/api/hrm/employees/${employeeId}`, { timeout: 25000, signal }),
 
   raiseGrievance: (data: {
     employeeId: string;
@@ -496,8 +531,11 @@ export const api = {
       ...data,
     }),
 
-  getLeaves: (employeeId: string) =>
-    apiClient.get(`/api/mobile/leaves?employeeId=${employeeId}`),
+  getLeaves: (employeeId: string, signal?: AbortSignal) =>
+    apiClient.get(`/api/mobile/leaves?employeeId=${employeeId}`, {
+      timeout: 25000,
+      signal,
+    }),
 
   submitLeave: (data: {
     employeeId: string;
@@ -540,10 +578,17 @@ export const api = {
       // Attendance is proof-of-presence; a stale queued punch must not be
       // replayed later as a new check-in/out.
       offlineQueue: false,
+      // Hardening B17: a punch is a small payload but it is filed at
+      // shift start, often on the worst link of the day — 20s, not 15s.
+      timeout: 20000,
     }),
 
-  getAttendanceHistory: (employeeId: string, limit = 50) =>
-    apiClient.get(`/api/attendance`, { params: { employeeId, limit } }),
+  getAttendanceHistory: (employeeId: string, limit = 50, signal?: AbortSignal) =>
+    apiClient.get(`/api/attendance`, {
+      params: { employeeId, limit },
+      timeout: 25000,
+      signal,
+    }),
 
   enrollFace: (
     employeeId: string,

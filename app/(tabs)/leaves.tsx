@@ -23,6 +23,7 @@ export default function LeavesScreen() {
   const balances = query.data?.balances ?? {};
   const requests: LeaveRequest[] = query.data?.requests ?? [];
   const holidays = query.data?.holidays ?? [];
+  const unpaidUsed = balances.unpaid?.used ?? 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -58,7 +59,7 @@ export default function LeavesScreen() {
                     leaveTypeId: "unpaid",
                     name: "Unpaid",
                     allocated: 0,
-                    used: balances.unpaid?.used ?? 0,
+                    used: unpaidUsed,
                     remaining: 0,
                   }
                 }

@@ -1,7 +1,9 @@
 import axios from "axios";
 import { distanceMeters } from "@/lib/geofence";
+import { asStr } from "@/lib/coerce";
 import { pktDateKey, pktTodayKey } from "@/lib/pktTime";
 import { api } from "@/services/api";
+import { funnelFetch, invalidateFunnel } from "@/services/fetchFunnel";
 import { getDeviceIdentity } from "@/services/deviceIdentity";
 import type {
   AttendanceLog,
@@ -16,15 +18,37 @@ export async function getStableDeviceId(): Promise<string> {
 
 export async function fetchGeofenceZones(employeeId?: string): Promise<GeofenceZone[]> {
   const { data } = await api.getGeofenceZones(true, employeeId);
-  return (data?.zones ?? []) as GeofenceZone[];
+  return (Array.isArray(data?.zones) ? data.zones : []) as GeofenceZone[];
+}
+
+/**
+ * Hardening A6: the check-out classification used to be copy-pasted in
+ * three places, each calling .toLowerCase() on fields the ERP payload
+ * doesn't guarantee are strings at runtime (a JSON-number `type` crashed
+ * the render). One implementation, coerced through asStr.
+ */
+export function isCheckOutLog(log: AttendanceLog): boolean {
+  const notes = asStr(log.notes);
+  return Boolean(
+    notes.includes("[CHECK_OUT]") ||
+      asStr(log.type).toLowerCase() === "check_out" ||
+      notes.toLowerCase().includes("check out") ||
+      notes.toLowerCase().includes("clock out")
+  );
 }
 
 export async function fetchAttendance(employeeId: string): Promise<AttendanceLog[]> {
-  const { data } = await api.getAttendanceHistory(employeeId);
-  const logs: AttendanceLog[] = Array.isArray(data)
-    ? data
-    : data?.logs ?? data?.attendance ?? data?.data ?? [];
-  return logs;
+  // Hardening B19: funnelled like jobs/requests — the attendance tab,
+  // the location gate and the on-shift checks used to each hit the API
+  // directly; concurrent consumers now share one fetch, and a punch
+  // invalidates the key (submitAttendancePunch below).
+  return funnelFetch(`attendance:${employeeId}`, async () => {
+    const { data } = await api.getAttendanceHistory(employeeId);
+    const raw: unknown = Array.isArray(data)
+      ? data
+      : data?.logs ?? data?.attendance ?? data?.data;
+    return (Array.isArray(raw) ? raw : []) as AttendanceLog[];
+  });
 }
 
 /**
@@ -46,13 +70,7 @@ export async function fetchTodayOnShift(employeeId: string): Promise<boolean | n
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     const latest = today[0];
     if (!latest) return false;
-    const isCheckOut = Boolean(
-      latest.notes?.includes("[CHECK_OUT]") ||
-        latest.type?.toLowerCase() === "check_out" ||
-        latest.notes?.toLowerCase().includes("check out") ||
-        latest.notes?.toLowerCase().includes("clock out")
-    );
-    return !isCheckOut;
+    return !isCheckOutLog(latest);
   } catch {
     return null;
   }
@@ -120,5 +138,9 @@ export async function submitAttendancePunch(
       }
     }
     throw err;
+  } finally {
+    // Hardening B19: a punch changes the attendance record — never let
+    // the funnel serve the pre-punch list to the next reader.
+    invalidateFunnel(`attendance:${payload.employeeId}`);
   }
 }
