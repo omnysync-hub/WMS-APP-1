@@ -18,13 +18,19 @@ import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, 
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct, isQueuedOfflineResult, newIdempotencyKey, requestRateChange, returnJobStock, transitionJob, uploadJobPhoto } from "@/services/jobsService";
-import { isNetworkFailure } from "@/services/api";
+import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct, isQueuedOfflineResult, newIdempotencyKey, requestRateChange, returnJobStock, transitionJob } from "@/services/jobsService";
+import {
+  clearFinishState,
+  getFinishState,
+  saveFinishDraft,
+  saveFinishSession,
+  type FinishDraft,
+} from "@/services/finishState";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
-import { formatMoney, parseJobLine, calculateJobBilling } from "@/lib/jobLineFormat";
+import { formatMoney, parseJobLine, calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { noCollectionCopy, technicianCollects } from "@/lib/jobCollection";
 import type { JobItem } from "@/types";
 
@@ -37,23 +43,53 @@ const PAYMENTS = [
 
 const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 2_000_000;
+const MAX_ENCODED_PHOTO_CHARS = 8_000_000;
+
+async function uriToDataUrl(uri: string): Promise<string> {
+  const info = await FileSystem.getInfoAsync(uri);
+  if (info.exists && typeof info.size === "number" && info.size > MAX_PHOTO_BYTES) {
+    throw new Error("A photo is too large. Choose a smaller image or retake it.");
+  }
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  const lower = uri.toLowerCase();
+  const mime = lower.includes(".png")
+    ? "image/png"
+    : lower.includes(".webp")
+      ? "image/webp"
+      : "image/jpeg";
+  return `data:${mime};base64,${base64}`;
+}
 
 /**
- * Audit P8: photos are uploaded as FILES at submit time (see
- * uploadJobPhoto) — nothing is base64-encoded anymore. This size check
- * stays as the fail-fast, no-side-effects validation so an oversized
- * photo is rejected before any stock is returned.
+ * Hardening C16: copy a picked photo into the app's own storage
+ * (documentDirectory/finish-drafts/<jobId>/) at pick time. Picker-cache
+ * URIs can be purged by Android at any moment — most likely exactly when
+ * the OS is killing background apps under memory pressure — which used
+ * to lose the Finish photos (and, with them, the whole submit). Falls
+ * back to the original URI if the copy fails.
  */
-async function assertPhotoSizes(uris: string[]): Promise<void> {
-  for (const uri of uris) {
-    const info = await FileSystem.getInfoAsync(uri);
-    if (!info.exists) {
-      throw new Error("A proof photo is missing from the device. Please retake it.");
-    }
-    if (typeof info.size === "number" && info.size > MAX_PHOTO_BYTES) {
-      throw new Error("A photo is too large. Choose a smaller image or retake it.");
-    }
+function finishDraftDir(jobId: string) {
+  return `${FileSystem.documentDirectory}finish-drafts/${jobId}/`;
+}
+
+async function persistFinishPhoto(jobId: string, uri: string): Promise<string> {
+  try {
+    if (uri.startsWith(finishDraftDir(jobId))) return uri;
+    const dir = finishDraftDir(jobId);
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+    const ext = uri.toLowerCase().includes(".png") ? "png" : "jpg";
+    const dest = `${dir}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  } catch {
+    return uri;
   }
+}
+
+async function deleteFinishDraftFiles(jobId: string) {
+  await FileSystem.deleteAsync(finishDraftDir(jobId), { idempotent: true }).catch(() => {});
 }
 
 export default function CompleteModal() {
@@ -86,9 +122,6 @@ export default function CompleteModal() {
   // app-side even where the server doesn't honour the key yet.
   const submitKeyRef = useRef<string | null>(null);
   const returnedLinesRef = useRef<Set<string>>(new Set());
-  // Audit P8: photo URI -> uploaded URL, per modal session, so a retried
-  // submit never re-uploads a photo that already reached the server.
-  const uploadedPhotosRef = useRef<Map<string, string>>(new Map());
   const getSubmitKey = () => (submitKeyRef.current ??= newIdempotencyKey("finish"));
   // Audit P6: ONE shared catalogue query — the same ["warehouse-products"]
   // key as add-services and inventory-request, so moving between those
@@ -249,6 +282,86 @@ export default function CompleteModal() {
     }
   }, [itemsJson, jobQuery.data?.items]);
 
+  // Hardening C5/C16: durable Finish state. On mount, reload any
+  // persisted submit session (idempotency key + already-returned lines)
+  // and form draft for this job — if Android killed the app mid-Finish,
+  // the relaunched screen resumes exactly where it left off instead of
+  // minting a new key and double-returning stock.
+  const storedFinishRef = useRef<Awaited<ReturnType<typeof getFinishState>>>(null);
+  const draftAppliedRef = useRef(false);
+  const [finishStateReady, setFinishStateReady] = useState(false);
+
+  useEffect(() => {
+    if (!jobId) return;
+    let cancelled = false;
+    void getFinishState(jobId).then((stored) => {
+      if (cancelled) return;
+      storedFinishRef.current = stored;
+      if (stored?.submitKey) submitKeyRef.current = stored.submitKey;
+      if (stored?.returnedLineIds.length) {
+        returnedLinesRef.current = new Set(stored.returnedLineIds);
+      }
+      setFinishStateReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId]);
+
+  // If the job was completed elsewhere, the persisted session is stale —
+  // drop it so it can never shadow a future action on this job.
+  useEffect(() => {
+    if (jobId && jobQuery.data?.status && isTechnicianDoneStatus(String(jobQuery.data.status))) {
+      storedFinishRef.current = null;
+      void clearFinishState(jobId);
+    }
+  }, [jobId, jobQuery.data?.status]);
+
+  // Apply the restored draft once the items list exists.
+  useEffect(() => {
+    if (draftAppliedRef.current) return;
+    const draft = storedFinishRef.current?.draft;
+    if (!draft || items.length === 0) return;
+    draftAppliedRef.current = true;
+    setItems((prev) =>
+      prev.map((it) => {
+        const q = draft.quantities[it.id];
+        return q === undefined ? it : { ...it, quantityActual: q };
+      })
+    );
+    if (draft.remarks) setRemarks(draft.remarks);
+    if (draft.paymentAmount) setPaymentAmount(draft.paymentAmount);
+    if (PAYMENTS.some((p) => p.id === draft.paymentMeans)) {
+      setPaymentMeans(draft.paymentMeans as (typeof PAYMENTS)[number]["id"]);
+    }
+    if (draft.unusedReason) setUnusedReason(draft.unusedReason);
+    if (draft.photoUris.length) setPhotoUris(draft.photoUris.slice(0, MAX_PHOTOS));
+  }, [items]);
+
+  // Persist the draft (debounced) so a kill loses nothing.
+  const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!jobId || !finishStateReady || !itemsInitializedRef.current) return;
+    if (storedFinishRef.current?.draft && !draftAppliedRef.current) return;
+    if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current);
+    draftSaveTimer.current = setTimeout(() => {
+      const draft: FinishDraft = {
+        quantities: Object.fromEntries(
+          items.map((it) => [it.id, it.quantityActual ?? null])
+        ),
+        remarks,
+        paymentAmount,
+        paymentMeans,
+        unusedReason,
+        photoUris,
+      };
+      void saveFinishDraft(jobId, draft).catch(() => {});
+    }, 800);
+    return () => {
+      if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current);
+    };
+  }, [jobId, finishStateReady, items, remarks, paymentAmount, paymentMeans, unusedReason, photoUris]);
+
   const billingSummary = useMemo(() => {
     return calculateJobBilling(jobQuery.data ?? {}, items);
   }, [items, jobQuery.data]);
@@ -264,9 +377,9 @@ export default function CompleteModal() {
         throw new Error("Add at least one proof photo of the finished work.");
       }
       // Audit F1 ordering: EVERYTHING that can fail without side effects
-      // runs first (quantity validation, photo size checks, service-qty
+      // runs first (quantity validation, photo encoding, service-qty
       // validation). The old order returned leftover stock line-by-line
-      // BEFORE the photos were validated — a "photo too large" throw (or a
+      // BEFORE the photos were encoded — a "photo too large" throw (or a
       // failed complete) then made the technician retry, and the retry
       // returned the same leftover quantities to stock a SECOND time.
       const leftoverLines: Array<{ it: JobItem; line: ReturnType<typeof parseJobLine>; unused: number }> = [];
@@ -289,9 +402,16 @@ export default function CompleteModal() {
         }
       }
 
-      // Photo sizes validated here (no side effects); the files
-      // themselves are uploaded later, just before the complete call.
-      await assertPhotoSizes(photoUris);
+      const photos: string[] = [];
+      let encodedChars = 0;
+      for (const uri of photoUris) {
+        const photo = await uriToDataUrl(uri);
+        encodedChars += photo.length;
+        if (encodedChars > MAX_ENCODED_PHOTO_CHARS) {
+          throw new Error("The selected photos are too large together. Remove one and try again.");
+        }
+        photos.push(photo);
+      }
 
       // Service quantities are mandatory and must be > 0 (decimals allowed).
       for (const it of items) {
@@ -307,7 +427,14 @@ export default function CompleteModal() {
       // derived idempotency key and is recorded in returnedLinesRef the
       // moment it succeeds (or queues offline with the key stored on the
       // queue row), so a retry of this submit skips lines already done.
+      // Hardening C5: the session is ALSO persisted to SQLite before the
+      // first side effect and after every returned line — the refs alone
+      // died with the process when Android killed the app mid-Finish.
       const submitKey = getSubmitKey();
+      await saveFinishSession(jobId!, {
+        submitKey,
+        returnedLineIds: [...returnedLinesRef.current],
+      }).catch(() => {});
       for (const { it, line, unused } of leftoverLines) {
         if (returnedLinesRef.current.has(it.id)) continue;
         const unitLabel = line.unit ? ` ${line.unit}` : "";
@@ -323,6 +450,10 @@ export default function CompleteModal() {
           `${submitKey}:return:${it.id}`
         );
         returnedLinesRef.current.add(it.id);
+        void saveFinishSession(jobId!, {
+          submitKey,
+          returnedLineIds: [...returnedLinesRef.current],
+        }).catch(() => {});
       }
 
       // Sync any newly added local services to ERP — and REMAP their local
@@ -376,34 +507,6 @@ export default function CompleteModal() {
         }
       }
 
-      // Audit P8: upload the proof photos as FILES (in parallel) and
-      // send only the returned URLs with the completion — no base64 in
-      // the payload, no multi-MB JSON.stringify on the JS thread.
-      // Uploads are cached per photo for this session, so a retry after
-      // a partial failure doesn't re-upload. If the network is down,
-      // the completion queues with the LOCAL photo URIs stored on the
-      // queued row (completionDetails.photoUris) and the sync drain
-      // uploads them at replay time — a photo is never silently dropped
-      // and never falls back to embedding base64. A server rejection
-      // (too large / wrong type) fails the submit honestly here.
-      let photos: string[] = [];
-      let pendingPhotoUris: string[] | undefined;
-      try {
-        photos = await Promise.all(
-          photoUris.map(async (uri) => {
-            const cached = uploadedPhotosRef.current.get(uri);
-            if (cached) return cached;
-            const url = await uploadJobPhoto(uri);
-            uploadedPhotosRef.current.set(uri, url);
-            return url;
-          })
-        );
-      } catch (e) {
-        if (!isNetworkFailure(e)) throw e;
-        pendingPhotoUris = [...photoUris];
-        photos = [];
-      }
-
       return transitionJob(jobId!, {
         action: "complete",
         actualItems: effectiveItems.map((it) => {
@@ -425,10 +528,6 @@ export default function CompleteModal() {
           paymentNotes: "",
           unusedReason: hasUnused ? unusedReason.trim() : undefined,
           photos,
-          // Only present when the submit is queueing offline: the drain
-          // uploads these local files and replaces them with URLs
-          // before the payload reaches the ERP (audit P8).
-          ...(pendingPhotoUris ? { photoUris: pendingPhotoUris } : {}),
           technicianEmployeeId: employee?.id,
         },
         actor: actor,
@@ -436,6 +535,13 @@ export default function CompleteModal() {
       }, `${submitKey}:complete`);
     },
     onSuccess: (data) => {
+      // Hardening C5/C16: the submit is durably recorded server-side (or
+      // queued with its key) — the persisted session + draft and the
+      // copied photo files have served their purpose.
+      if (jobId) {
+        void clearFinishState(jobId);
+        void deleteFinishDraftFiles(jobId);
+      }
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
       if (isQueuedOfflineResult(data)) {
@@ -475,7 +581,8 @@ export default function CompleteModal() {
     });
     if (result.canceled || !result.assets?.[0]?.uri) return;
     void haptic.press();
-    setPhotoUris((prev) => [...prev, result.assets[0].uri].slice(0, MAX_PHOTOS));
+    const durable = await persistFinishPhoto(jobId!, result.assets[0].uri);
+    setPhotoUris((prev) => [...prev, durable].slice(0, MAX_PHOTOS));
   }
 
   async function addFromLibrary() {
@@ -496,9 +603,11 @@ export default function CompleteModal() {
     });
     if (result.canceled || !result.assets?.length) return;
     void haptic.press();
-    setPhotoUris((prev) =>
-      [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_PHOTOS)
-    );
+    const durable: string[] = [];
+    for (const asset of result.assets) {
+      durable.push(await persistFinishPhoto(jobId!, asset.uri));
+    }
+    setPhotoUris((prev) => [...prev, ...durable].slice(0, MAX_PHOTOS));
   }
 
   return (
@@ -548,6 +657,12 @@ export default function CompleteModal() {
               onPress={() => {
                 void haptic.select();
                 setPhotoUris((prev) => prev.filter((u) => u !== uri));
+                // Hardening C16: a removed photo's copied draft file goes
+                // too — orphaned copies must not accumulate on a
+                // low-storage phone.
+                if (jobId && uri.startsWith(finishDraftDir(jobId))) {
+                  void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+                }
               }}
               style={{
                 position: "absolute",

@@ -27,4 +27,23 @@ CREATE INDEX IF NOT EXISTS idx_pending_mutations_owner_created
   ON pending_mutations(ownerId, createdAt);
 `;
 
-export const FULL_SCHEMA = `${LOCAL_JOBS_DDL}\n${PENDING_MUTATIONS_DDL}`;
+/**
+ * Hardening C5/C16: durable Finish-screen state. The Finish submit's
+ * retry protection (idempotency key + already-returned line ids) and the
+ * whole form draft used to live only in component refs/state — if
+ * Android killed the app mid-Finish (exactly what a 2 GB phone does
+ * under camera memory pressure), relaunch minted a NEW key and the
+ * stock-return fan-out ran again. Persisted per job, cleared only on a
+ * confirmed complete.
+ */
+export const JOB_FINISH_STATE_DDL = `
+CREATE TABLE IF NOT EXISTS job_finish_state (
+  jobId TEXT PRIMARY KEY,
+  submitKey TEXT,
+  returnedLineIds TEXT,
+  draftJson TEXT,
+  updatedAt INTEGER NOT NULL
+);
+`;
+
+export const FULL_SCHEMA = `${LOCAL_JOBS_DDL}\n${PENDING_MUTATIONS_DDL}\n${JOB_FINISH_STATE_DDL}`;
