@@ -17,7 +17,8 @@ import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { api } from "@/services/api";
 import { isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService";
-import { pktDateKey } from "@/lib/pktTime";
+import { pktServerTodayKey } from "@/lib/pktTime";
+import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -50,6 +51,13 @@ function blankDraft(): Draft {
 }
 
 const MAX_RECEIPT_PHOTO_BYTES = 2_000_000;
+/** Hardening A10/B14: caps mirroring the Finish screen — 4 photos per
+ * row and an 8M-char encoded budget per row; the draft itself is capped
+ * at 10 rows. The old form allowed 10 photos × up to 2 MB per row with
+ * uncapped rows, all retained as data URLs in component state. */
+const MAX_PHOTOS_PER_ROW = 4;
+const MAX_ROW_PHOTO_CHARS = 8_000_000;
+const MAX_DRAFT_ROWS = 10;
 
 /** Same capture pattern as the job completion photos (app/jobs/complete-modal.tsx). */
 async function uriToDataUrl(uri: string): Promise<string> {
@@ -66,13 +74,16 @@ async function uriToDataUrl(uri: string): Promise<string> {
     : lower.includes(".webp")
       ? "image/webp"
       : "image/jpeg";
-  return `data:${mime};base64,${base64}`;
+  // Hardening B13 (scoped): store the downscaled copy — receipts stay
+  // legible at 1600px while state/upload/queue payloads shrink several×.
+  return downscaleJpegDataUrl(`data:${mime};base64,${base64}`);
 }
 
 function todayPkt() {
-  // The expense's recorded date is the Pakistan calendar day — the device
-  // may sit in another timezone, but the business day is PKT.
-  return pktDateKey(new Date());
+  // The expense's recorded date is the Pakistan calendar day by the
+  // SERVER's clock (hardening C8) — a wrong device clock must not file
+  // the expense under the wrong day.
+  return pktServerTodayKey();
 }
 
 export default function NewExpenseScreen() {
@@ -115,9 +126,14 @@ export default function NewExpenseScreen() {
         amount: Number(r.amount.trim()),
         category: r.category,
         note: r.note.trim() || `${r.category} expense`,
-        receiptUrl: r.receiptPhotos[0] ?? undefined,
+        // Hardening B14: photos are sent ONCE, as receiptUrls. The old
+        // payload sent the same array three times (receiptUrl +
+        // receiptUrls + photos) — tripling a multi-MB upload on 2G and
+        // tripling it again inside the offline queue's SQLite copy. The
+        // ERP reads receiptUrls with the same precedence and stores the
+        // identical receiptUrl/receiptUrls pair (verified in
+        // src/app/api/mobile/expenses/route.ts).
         receiptUrls: r.receiptPhotos.length > 0 ? r.receiptPhotos : undefined,
-        photos: r.receiptPhotos.length > 0 ? r.receiptPhotos : undefined,
       }));
 
       if (valid.some((r) => !Number.isFinite(r.amount) || r.amount <= 0)) {
@@ -150,9 +166,7 @@ export default function NewExpenseScreen() {
               category: row.category,
               note: row.note,
               expenseDate,
-              receiptUrl: row.receiptUrl,
               receiptUrls: row.receiptUrls,
-              photos: row.photos,
             },
             keyForRow(rowKey, fingerprint)
           );
@@ -233,6 +247,12 @@ export default function NewExpenseScreen() {
 
   function addRow() {
     void haptic.press();
+    // Hardening A10: cap the draft — each row can hold megabytes of data
+    // URLs in state, and rows were previously unlimited.
+    if (rows.length >= MAX_DRAFT_ROWS) {
+      Alert.alert("Too many expenses", `Save these ${MAX_DRAFT_ROWS} first, then add more.`);
+      return;
+    }
     setRows((prev) => [...prev, blankDraft()]);
   }
 
@@ -243,14 +263,45 @@ export default function NewExpenseScreen() {
 
   async function attachReceiptPhotos(key: string, uris: string[]) {
     try {
-      const dataUrls = await Promise.all(uris.map((uri) => uriToDataUrl(uri)));
-      setRows((prev) =>
-        prev.map((r) => {
-          if (r.key !== key) return r;
-          const merged = [...r.receiptPhotos, ...dataUrls].slice(0, 10);
-          return { ...r, receiptPhotos: merged };
-        })
-      );
+      // Hardening A10: encode SEQUENTIALLY with a running per-row char
+      // budget (the Finish screen's pattern) instead of Promise.all —
+      // parallel encodes of several 2 MB photos spiked memory exactly
+      // when a 2 GB phone could least afford it, and the row total was
+      // unbounded.
+      const row = rows.find((r) => r.key === key);
+      let budget = MAX_ROW_PHOTO_CHARS - (row?.receiptPhotos.join("").length ?? 0);
+      let slots = MAX_PHOTOS_PER_ROW - (row?.receiptPhotos.length ?? 0);
+      const dataUrls: string[] = [];
+      let dropped = 0;
+      for (const uri of uris) {
+        if (slots <= 0 || budget <= 0) {
+          dropped++;
+          continue;
+        }
+        const dataUrl = await uriToDataUrl(uri);
+        if (dataUrl.length > budget) {
+          dropped++;
+          continue;
+        }
+        budget -= dataUrl.length;
+        slots--;
+        dataUrls.push(dataUrl);
+      }
+      if (dataUrls.length > 0) {
+        setRows((prev) =>
+          prev.map((r) => {
+            if (r.key !== key) return r;
+            const merged = [...r.receiptPhotos, ...dataUrls].slice(0, MAX_PHOTOS_PER_ROW);
+            return { ...r, receiptPhotos: merged };
+          })
+        );
+      }
+      if (dropped > 0) {
+        Alert.alert(
+          "Some photos weren't added",
+          `Each expense can hold up to ${MAX_PHOTOS_PER_ROW} receipt photos within a size limit. ${dropped} photo${dropped === 1 ? " was" : "s were"} left out.`
+        );
+      }
     } catch (e) {
       Alert.alert("Couldn't attach photo", e instanceof Error ? e.message : "Please try again.");
     }
@@ -271,8 +322,8 @@ export default function NewExpenseScreen() {
 
   async function addReceiptFromCamera(key: string) {
     const row = rows.find((r) => r.key === key);
-    if (row && row.receiptPhotos.length >= 10) {
-      Alert.alert("Photo limit", "You can attach up to 10 photos per expense.");
+    if (row && row.receiptPhotos.length >= MAX_PHOTOS_PER_ROW) {
+      Alert.alert("Photo limit", `You can attach up to ${MAX_PHOTOS_PER_ROW} photos per expense.`);
       return;
     }
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -292,9 +343,9 @@ export default function NewExpenseScreen() {
 
   async function addReceiptFromLibrary(key: string) {
     const row = rows.find((r) => r.key === key);
-    const remaining = 10 - (row?.receiptPhotos.length ?? 0);
+    const remaining = MAX_PHOTOS_PER_ROW - (row?.receiptPhotos.length ?? 0);
     if (remaining <= 0) {
-      Alert.alert("Photo limit", "You can attach up to 10 photos per expense.");
+      Alert.alert("Photo limit", `You can attach up to ${MAX_PHOTOS_PER_ROW} photos per expense.`);
       return;
     }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -434,7 +485,7 @@ export default function NewExpenseScreen() {
             }}
           >
             <Text style={{ color: colors.textDim, ...type.label }}>
-              Receipt photos {row.receiptPhotos.length > 0 ? `(${row.receiptPhotos.length}/10)` : "(optional)"}
+              Receipt photos {row.receiptPhotos.length > 0 ? `(${row.receiptPhotos.length}/${MAX_PHOTOS_PER_ROW})` : "(optional)"}
             </Text>
           </View>
 
@@ -484,7 +535,7 @@ export default function NewExpenseScreen() {
             </ScrollView>
           ) : null}
 
-          {row.receiptPhotos.length < 10 ? (
+          {row.receiptPhotos.length < MAX_PHOTOS_PER_ROW ? (
             <View style={{ flexDirection: "row", gap: space.sm }}>
               <Pressable
                 onPress={() => void addReceiptFromCamera(row.key)}
