@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -35,6 +35,93 @@ type Line = {
   label: string;
   qty: string;
 };
+
+type CatalogProduct = {
+  id: string;
+  name: string;
+  sku?: string;
+  stockQuantity?: number;
+  unit?: string;
+  unitPrice?: number;
+  isService?: boolean;
+};
+
+/**
+ * Hardening B9: memoised catalogue row + stable renderItem — the inline
+ * row used to rebuild on every keystroke of the search box and every
+ * selection toggle, re-rendering the whole 238-product list on the
+ * weakest GPUs. (No getItemLayout: names wrap to two lines, so row
+ * heights are not fixed and a wrong layout map would cause overlap.)
+ */
+const CatalogRow = memo(function CatalogRow({
+  p,
+  on,
+  onToggle,
+}: {
+  p: CatalogProduct;
+  on: boolean;
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${p.name}${p.sku ? `, SKU ${p.sku}` : ""}`}
+      onPress={() => onToggle(p.id)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingVertical: 14,
+        paddingHorizontal: 14,
+        borderRadius: radius.md,
+        backgroundColor: on ? colors.primaryMuted : colors.surface,
+        borderWidth: 1,
+        borderColor: on ? colors.primary : colors.border,
+        marginBottom: 8,
+        minHeight: 56,
+      }}
+    >
+      <View
+        style={{
+          width: 24,
+          height: 24,
+          borderRadius: 6,
+          borderWidth: 2,
+          borderColor: on ? colors.text : colors.border,
+          backgroundColor: on ? colors.primary : "transparent",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+      </View>
+
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+          {p.name}
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
+          {p.sku ? (
+            <Text style={{ color: colors.textDim, fontSize: 12 }}>
+              SKU: {p.sku}
+            </Text>
+          ) : null}
+          {p.unitPrice != null ? (
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
+              {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
+            </Text>
+          ) : null}
+          {p.stockQuantity != null ? (
+            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+              · Stock: {p.stockQuantity} {p.unit || "units"}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+});
 
 export default function InventoryRequestModal() {
   const insets = useSafeAreaInsets();
@@ -151,11 +238,14 @@ export default function InventoryRequestModal() {
     onSuccess: (results) => {
       const queued = results.some((r) => (r as { queued?: boolean })?.queued);
       qc.invalidateQueries({ queryKey: ["job", jobId] });
+      // Hardening C6: a queued result is NOT "saved" — the ERP hasn't seen
+      // it. Match the honest pattern from the fixed screens: error tone +
+      // explicit "not sent yet" wording.
       toast(
         queued
-          ? `Saved ${results.length} part request${results.length === 1 ? "" : "s"}`
+          ? `${results.length} part request${results.length === 1 ? "" : "s"} queued on this phone — not sent yet. They'll send automatically when you're back online.`
           : `Sent ${results.length} part request${results.length === 1 ? "" : "s"}`,
-        "success"
+        queued ? "error" : "success"
       );
       router.back();
     },
@@ -214,6 +304,14 @@ export default function InventoryRequestModal() {
       return next;
     });
   }
+
+  const renderCatalogItem = useCallback(
+    ({ item: p }: { item: CatalogProduct }) => (
+      <CatalogRow p={p} on={selected[p.id] != null} onToggle={toggleProduct} />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected]
+  );
 
   if (jobQuery.isLoading) {
     return (
@@ -618,68 +716,11 @@ export default function InventoryRequestModal() {
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 110 + insets.bottom }}
               keyboardShouldPersistTaps="handled"
-              renderItem={({ item: p }) => {
-                const on = selected[p.id] != null;
-                return (
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${p.name}${p.sku ? `, SKU ${p.sku}` : ""}`}
-                    onPress={() => toggleProduct(p.id)}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 12,
-                      paddingVertical: 14,
-                      paddingHorizontal: 14,
-                      borderRadius: radius.md,
-                      backgroundColor: on ? colors.primaryMuted : colors.surface,
-                      borderWidth: 1,
-                      borderColor: on ? colors.primary : colors.border,
-                      marginBottom: 8,
-                      minHeight: 56,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 6,
-                        borderWidth: 2,
-                        borderColor: on ? colors.text : colors.border,
-                        backgroundColor: on ? colors.primary : "transparent",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
-                    </View>
-
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
-                        {p.name}
-                      </Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
-                        {p.sku ? (
-                          <Text style={{ color: colors.textDim, fontSize: 12 }}>
-                            SKU: {p.sku}
-                          </Text>
-                        ) : null}
-                        {p.unitPrice != null ? (
-                          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
-                            {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
-                          </Text>
-                        ) : null}
-                        {p.stockQuantity != null ? (
-                          <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                            · Stock: {p.stockQuantity} {p.unit || "units"}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              }}
+              renderItem={renderCatalogItem}
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              removeClippedSubviews
             />
           )}
 

@@ -38,6 +38,11 @@ export default function TabLayout() {
     <Tabs
       initialRouteName="dashboard"
       screenOptions={{
+        // Hardening B4: freeze inactive tab scenes — without this, all 8
+        // tab screens stayed mounted and live (timers, subscriptions,
+        // re-renders) for the whole session on a 2 GB phone. Freeze is
+        // visual only; queries keep their cache and refresh on focus.
+        freezeOnBlur: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textDim,
         tabBarStyle: {

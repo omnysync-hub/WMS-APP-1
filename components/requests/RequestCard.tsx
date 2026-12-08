@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Text, View } from "react-native";
 import { Bell, Check, X } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
@@ -8,7 +9,10 @@ import { friendlyDispatchCopy, friendlyPriority } from "@/lib/friendlyDispatch";
 import { formatPktDateTime } from "@/lib/pktTime";
 import type { DispatchRequest } from "@/types";
 
-export function RequestCard({
+// Hardening B8: memoised — the requests list polls every 20s and the
+// parent re-renders on every busyId change; without memo every poll
+// re-rendered every card on the weakest GPUs.
+export const RequestCard = memo(function RequestCard({
   request,
   busy,
   onAccept,
@@ -106,4 +110,4 @@ export function RequestCard({
       )}
     </Card>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -17,7 +18,9 @@ function typeName(req: LeaveRequest) {
   return req.leaveType?.name ?? "Leave";
 }
 
-export function LeaveRequestCard({
+// Hardening B12: memoised — the leaves list re-renders on every query
+// state change; cards now rebuild only when their own request changes.
+export const LeaveRequestCard = memo(function LeaveRequestCard({
   request,
   onPress,
 }: {
@@ -47,4 +50,4 @@ export function LeaveRequestCard({
       </Card>
     </Pressable>
   );
-}
+});

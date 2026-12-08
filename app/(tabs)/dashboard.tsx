@@ -12,7 +12,8 @@ import { useAuthStore } from "@/store/authStore";
 import { useSyncStore } from "@/store/syncStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
-import { addPktDays, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
+import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
+import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import type { Job } from "@/types";
 
 function sameDay(value: string | null | undefined, date: Date) {
@@ -27,10 +28,13 @@ function money(value: number) {
   return `PKR ${Math.round(value).toLocaleString()}`;
 }
 
-export default function DashboardScreen() {
+function DashboardScreen() {
   const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
   const failedSyncCount = useSyncStore((s) => s.failedCount);
+  const pendingSyncCount = useSyncStore((s) => s.pendingCount);
+  const dbRecovered = useSyncStore((s) => s.dbRecovered);
+  const jobsCacheServedAt = useSyncStore((s) => s.jobsCacheServedAt);
   const isTechnician = employee?.role === "technician";
   const jobsQuery = useQuery({
     queryKey: ["jobs", employee?.id],
@@ -159,6 +163,27 @@ export default function DashboardScreen() {
           tone="error"
         />
       ) : null}
+      {dbRecovered ? (
+        <InlineBanner
+          title="App storage was repaired"
+          detail="A storage problem on this phone forced the app to rebuild its local data. Anything that hadn't synced yet may need re-doing — please tell the office."
+          tone="error"
+        />
+      ) : null}
+      {pendingSyncCount > 0 ? (
+        <InlineBanner
+          title={`${pendingSyncCount} action${pendingSyncCount === 1 ? "" : "s"} waiting to send`}
+          detail="Saved on this phone — they'll send automatically when you're back online."
+          tone="warn"
+        />
+      ) : null}
+      {jobsCacheServedAt != null ? (
+        <InlineBanner
+          title="Offline — showing saved jobs"
+          detail={`Job counts below are from the jobs saved on this phone at ${formatPktTime(jobsCacheServedAt)}.`}
+          tone="warn"
+        />
+      ) : null}
       {jobsQuery.isLoading ? <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 48 }} /> : (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
@@ -212,3 +237,5 @@ export default function DashboardScreen() {
 
 const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.urgent, flexDirection: "row" as const, gap: 6, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 12 };
 const primaryLink = { marginTop: space.xl, minHeight: 76, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
+
+export default withErrorBoundary(DashboardScreen, "the home screen");

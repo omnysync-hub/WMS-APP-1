@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, Trash2, Wrench } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { addJobServices, fetchJob, fetchWarehouseProducts, isServiceProduct } from "@/services/jobsService";
+import { addJobServices, fetchJob, fetchWarehouseProducts, isQueuedOfflineResult, isServiceProduct, newIdempotencyKey } from "@/services/jobsService";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
@@ -37,6 +37,78 @@ function emptyRow(): Row {
     quantity: "1",
   };
 }
+
+type CatalogService = {
+  id: string;
+  name: string;
+  sku?: string;
+  unitPrice?: number;
+};
+
+/**
+ * Hardening B12: memoised catalogue row. The list itself stays a map —
+ * it lives inside the form's ScrollView, where a nested FlatList would
+ * fight the outer scroll; the win here is O(1) selection lookup (Sets
+ * built once per rows change, instead of a rows.some() scan per row)
+ * and rows that only re-render when their own selection flips.
+ */
+const CatalogServiceRow = memo(function CatalogServiceRow({
+  p,
+  isSelected,
+  onToggle,
+}: {
+  p: CatalogService;
+  isSelected: boolean;
+  onToggle: (p: CatalogService) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => onToggle(p)}
+      style={{
+        padding: space.md,
+        borderRadius: radius.md,
+        borderWidth: 1.5,
+        borderColor: isSelected ? colors.primary : colors.border,
+        backgroundColor: isSelected ? "rgba(34, 197, 94, 0.08)" : colors.surface,
+        minHeight: tapMin,
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, marginRight: 8 }}>
+        <Wrench size={18} color={isSelected ? colors.primary : colors.textDim} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+            {p.name}
+          </Text>
+          <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+            {p.sku ? `${p.sku} · ` : ""}
+            {formatMoney(p.unitPrice)}
+          </Text>
+        </View>
+      </View>
+      <View
+        style={{
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderRadius: 6,
+          backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
+        }}
+      >
+        <Text
+          style={{
+            color: isSelected ? "#FFFFFF" : colors.primary,
+            fontWeight: "700",
+            fontSize: 12,
+          }}
+        >
+          {isSelected ? "Selected ✓" : "+ Add"}
+        </Text>
+      </View>
+    </Pressable>
+  );
+});
 
 export default function AddServicesModal() {
   const { jobId, jobNumber } = useLocalSearchParams<{
@@ -78,6 +150,17 @@ export default function AddServicesModal() {
     );
   }, [catalog, search]);
 
+  // Hardening B12: selection lookup Sets — built once per rows change
+  // instead of a rows.some() scan inside every row's render.
+  const selectedCatalogIds = useMemo(
+    () => new Set(rows.map((r) => r.catalogId).filter(Boolean) as string[]),
+    [rows]
+  );
+  const selectedNames = useMemo(
+    () => new Set(rows.map((r) => r.description.trim().toLowerCase())),
+    [rows]
+  );
+
   const total = useMemo(
     () =>
       rows.reduce((sum, r) => {
@@ -87,6 +170,10 @@ export default function AddServicesModal() {
       }, 0),
     [rows]
   );
+
+  // Hardening C7: one idempotency key per submit session — retries of
+  // the same save reuse it (the offline queue dedupes on it too).
+  const submitKeyRef = useRef<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -112,16 +199,23 @@ export default function AddServicesModal() {
         });
       }
       if (!services.length) throw new Error("Select or add at least one service");
-      return addJobServices(jobId, services, employee?.name ?? "Technician");
+      if (!submitKeyRef.current) submitKeyRef.current = newIdempotencyKey("addsvc");
+      return addJobServices(jobId, services, employee?.name ?? "Technician", submitKeyRef.current);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       const count = rows.filter((r) => r.description.trim()).length;
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
-      toast(
-        count <= 1 ? "Service added to job" : `${count} services added to job`,
-        "success"
-      );
+      // Hardening C6: queued ≠ added — be honest about it.
+      if (isQueuedOfflineResult(result)) {
+        toast("Services queued on this phone — not sent yet. They'll send when you're back online.", "error");
+      } else {
+        submitKeyRef.current = null;
+        toast(
+          count <= 1 ? "Service added to job" : `${count} services added to job`,
+          "success"
+        );
+      }
       router.back();
     },
     onError: (e: Error) => {
@@ -214,59 +308,17 @@ export default function AddServicesModal() {
             <ActivityIndicator color={colors.primary} style={{ marginBottom: space.md }} />
           ) : filteredCatalog.length > 0 ? (
             <View style={{ gap: 8, marginBottom: space.lg }}>
-              {filteredCatalog.map((p) => {
-                const isSelected = rows.some(
-                  (r) => r.catalogId === p.id || r.description.trim().toLowerCase() === p.name.trim().toLowerCase()
-                );
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => toggleService(p)}
-                    style={{
-                      padding: space.md,
-                      borderRadius: radius.md,
-                      borderWidth: 1.5,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                      backgroundColor: isSelected ? "rgba(34, 197, 94, 0.08)" : colors.surface,
-                      minHeight: tapMin,
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, marginRight: 8 }}>
-                      <Wrench size={18} color={isSelected ? colors.primary : colors.textDim} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
-                          {p.name}
-                        </Text>
-                        <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
-                          {p.sku ? `${p.sku} · ` : ""}
-                          {formatMoney(p.unitPrice)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: isSelected ? "#FFFFFF" : colors.primary,
-                          fontWeight: "700",
-                          fontSize: 12,
-                        }}
-                      >
-                        {isSelected ? "Selected ✓" : "+ Add"}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+              {filteredCatalog.map((p) => (
+                <CatalogServiceRow
+                  key={p.id}
+                  p={p}
+                  isSelected={
+                    selectedCatalogIds.has(p.id) ||
+                    selectedNames.has(p.name.trim().toLowerCase())
+                  }
+                  onToggle={toggleService}
+                />
+              ))}
             </View>
           ) : (
             <Text style={{ color: colors.textMuted, marginBottom: space.lg, ...type.subtitle }}>

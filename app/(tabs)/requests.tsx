@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import { fetchRequests, respondToRequest } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
 import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
 import { colors } from "@/constants/theme";
+import type { DispatchRequest } from "@/types";
 
 export default function RequestsScreen() {
   const employee = useAuthStore((s) => s.employee);
@@ -83,6 +84,23 @@ export default function RequestsScreen() {
     }
   }
 
+  // Hardening B8: stable renderItem + memoised RequestCard — the inline
+  // closure used to change identity every render, defeating FlatList's
+  // windowing and re-rendering every visible card on each 20s poll.
+  const renderRequest = useCallback(
+    ({ item }: { item: DispatchRequest }) => (
+      <RequestCard
+        request={item}
+        busy={busyId === item.id}
+        onAccept={() => void act(item.id, "accepted")}
+        onDecline={() => void act(item.id, "rejected")}
+        onAck={() => void act(item.id, "acknowledged")}
+      />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [busyId, employee?.id]
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
       <Text style={{ color: colors.text, fontSize: 22, fontWeight: "800", marginBottom: 4 }}>
@@ -110,15 +128,11 @@ export default function RequestsScreen() {
               No pending requests.
             </Text>
           }
-          renderItem={({ item }) => (
-            <RequestCard
-              request={item}
-              busy={busyId === item.id}
-              onAccept={() => act(item.id, "accepted")}
-              onDecline={() => act(item.id, "rejected")}
-              onAck={() => act(item.id, "acknowledged")}
-            />
-          )}
+          renderItem={renderRequest}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews
         />
       )}
     </View>

@@ -15,11 +15,14 @@ import { JobCard } from "@/components/job/JobCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { batchAcceptJobs, fetchJobs, transitionJob } from "@/services/jobsService";
+import { batchAcceptJobs, fetchJobs, isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
 import { isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
+import { useSyncStore } from "@/store/syncStore";
+import { formatPktTime } from "@/lib/pktTime";
+import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
@@ -35,7 +38,7 @@ const FILTERS = [
   { id: "Completed", label: "Completed" },
 ] as const;
 
-export default function JobsScreen() {
+function JobsScreen() {
   const router = useRouter();
   const employee = useAuthStore((s) => s.employee);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("All");
@@ -88,26 +91,51 @@ export default function JobsScreen() {
     [jobs]
   );
 
+  // Hardening C7: accept transitions previously carried NO idempotency
+  // key — a retry after a lost response could double-apply server-side.
+  // One key per job per screen session, reused across retries of the
+  // same accept; cleared only on a confirmed (non-queued) success.
+  const acceptKeysRef = useRef<Map<string, string>>(new Map());
+  const acceptKeyFor = (jobId: string) => {
+    let key = acceptKeysRef.current.get(jobId);
+    if (!key) {
+      key = newIdempotencyKey("accept");
+      acceptKeysRef.current.set(jobId, key);
+    }
+    return key;
+  };
+
   const acceptOneMutation = useMutation({
     mutationFn: async (jobId: string) => {
       setAcceptingId(jobId);
       try {
         await markJobAsAccepted(jobId, undefined, employee?.id);
-        await transitionJob(jobId, {
-          action: "accept",
-          actor: employee?.name ?? "Technician",
-          technicianId: employee?.id,
-        });
+        const result = await transitionJob(
+          jobId,
+          {
+            action: "accept",
+            actor: employee?.name ?? "Technician",
+            technicianId: employee?.id,
+          },
+          acceptKeyFor(jobId)
+        );
         await stopContinuousJobRing();
+        return { jobId, result };
       } catch (err) {
         console.warn("[acceptOneMutation] error:", err);
         throw err;
       }
     },
     onSettled: () => setAcceptingId(null),
-    onSuccess: async () => {
-      void haptic.success();
-      toast("Job accepted!", "success");
+    onSuccess: async ({ jobId, result }) => {
+      // Hardening C6: a queued accept is not an accepted job — say so.
+      if (isQueuedOfflineResult(result)) {
+        toast("Accept queued on this phone — not sent yet. It'll send when you're back online.", "error");
+      } else {
+        acceptKeysRef.current.delete(jobId);
+        void haptic.success();
+        toast("Job accepted!", "success");
+      }
       await queryClient.invalidateQueries({ queryKey: ["jobs"] });
       await queryClient.invalidateQueries({ queryKey: ["requests"] });
     },
@@ -118,21 +146,30 @@ export default function JobsScreen() {
     },
   });
 
+  const batchKeyRef = useRef<string | null>(null);
   const batchMutation = useMutation({
     mutationFn: async () => {
       for (const id of selectedIds) {
         await markJobAsAccepted(id, undefined, employee?.id);
       }
+      let result: unknown;
       if (employee?.id) {
-        await batchAcceptJobs(selectedIds, employee.id);
+        if (!batchKeyRef.current) batchKeyRef.current = newIdempotencyKey("batch-accept");
+        result = await batchAcceptJobs(selectedIds, employee.id, batchKeyRef.current);
       }
       await stopContinuousJobRing();
+      return result;
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       setSelectedIds([]);
       setSelectMode(false);
-      void haptic.success();
-      toast("Jobs accepted!", "success");
+      if (isQueuedOfflineResult(result)) {
+        toast("Accepts queued on this phone — not sent yet. They'll send when you're back online.", "error");
+      } else {
+        batchKeyRef.current = null;
+        void haptic.success();
+        toast("Jobs accepted!", "success");
+      }
       await queryClient.invalidateQueries({ queryKey: ["jobs"] });
       await queryClient.invalidateQueries({ queryKey: ["requests"] });
     },
@@ -201,6 +238,8 @@ export default function JobsScreen() {
     ),
     [selectMode, selectedIds, acceptingId, handleAccept, toggleSelect]
   );
+
+  const jobsCacheServedAt = useSyncStore((s) => s.jobsCacheServedAt);
 
   if (employee && !isTechnician) {
     return <Redirect href="/(tabs)/attendance" />;
@@ -305,6 +344,14 @@ export default function JobsScreen() {
         />
       ) : null}
 
+      {jobsCacheServedAt != null ? (
+        <InlineBanner
+          title="Offline — showing saved jobs"
+          detail={`These are the jobs saved on this phone at ${formatPktTime(jobsCacheServedAt)}. Pull down to refresh when you're back online.`}
+          tone="warn"
+        />
+      ) : null}
+
       {assignedJobs.length > 0 ? (
         <View
           style={{
@@ -386,8 +433,14 @@ export default function JobsScreen() {
           }
           renderItem={renderJobItem}
           extraData={selectedIds}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews
         />
       )}
     </View>
   );
 }
+
+export default withErrorBoundary(JobsScreen, "the jobs list");

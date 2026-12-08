@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -10,13 +10,67 @@ import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { fetchExpenseOverview } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
+import { asStr } from "@/lib/coerce";
+import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 
 function money(value: number) {
   return `PKR ${Number(value || 0).toLocaleString()}`;
 }
 
-export default function ExpensesScreen() {
+type ClaimGroup = {
+  id: string;
+  amount: number;
+  note: string;
+  category: string;
+  source?: string | null;
+  createdAt?: string | null;
+  receiptUrl?: string | null;
+  receiptUrls: string[];
+  jobNumbers: string[];
+  pending: boolean;
+  isCommission: boolean;
+  paidToDate: number;
+  partiallyPaid: boolean;
+};
+
+/**
+ * Hardening B12: memoised claim row — the screen re-renders on every
+ * refetch and viewer-state change; rows used to rebuild (including a
+ * full-res receipt <Image> decode) every time.
+ */
+const ClaimRow = memo(function ClaimRow({
+  expense,
+  onViewReceipts,
+}: {
+  expense: ClaimGroup;
+  onViewReceipts: (urls: string[]) => void;
+}) {
+  return (
+    <Card style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
+      {expense.receiptUrl ? (
+        <Pressable
+          onPress={() => onViewReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!])}
+          accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
+          style={{ position: "relative" }}
+        >
+          <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
+          {expense.receiptUrls.length > 1 ? (
+            <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+              <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      ) : (
+        <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
+      )}
+      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
+      <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
+    </Card>
+  );
+});
+
+function ExpensesScreen() {
   const router = useRouter();
   // Receipt viewer: the full photo set of one expense + which photo is shown.
   const [viewingReceipts, setViewingReceipts] = useState<string[] | null>(null);
@@ -58,8 +112,11 @@ export default function ExpensesScreen() {
       partiallyPaid: boolean;
     }>();
     // What has actually reached the technician for one claim row.
+    // Hardening A6: status/note are coerced through asStr — a non-string
+    // status from the ERP (number/null object) crashed .toLowerCase().
+    const statusOf = (claim: any) => asStr(claim?.status ?? "pending").toLowerCase();
     const paidForClaim = (claim: any) => {
-      const status = (claim.status ?? "pending").toLowerCase();
+      const status = statusOf(claim);
       if (status === "paid") return Number(claim.amount || 0);
       if (status === "partially_paid") return Number(claim.paidAmount || 0);
       return 0;
@@ -82,8 +139,8 @@ export default function ExpensesScreen() {
             ? "Petrol (auto)"
             : claim.source === "auto_commission"
               ? "Commission (auto)"
-              : claim.category || claim.note?.match(/^\[([^\]]+)\]/)?.[1] || "Expense";
-      const note = claim.category ? (claim.note || `${category} expense`) : (claim.note || "Field expense").replace(/^\[[^\]]+\]\s*/, "");
+              : claim.category || asStr(claim.note).match(/^\[([^\]]+)\]/)?.[1] || "Expense";
+      const note = claim.category ? (claim.note || `${category} expense`) : (asStr(claim.note) || "Field expense").replace(/^\[[^\]]+\]\s*/, "");
       // Every allocation of one expense carries the same receipt set, and a
       // claim may only expose the primary via receiptUrl — merge + dedupe
       // both fields so history shows ALL photos, not just the first.
@@ -94,10 +151,10 @@ export default function ExpensesScreen() {
       if (existing) {
         existing.amount += Number(claim.amount || 0);
         existing.paidToDate += paidForClaim(claim);
-        existing.partiallyPaid ||= (claim.status ?? "").toLowerCase() === "partially_paid";
+        existing.partiallyPaid ||= statusOf(claim) === "partially_paid";
         existing.isCommission ||= isCommission;
         if (claim.jobNumber) existing.jobNumbers.push(claim.jobNumber);
-        existing.pending ||= (claim.status ?? "pending").toLowerCase() !== "paid";
+        existing.pending ||= statusOf(claim) !== "paid";
         for (const photo of claimPhotos) {
           if (!existing.receiptUrls.includes(photo)) existing.receiptUrls.push(photo);
         }
@@ -114,10 +171,10 @@ export default function ExpensesScreen() {
           receiptUrl: receiptUrls[0] ?? null,
           receiptUrls,
           jobNumbers: claim.jobNumber ? [claim.jobNumber] : [],
-          pending: (claim.status ?? "pending").toLowerCase() !== "paid",
+          pending: statusOf(claim) !== "paid",
           isCommission,
           paidToDate: paidForClaim(claim),
-          partiallyPaid: (claim.status ?? "").toLowerCase() === "partially_paid",
+          partiallyPaid: statusOf(claim) === "partially_paid",
         });
       }
     }
@@ -138,27 +195,15 @@ export default function ExpensesScreen() {
 
   if (employee && !isTechnician) return <Redirect href="/(tabs)/attendance" />;
 
-  const renderClaimRow = (expense: (typeof data.expenses)[number]) => (
-    <Card key={expense.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
-      {expense.receiptUrl ? (
-        <Pressable
-          onPress={() => { setViewingReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!]); setViewingIndex(0); }}
-          accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
-          style={{ position: "relative" }}
-        >
-          <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
-          {expense.receiptUrls.length > 1 ? (
-            <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      ) : (
-        <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
-      )}
-      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
-      <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
-    </Card>
+  const renderClaimRow = (expense: ClaimGroup) => (
+    <ClaimRow
+      key={expense.id}
+      expense={expense}
+      onViewReceipts={(urls) => {
+        setViewingReceipts(urls);
+        setViewingIndex(0);
+      }}
+    />
   );
 
   return (
@@ -238,3 +283,5 @@ export default function ExpensesScreen() {
 }
 
 const addButton = { minHeight: tapMin + 6, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: colors.primary, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8 };
+
+export default withErrorBoundary(ExpensesScreen, "the expenses list");

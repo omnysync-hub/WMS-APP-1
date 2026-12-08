@@ -37,7 +37,8 @@ import {
 } from "@/services/meterReadings";
 import { useAuthStore } from "@/store/authStore";
 import { colors, radius, space, type } from "@/constants/theme";
-import { formatPktTime, pktTodayKey } from "@/lib/pktTime";
+import { formatPktTime, pktServerTodayKey } from "@/lib/pktTime";
+import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 
 /**
  * Bike Fuel Meter (Field Companion):
@@ -89,7 +90,12 @@ async function captureMeterPhoto(fromCamera: boolean): Promise<string | null> {
   if (!asset.base64) {
     throw new Error("The photo could not be read. Please retake it.");
   }
-  const dataUrl = `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`;
+  // Hardening B13 (scoped): downscale before the size check — a 12 MP
+  // odometer shot used to hard-fail the ERP-mirrored cap and force a
+  // retake; at 1600px the digits stay legible and the photo fits.
+  const dataUrl = downscaleJpegDataUrl(
+    `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`
+  );
   if (dataUrl.length > MAX_PHOTO_CHARS) {
     throw new Error("The photo is too large. Retake it so the meter fills the frame.");
   }
@@ -106,7 +112,9 @@ const EMPTY_DRAFT: PeriodDraft = { km: "", photo: null };
 export default function MeterScreen() {
   const employee = useAuthStore((s) => s.employee);
   const isTechnician = employee?.role === "technician";
-  const date = pktTodayKey();
+  // Hardening C8: meter readings are FILED under this date — use the
+  // server-anchored PKT day, not the device clock's.
+  const date = pktServerTodayKey();
 
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [bikeRegNo, setBikeRegNo] = useState("");
@@ -247,7 +255,7 @@ export default function MeterScreen() {
                 <Text style={{ color: colors.success, ...type.caption }}>Submitted</Text>
               </View>
               <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
-                {submitted.odometerKm.toLocaleString()} km
+                {Number(submitted.odometerKm ?? 0).toLocaleString()} km
               </Text>
               <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
                 {formatPktTime(submitted.createdAt)} · Wrong reading? Ask a manager to correct it.
@@ -267,7 +275,7 @@ export default function MeterScreen() {
             {isMorning && carriedStart != null ? (
               <Text style={{ color: colors.textDim, fontSize: 12, marginTop: space.sm }}>
                 Starting reading carried over from yesterday&apos;s ending reading
-                ({carriedStart.toLocaleString()} km) — it is pre-filled above and you can
+                ({Number(carriedStart ?? 0).toLocaleString()} km) — it is pre-filled above and you can
                 correct it if the meter shows different.
               </Text>
             ) : null}
@@ -391,15 +399,15 @@ export default function MeterScreen() {
               <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Today — {bike}</Text>
               {bikeDay.distanceKm != null ? (
                 <Text style={{ color: colors.textMuted, ...type.subtitle }}>
-                  Distance: {bikeDay.distanceKm.toLocaleString()} km
+                  Distance: {Number(bikeDay.distanceKm ?? 0).toLocaleString()} km
                   {bikeDay.carriedStartKm != null && !bikeDay.morning
-                    ? ` (start carried from yesterday: ${bikeDay.carriedStartKm.toLocaleString()} km)`
+                    ? ` (start carried from yesterday: ${Number(bikeDay.carriedStartKm ?? 0).toLocaleString()} km)`
                     : ""}
                 </Text>
               ) : null}
               {bikeDay.petrolAmount != null ? (
                 <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.xs }}>
-                  Auto petrol expense: PKR {bikeDay.petrolAmount.toLocaleString()}
+                  Auto petrol expense: PKR {Number(bikeDay.petrolAmount ?? 0).toLocaleString()}
                   {bikeDay.petrolRatePerKm != null ? ` (${bikeDay.distanceKm} km × Rs ${bikeDay.petrolRatePerKm}/km)` : ""}
                 </Text>
               ) : null}
@@ -429,7 +437,7 @@ export default function MeterScreen() {
                   </Text>
                   <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
                 </View>
-                <Text style={{ color: colors.text, fontWeight: "900" }}>{r.odometerKm.toLocaleString()} km</Text>
+                <Text style={{ color: colors.text, fontWeight: "900" }}>{Number(r.odometerKm ?? 0).toLocaleString()} km</Text>
               </Card>
             ))
           )}

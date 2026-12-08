@@ -1,4 +1,5 @@
 import type { JobItem } from "@/types";
+import { asStr } from "@/lib/coerce";
 
 export type ParsedJobLine = {
   id: string;
@@ -105,7 +106,10 @@ export function parseJobLine(item: JobItem): ParsedJobLine {
 }
 
 function parseJobLineUncached(item: JobItem): ParsedJobLine {
-  const raw = (item.description ?? item.name ?? "Item").trim();
+  // Hardening A6: description/name cross the API boundary — a non-string
+  // value (number/object) crashed .trim() here and took down every list
+  // rendering the line. Coerce once, at the parser choke point.
+  const raw = asStr(item.description ?? item.name ?? "Item").trim() || "Item";
   const discountRequested = matchTag(raw, "Discount Requested:");
   const discountApproved = matchTag(raw, "Discount Approved:");
   const issuedByStore = /\[Issued by Storekeeper\]/i.test(raw);
