@@ -1,10 +1,11 @@
-﻿import { useState } from "react";
+﻿import { useRef, useState } from "react";
 import { Alert, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
-import { transitionJob } from "@/services/jobsService";
+import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
+import { toast } from "@/store/toastStore";
 import { colors } from "@/constants/theme";
 
 export default function PauseModal() {
@@ -16,16 +17,28 @@ export default function PauseModal() {
   const [remaining, setRemaining] = useState("");
   const [reason, setReason] = useState("");
 
+  // Hardening C7: one idempotency key per pause submit session — a
+  // retry after a lost response reuses it instead of double-applying.
+  const submitKeyRef = useRef<string | null>(null);
+
   const mutation = useMutation({
     mutationFn: () => {
       const note = `Work paused for today: Fitted ${doneToday || "?"} units; ${
         remaining || "?"
       } units remaining for tomorrow. Reason: ${reason.trim()}`;
-      return transitionJob(jobId!, { action: "pause", note, actor });
+      if (!submitKeyRef.current) submitKeyRef.current = newIdempotencyKey("pause");
+      return transitionJob(jobId!, { action: "pause", note, actor }, submitKeyRef.current);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["job", jobId] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
+      // Hardening C6: queued ≠ paused — say so instead of silently
+      // closing as if the office had it.
+      if (isQueuedOfflineResult(result)) {
+        toast("Pause queued on this phone — not sent yet. It'll send when you're back online.", "error");
+      } else {
+        submitKeyRef.current = null;
+      }
       router.back();
     },
     onError: (e: Error) => Alert.alert("Failed", e.message),

@@ -3,6 +3,7 @@ import { Alert, Text, TextInput, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { Button } from "@/components/ui/Button";
 import { ERP_BASE_URL, normalizeSafeApiBaseUrl, setErpBaseUrl } from "@/services/api";
+import { getFailedCount, getPendingCount } from "@/services/syncService";
 import { colors } from "@/constants/theme";
 import { useAuthStore } from "@/store/authStore";
 
@@ -29,6 +30,32 @@ export default function SwitchTenantScreen() {
       }
       const cleaned = safe;
       if (cleaned !== ERP_BASE_URL) {
+        // Hardening C14: logout() wipes the offline queue unconditionally.
+        // A technician mid-shift can carry a day of unsent work — never
+        // destroy it silently from a settings screen. Block the switch
+        // while anything is unsent; switching is only possible after an
+        // explicit "Discard and switch" confirmation. (The revocation
+        // path in api.ts keeps its unconditional wipe — that one is a
+        // security action, not a settings change.)
+        const [pending, failed] = await Promise.all([getPendingCount(), getFailedCount()]);
+        if (pending + failed > 0) {
+          const proceed = await new Promise<boolean>((resolve) => {
+            Alert.alert(
+              "Unsynced work on this phone",
+              `You have ${pending + failed} offline action${pending + failed === 1 ? "" : "s"} that haven't reached the office yet. Switching servers signs you out and DELETES them. Connect to the internet and let them send first — or discard them and switch.`,
+              [
+                { text: "Keep my work", style: "cancel", onPress: () => resolve(false) },
+                {
+                  text: "Discard and switch",
+                  style: "destructive",
+                  onPress: () => resolve(true),
+                },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) }
+            );
+          });
+          if (!proceed) return;
+        }
         // Never carry a signed session to a different host.
         await useAuthStore.getState().logout();
       }

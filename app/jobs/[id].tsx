@@ -29,7 +29,8 @@ import { JobActionToolbar } from "@/components/job/JobActionToolbar";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Card } from "@/components/ui/Card";
-import { fetchJob, transitionJob, saveJobInventoryUsage, isQueuedOfflineResult } from "@/services/jobsService";
+import { fetchJob, transitionJob, saveJobInventoryUsage, isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService";
+import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
@@ -37,7 +38,7 @@ import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import type { JobItem } from "@/types";
 
-export default function JobDetailScreen() {
+function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -47,7 +48,10 @@ export default function JobDetailScreen() {
   const query = useQuery({
     queryKey: ["job", id],
     enabled: !!id,
-    queryFn: () => fetchJob(id!),
+    // Hardening B18: forward React Query's AbortSignal — leaving the
+    // screen cancels the in-flight detail fetch instead of paying for a
+    // download nobody will see on a slow link.
+    queryFn: ({ signal }) => fetchJob(id!, signal),
   });
 
   // Audit F3: local items used to be overwritten from query.data on EVERY
@@ -85,19 +89,41 @@ export default function JobDetailScreen() {
     }
   }, [query.data, id]);
 
+  // Hardening C7: transitions carried NO idempotency key — a retry after
+  // a lost response could double-apply. One key per action per screen
+  // session, reused across retries of that action, cleared on a
+  // confirmed (non-queued) success.
+  const transitionKeysRef = useRef<Map<string, string>>(new Map());
+  const keyForAction = (action: string) => {
+    let key = transitionKeysRef.current.get(action);
+    if (!key) {
+      key = newIdempotencyKey(`job-${action}`);
+      transitionKeysRef.current.set(action, key);
+    }
+    return key;
+  };
+
   const mutation = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
       const action = String(payload.action ?? "");
       if (action === "accept") {
         await markJobAsAccepted(id, undefined, employee?.id).catch(() => {});
       }
-      return transitionJob(id!, payload);
+      return transitionJob(id!, payload, keyForAction(action));
     },
-    onSuccess: async (_data, vars) => {
+    onSuccess: async (data, vars) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
       qc.invalidateQueries({ queryKey: ["requests"] });
       const action = String(vars.action ?? "");
+      // Hardening C6: a queued transition is not done — the old code
+      // toasted "Job accepted" / "Started on site" even when the action
+      // had only been written to the offline queue.
+      if (isQueuedOfflineResult(data)) {
+        toast("Queued on this phone — not sent yet. It'll send when you're back online.", "error");
+        return;
+      }
+      transitionKeysRef.current.delete(action);
       if (action === "accept") {
         await markJobAsAccepted(id, undefined, employee?.id).catch(() => {});
         toast("Job accepted", "success");
@@ -657,3 +683,5 @@ export default function JobDetailScreen() {
     </View>
   );
 }
+
+export default withErrorBoundary(JobDetailScreen, "the job details");

@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, Check, ArrowRight } from "lucide-react-native";
 import { useIncomingJobStore } from "@/store/incomingJobStore";
 import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
-import { transitionJob } from "@/services/jobsService";
+import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
 import { respondToRequest } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
@@ -43,12 +43,19 @@ export function IncomingJobRingBanner() {
       // 1. Immediately stop ringtone, native audio & vibration, and record acceptance
       await markJobAsAccepted(jobId, requestId, employee?.id);
 
+      // Hardening C7: the accept carries an idempotency key so a retry
+      // (or an offline-queue replay of the same tap) can't double-apply.
+      let acceptResult: unknown;
       if (jobId && employee?.id) {
-        await transitionJob(jobId, {
-          action: "accept",
-          actor: employee.name ?? "Technician",
-          technicianId: employee.id,
-        });
+        acceptResult = await transitionJob(
+          jobId,
+          {
+            action: "accept",
+            actor: employee.name ?? "Technician",
+            technicianId: employee.id,
+          },
+          newIdempotencyKey("accept")
+        );
       }
       if (requestId && employee?.id) {
         await respondToRequest(requestId, {
@@ -61,7 +68,14 @@ export function IncomingJobRingBanner() {
 
       await stopContinuousJobRing();
       void haptic.success();
-      toast("Job accepted! Alarm silenced.", "success");
+      // Hardening C6: if the accept never reached the ERP it is QUEUED,
+      // not accepted — the toast must say so (the alarm still silences:
+      // the technician has taken the job, and the queue will deliver).
+      if (isQueuedOfflineResult(acceptResult)) {
+        toast("Accept queued on this phone — not sent yet. It'll send when you're back online.", "error");
+      } else {
+        toast("Job accepted! Alarm silenced.", "success");
+      }
 
       await qc.invalidateQueries({ queryKey: ["jobs"] });
       await qc.invalidateQueries({ queryKey: ["requests"] });
