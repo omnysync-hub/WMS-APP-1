@@ -1,0 +1,63 @@
+appId: com.workmanservices.technician
+name: 14 - Alerts (Requests) screen via the bell
+tags:
+  - requests
+  - non-destructive
+  - read-only
+---
+# Catalogue: R1–R3, N8 (see maestro/CATALOG.md).
+#
+# The Requests screen ("Alerts") is a HIDDEN tab (href: null in
+# app/(tabs)/_layout.tsx) — the only way in is the bell in the Jobs
+# header (or the Home brand bar). The bell has no testID; its
+# accessibility label is "Requests, <N> unread"
+# (app/(tabs)/index.tsx), so this flow taps it by that label pattern.
+# If the label match ever fails on a device, the flow ends after the
+# Jobs assertions and the miss is visible in the output — the
+# catalogue follow-up asks for a `jobs-requests-bell` testID.
+#
+# SAFETY: request cards carry Accept / Decline / Acknowledge actions
+# and EVERY one of them writes (accept also accepts the job). This
+# flow presence-asserts them only, on a card if one exists, and never
+# taps one. The steady state for the demo account is the empty state
+# "No pending requests.", which is a full pass on its own.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+
+# The bell (accessibility label carries the live unread count).
+- tapOn:
+    text: "Requests, .* unread"
+    optional: true
+
+- runFlow:
+    when:
+      visible: "Alerts"
+    commands:
+      - assertVisible: "New jobs, parts ready, and discount updates"
+      # R2 — empty state (the usual demo steady state).
+      - assertVisible:
+          text: "No pending requests."
+          optional: true
+      # R3 — if a card is pending, its actions render (never tapped).
+      - assertVisible:
+          text: "Accept"
+          optional: true
+      - assertVisible:
+          text: "Decline"
+          optional: true
+      # Back out to the tabs.
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000

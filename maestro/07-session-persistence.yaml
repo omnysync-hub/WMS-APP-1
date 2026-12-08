@@ -1,0 +1,46 @@
+appId: com.workmanservices.technician
+name: 07 - Session persistence across kill and relaunch
+tags:
+  - resilience
+  - non-destructive
+---
+# Catalogue: A9 (see maestro/CATALOG.md).
+#
+# Journey: make sure we are signed in -> kill the app process ->
+# relaunch WITHOUT clearing state -> the app must land back inside the
+# tabs with NO login form (the session is SecureStore-backed and the
+# root route redirects a signed-in technician to Home).
+#
+# This is the positive half of session testing. The negative half
+# (expired/revoked session landing on login, A10) cannot be forced
+# from the device — it needs an admin to revoke the session — and is
+# Manual-only in the catalogue.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+# Land on Home first so the relaunch target is deterministic.
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible: "Open all jobs"
+    timeout: 30000
+
+# Kill and relaunch. No clearState — the stored session must survive.
+- stopApp
+- launchApp
+- waitForAnimationToEnd
+
+# Signed-in landing: Home content, and the tab bar is present.
+- extendedWaitUntil:
+    visible: "Open all jobs"
+    timeout: 45000
+- assertVisible:
+    id: "tab-jobs"
+
+# And explicitly: we did NOT land on the login form.
+- assertNotVisible: "Sign in with your work username and password from admin or HR."

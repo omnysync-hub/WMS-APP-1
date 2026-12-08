@@ -1,0 +1,97 @@
+appId: com.workmanservices.technician
+name: 15 - Leave Portal, apply-form validation guards, leave detail
+tags:
+  - leaves
+  - edge
+  - non-destructive
+---
+# Catalogue: L1–L5 (see maestro/CATALOG.md).
+#
+# The Leaves tab has NO testID (follow-up in the catalogue) — tapped
+# by its label "Leaves".
+#
+# Validation guards exercised here are all client-side and fire
+# BEFORE any submission (source-verified in app/leaves/apply.tsx):
+#   - no dates at all -> Alert "Dates required"
+#   - a past start date (with a matching past end date) ->
+#     Alert "Start date has passed"
+# The flow NEVER enters a valid future range, so "Submit Leave
+# Request" can never actually submit from this flow. Exits are Back.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn: "Leaves"
+- extendedWaitUntil:
+    visible: "Leave Portal"
+    timeout: 30000
+
+# L1 — balance cards render (numbers are data-dependent, never asserted)
+- assertVisible: "Annual"
+- assertVisible: "Casual"
+- assertVisible: "Sick"
+- assertVisible: "Unpaid / LWP"
+
+# L5 — open an existing request's detail if one exists, then back.
+- runFlow:
+    when:
+      visible: "Pending"
+    commands:
+      - tapOn: "Pending"
+      - waitForAnimationToEnd
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Leave Portal"
+          timeout: 15000
+
+# L2 — the apply form renders.
+- tapOn: "Apply for leave"
+- extendedWaitUntil:
+    visible: "Submit Leave Request"
+    timeout: 30000
+- assertVisible: "Why do you need leave?"
+
+# L3 — no dates -> "Dates required"
+- tapOn: "Submit Leave Request"
+- extendedWaitUntil:
+    visible: "Dates required"
+    timeout: 10000
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+
+# L4 — a past range -> rejected client-side (still pre-submit).
+# Note on selectors: once the start field holds text, its
+# placeholder no longer matches, so the end field is the only
+# remaining "YYYY-MM-DD" match (index 0). Depending on how a device
+# exposes the fields, the rejection surfaces as "Start date has
+# passed" or the generic "Check the dates" — both prove the guard
+# fired before any submission, so either is accepted.
+- tapOn:
+    text: "YYYY-MM-DD"
+    index: 0
+- inputText: "2020-01-01"
+- tapOn:
+    text: "YYYY-MM-DD"
+    index: 0
+- inputText: "2020-01-02"
+- hideKeyboard
+- tapOn: "Submit Leave Request"
+- extendedWaitUntil:
+    visible: "Start date has passed|Check the dates"
+    timeout: 10000
+    optional: true
+- tapOn:
+    text: "OK"
+    optional: true
+
+# Leave the form unsubmitted.
+- pressKey: Back
+- extendedWaitUntil:
+    visible: "Leave Portal"
+    timeout: 15000

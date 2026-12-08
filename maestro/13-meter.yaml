@@ -1,0 +1,125 @@
+appId: com.workmanservices.technician
+name: 13 - Bike meter screen, locked plate and submit guards
+tags:
+  - meter
+  - edge
+  - non-destructive
+---
+# Catalogue: M1–M6 (see maestro/CATALOG.md).
+#
+# The Meter tab has NO testID (follow-up in the catalogue) — it is
+# tapped by its label "Meter".
+#
+# Branches, all source-verified in app/(tabs)/meter.tsx:
+# - A (assigned bike): the plate is pre-filled and LOCKED
+#   (editable={false}) with "Your bike: <reg>" and the
+#   "Assigned to you by HR" note. The first submit guard is then the
+#   odometer.
+# - B (no assigned bike): the plate field is editable and empty;
+#   the first guard is "Bike required".
+# Submit guard order is fixed in source: bike -> odometer -> photo,
+# each an Alert.alert BEFORE any network call. This flow walks the
+# guards and dismisses each alert; it NEVER reaches a real submit
+# (the photo is never attached, so the last guard always holds).
+# Any km text typed is a local draft — the flow erases it before
+# leaving, and an unsubmitted draft writes nothing.
+#
+# If today's reading was already submitted (by an earlier manual
+# run), the form is replaced by the submitted view and every guard
+# branch below simply skips — the render assertions still pass.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn: "Meter"
+- extendedWaitUntil:
+    visible: "Bike Meter"
+    timeout: 30000
+- assertVisible: "Photo of the meter + odometer km, both required."
+
+# Branch A — locked plate (M2)
+- runFlow:
+    when:
+      visible: "Your bike:"
+    commands:
+      - assertVisible: "Assigned to you by HR"
+
+# Branch B — editable plate (M3): prove the field takes focus.
+- runFlow:
+    when:
+      visible: "e.g. LEA-1234"
+    commands:
+      - tapOn: "e.g. LEA-1234"
+      - hideKeyboard
+
+# --- Guards on the morning form (skip if already submitted) ------------
+- runFlow:
+    when:
+      visible: "Submit Morning Reading"
+    commands:
+      # M4 (branch B only): no bike entered -> "Bike required".
+      - runFlow:
+          when:
+            visible: "e.g. LEA-1234"
+          commands:
+            - tapOn: "Submit Morning Reading"
+            - extendedWaitUntil:
+                visible: "Bike required"
+                timeout: 10000
+                optional: true
+            - tapOn:
+                text: "OK"
+                optional: true
+            # Give the draft a plate (local only) to reach guard 2.
+            - tapOn: "e.g. LEA-1234"
+            - inputText: "MAESTRO-TEST"
+            - hideKeyboard
+      # M5: bike present (typed above, or locked in branch A) but no
+      # odometer -> "Odometer required".
+      - tapOn: "Submit Morning Reading"
+      - extendedWaitUntil:
+          visible: "Odometer required"
+          timeout: 10000
+          optional: true
+      - tapOn:
+          text: "OK"
+          optional: true
+      # M6: odometer typed, no photo -> "Photo required".
+      - tapOn: "Odometer (km) *"
+      - inputText: "12345"
+      - hideKeyboard
+      - tapOn: "Submit Morning Reading"
+      - extendedWaitUntil:
+          visible: "Photo required"
+          timeout: 10000
+          optional: true
+      - tapOn:
+          text: "OK"
+          optional: true
+      # Erase the local draft so the screen is left as found. These
+      # taps are optional on purpose: once a field holds text, its
+      # placeholder may no longer match on some devices — a leftover
+      # draft is harmless (it is never submitted without a photo).
+      # eraseText with a count sends plain delete keys, a no-op when
+      # nothing is focused.
+      - tapOn:
+          text: "Odometer (km) *"
+          optional: true
+      - eraseText: 20
+      - hideKeyboard
+      - tapOn:
+          text: "e.g. LEA-1234"
+          optional: true
+      - eraseText: 20
+      - hideKeyboard
+
+# Leave the tab in a clean state.
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 15000

@@ -1,0 +1,78 @@
+appId: com.workmanservices.technician
+name: 18 - Home dashboard and Expenses tab renders
+tags:
+  - smoke
+  - non-destructive
+  - read-only
+---
+# Catalogue: H1–H6, E1, E2 (see maestro/CATALOG.md).
+#
+# Journey: Home renders fully (greeting block, the four stat cards,
+# Money & materials, the Open-all-jobs shortcut) -> pull-to-refresh
+# -> the shortcut navigates to Jobs -> back Home -> Expenses tab
+# renders its sections, with the empty states asserted optionally
+# (they depend on whether the demo account has claims yet).
+#
+# Counts and PKR figures are NEVER asserted — they are live data.
+# Only labels and structure are.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible: "Here is your field work at a glance."
+    timeout: 30000
+
+# H2 — stat cards
+- assertVisible: "New"
+- assertVisible: "Accepted"
+- assertVisible: "Today"
+- assertVisible: "This week"
+
+# H3 — money & materials
+- assertVisible: "Money & materials"
+- assertVisible: "Issued job value"
+- assertVisible: "Payment target"
+
+# H6 — pull-to-refresh keeps the screen healthy
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible: "Open all jobs"
+
+# H4 — the shortcut lands on the Jobs tab
+- tapOn: "Open all jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible: "Open all jobs"
+    timeout: 30000
+
+# E1/E2 — Expenses tab sections and (data-dependent) empty states
+- tapOn:
+    id: "tab-expenses"
+- extendedWaitUntil:
+    visible: "Record field costs separately from your jobs."
+    timeout: 30000
+- assertVisible: "Record an expense"
+- scrollUntilVisible:
+    element: "Recent expenses"
+    direction: DOWN
+- assertVisible:
+    text: "No expenses yet"
+    optional: true
+- scrollUntilVisible:
+    element: "Commission"
+    direction: DOWN
+- assertVisible:
+    text: "No commission yet"
+    optional: true

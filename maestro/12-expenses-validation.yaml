@@ -1,0 +1,96 @@
+appId: com.workmanservices.technician
+name: 12 - Expense form validation guards and multi-row handling
+tags:
+  - expenses
+  - edge
+  - non-destructive
+---
+# Catalogue: E5–E10 (see maestro/CATALOG.md). Builds on 05 (which
+# proves the form renders and never saves a VALID expense).
+#
+# This flow deliberately taps "Save expense" three times — safe
+# ONLY because every case is stopped by client-side validation
+# BEFORE any POST, verified line-by-line in app/expenses/new.tsx:
+#   1. Completely empty form -> rows with neither amount nor note
+#      are filtered out, then "Enter at least one expense" throws.
+#   2. Amount "0" (with a note, so the row counts as entered)
+#      -> "Every expense amount must be greater than zero".
+#   3. Amount "1.234" -> the /^\d+(\.\d{1,2})?$/ check throws
+#      "Use a valid amount with up to 2 decimal places".
+# All three surface as an Alert.alert("Couldn't save", ...) plus a
+# toast; the flow dismisses each alert with OK. If a future change
+# ever moves this validation server-side, DELETE this flow — tapping
+# Save would then write.
+#
+# Multi-row handling (E9/E10) is pure local state: "Add another
+# expense" creates "Expense 2"; "Remove" collapses back to one row.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-expenses"
+- extendedWaitUntil:
+    visible: "Record an expense"
+    timeout: 30000
+- tapOn: "Add expense"
+- extendedWaitUntil:
+    visible: "Log expenses"
+    timeout: 30000
+
+# --- E5: empty form ----------------------------------------------------
+- tapOn:
+    id: "expense-save"
+- extendedWaitUntil:
+    visible: "Enter at least one expense"
+    timeout: 15000
+- tapOn: "OK"
+
+# --- E6: zero amount ----------------------------------------------------
+- tapOn:
+    id: "expense-amount"
+- inputText: "0"
+- tapOn:
+    id: "expense-note"
+- inputText: "Maestro validation probe"
+- hideKeyboard
+- tapOn:
+    id: "expense-save"
+- extendedWaitUntil:
+    visible: "Every expense amount must be greater than zero"
+    timeout: 15000
+- tapOn: "OK"
+
+# --- E7: malformed amount (3 decimal places) -----------------------------
+- tapOn:
+    id: "expense-amount"
+- eraseText: 25
+- inputText: "1.234"
+- hideKeyboard
+- tapOn:
+    id: "expense-save"
+- extendedWaitUntil:
+    visible: "Use a valid amount with up to 2 decimal places"
+    timeout: 15000
+- tapOn: "OK"
+
+# --- E9/E10: add a second row, then remove it ----------------------------
+- scrollUntilVisible:
+    element: "Add another expense"
+    direction: DOWN
+- tapOn: "Add another expense"
+- assertVisible: "Expense 2"
+- tapOn: "Remove"
+- assertNotVisible: "Expense 2"
+- assertVisible: "Expense 1"
+
+# Leave via Back. Nothing was saved at any point — every Save tap was
+# stopped by validation, and the remaining draft is discarded.
+- pressKey: Back
+- extendedWaitUntil:
+    visible: "Record an expense"
+    timeout: 15000

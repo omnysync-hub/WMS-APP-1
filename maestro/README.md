@@ -203,3 +203,118 @@ on flagships:
    "Allow all the time". The adb pre-grant list avoids it on Route B;
    on Test Lab/Robo runs, expect the crawl to end there and treat that
    as a known device-farm artefact, not an app failure.
+
+---
+
+# Firebase Test Lab execution pack (added 2026-12-08 — comprehensive suite)
+
+Everything above is the Maestro route. This section is the **Firebase
+Test Lab (FTL)** route, for the day Muhammad approves a Firebase/Google
+project (Spark plan, no card). **No project has been created yet** —
+this pack is prep only, exactly like the flows were before the first
+APK. Files: `maestro/ftl/run-ftl.sh` (runner) and
+`maestro/ftl/robo-script-login.json` (login template).
+
+## What FTL can and cannot run
+
+Test Lab runs **Robo** crawls and instrumentation tests. It does
+**not** run Maestro flows — the Maestro suite (01–19) runs on a local
+device/emulator or a Maestro host; FTL's job in this programme is the
+**Robo deep crawl** (catalogue scenario J12) plus weakest-device
+rendering evidence (screenshots + video) for the manual checklist.
+
+## Device matrix — the weakest phones that still fit this app
+
+Chosen for the 2–3 GB RAM class and the oldest Android versions the
+app supports (Expo SDK 57 / React Native new-architecture floor ≈
+Android 7 / API 24+; the matrix stays at API 26+ for safety margin):
+
+| Role | Device | Model id | Android | Why |
+| --- | --- | --- | --- | --- |
+| Weakest physical | Samsung Galaxy A10 | `a10` | 10 (API 30 image) | 2 GB RAM class, Exynos 7884 — the cheapest-phone profile the hardening programme targets |
+| Physical | Samsung Galaxy A20 | `a20` | 10 (API 30 image) | 3 GB RAM class, same family — isolates RAM as the variable |
+| Physical (old OS) | Google Pixel 3 | `blueline` | 9 (API 28) | Oldest practical physical OS in the catalogue |
+| Virtual (floor) | Google Pixel 2 | `walleye` | 8.0 (API 26) | Oldest-supported-OS control |
+| Virtual (control) | Google Pixel 6 | `Pixel6` | 13 (API 33) | Modern control — if it fails here too, it's the app, not the device |
+
+Model ids and available versions drift as Google rotates the
+catalogue — re-check with `gcloud firebase test android models list`
+(and `... versions list --model <id>`) at run time and fix the table
+if a model has been retired.
+
+## The Robo route — signed-in deep crawl
+
+Robo alone would stop at the login screen. The pack ships a **Robo
+script** (`ftl/robo-script-login.json`) that performs the demo login
+first (type username → type password → tap "Sign in"), so the crawl
+starts signed-in and explores the tabs, job detail and forms deeply.
+
+- The committed file is a **template**: it contains
+  `__DEMO_USERNAME__` / `__DEMO_PASSWORD__` placeholders.
+  `run-ftl.sh` substitutes the real demo credentials from the
+  `MAESTRO_USERNAME` / `MAESTRO_PASSWORD` environment variables into
+  a temp file **outside the repo** and deletes it afterwards.
+  Credentials never enter the repo.
+- **Calibration warning:** the JSON was hand-authored from the public
+  Robo script schema. On the first live run, record the same login in
+  the Firebase console's Robo recorder, export its JSON, and diff it
+  against the template; if the schema differs, replace the template's
+  steps with the recorded ones.
+- **⚠️ Robo safety:** Robo is an *uncontrolled* crawler — it taps
+  whatever it finds, including real action controls. Run it **only**
+  against `demo.technician`. It may accept/start the seeded job, file
+  a correction, or otherwise mutate demo data. After a Robo day,
+  re-seed/reset the demo data (manager cancels the job, stock returns
+  to the warehouse) before trusting the Maestro suite again. **Never**
+  point Robo at a real technician's account.
+
+## Quota schedule (Spark free tier: 15 runs/day = 10 virtual + 5 physical)
+
+| Cadence | Runs | Devices |
+| --- | --- | --- |
+| Daily | 3 | Pixel 2 (API 26, virtual floor) + Pixel 6 (API 33, virtual control) + Galaxy A10 (physical, weakest) |
+| Weekly | 5 (full matrix) | A10 + A20 + Pixel 3 physical; Pixel 2 + Pixel 6 virtual |
+
+That leaves most of the daily quota unused on purpose — headroom for
+re-runs after a failure without waiting for the next day. On Blaze
+the same schedule costs effectively nothing extra (60 free virtual
+minutes + 30 free physical minutes daily, then $1/hr virtual,
+$5/hr physical, billed per minute) — upgrade only if the matrix
+grows. Note: Test Lab itself is deprecated by Google with a stated
+shutdown of **30 Sep 2027** — fine for this programme's horizon, but
+don't build long-term CI on it.
+
+## Commands
+
+```sh
+# Daily subset (2 virtual + 1 physical)
+MAESTRO_USERNAME=demo.technician MAESTRO_PASSWORD='...' \
+  bash maestro/ftl/run-ftl.sh daily /path/to/app-preview.apk
+
+# Weekly full matrix
+MAESTRO_USERNAME=demo.technician MAESTRO_PASSWORD='...' \
+  bash maestro/ftl/run-ftl.sh weekly /path/to/app-preview.apk
+```
+
+`run-ftl.sh` wraps, per device:
+
+```sh
+gcloud firebase test android run \
+  --type robo \
+  --app <apk> \
+  --robo-script <generated-temp-script> \
+  --device model=<id>,version=<api> \
+  --timeout 15m \
+  --results-dir <cadence-stamp-device>
+```
+
+## Reading results
+
+Each run prints a Firebase console URL — open it for the pass/fail
+verdict, the full **video** of the crawl, the **screenshot** set, and
+logcat. The same artefacts land in the results bucket under the
+`--results-dir` name (`gsutil ls gs://<bucket>/<results-dir>`).
+Triage rule: a Robo "failure" is usually a crash/ANR or the crawl
+getting stuck — check the video first, then logcat; a Maestro-suite
+failure on the same build outranks a Robo anomaly, because Maestro
+asserts behaviour while Robo only explores.

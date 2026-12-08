@@ -1,0 +1,141 @@
+appId: com.workmanservices.technician
+name: 11 - Finish screen states (pickers, payment chips, remarks, discount guard)
+tags:
+  - jobs
+  - edge
+  - non-destructive
+  - dry-run
+---
+# Catalogue: F3–F8 (see maestro/CATALOG.md). Builds on 04 (which
+# proves the screen renders); this flow exercises its interactive
+# states. *** THE SUBMIT CONTROL IS NEVER TAPPED IN ANY STATE ***
+#
+# Covered here:
+# - F3: with zero photos the submit label is literally
+#   "Add a photo to submit" (the button is present but inert).
+# - F4/F5: "Take photo" and "From gallery" open the OS camera /
+#   picker and Back returns to the form. OS UIs differ per device,
+#   so both branches are optional-tolerant: if the picker does not
+#   open (farm device without a camera app), the branch is skipped
+#   and the form assertions still run.
+# - F6: payment method chips (Cash / Online / Cheque / No payment)
+#   are local state — tapping through them writes nothing.
+# - F7: the remarks field takes text; it is discarded by Back.
+# - F8: "Ask for discount" opens the discount modal; tapping
+#   "Send request" with NO value raises the client-side
+#   "Enter a value" guard (source-verified in
+#   app/jobs/discount-modal.tsx — validation runs before any send);
+#   exit via the modal's own "Go back".
+#
+# NOT covered here (Manual-only in the catalogue): the rate-change
+# proposal form (F11 — its open control has no testID and no unique
+# text; pin the selector in the first live session), the FOC variant
+# (F10/F13 — no FOC demo job seeded), and real submission (F12).
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+- tapOn: "In progress"
+
+- runFlow:
+    when:
+      visible:
+        id: "job-card-details"
+    commands:
+      - tapOn:
+          id: "job-card-details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      - runFlow:
+          when:
+            visible:
+              id: "job-finish"
+          commands:
+            - tapOn:
+                id: "job-finish"
+            - extendedWaitUntil:
+                visible: "Finish job"
+                timeout: 30000
+
+            # F3 — disabled-form submit label with zero photos.
+            - assertVisible: "Add a photo to submit"
+
+            # F4 — camera entry point opens and backs out.
+            - tapOn:
+                text: "Take photo"
+                optional: true
+            - pressKey: Back
+            - extendedWaitUntil:
+                visible: "Finish job"
+                timeout: 15000
+
+            # F5 — gallery entry point opens and backs out.
+            - tapOn:
+                text: "From gallery"
+                optional: true
+            - pressKey: Back
+            - extendedWaitUntil:
+                visible: "Finish job"
+                timeout: 15000
+
+            # F6 — payment method chips are local state only.
+            - scrollUntilVisible:
+                element:
+                  id: "finish-money"
+                direction: DOWN
+            - tapOn: "Online"
+            - tapOn: "Cheque"
+            - tapOn: "No payment"
+            - tapOn: "Cash"
+            - assertVisible: "Amount received (PKR)"
+
+            # F7 — remarks field (placeholder-targeted input).
+            - scrollUntilVisible:
+                element: "What did you do?"
+                direction: DOWN
+            - tapOn: "Short note for the office"
+            - inputText: "Maestro dry run — discarded on Back"
+            - hideKeyboard
+
+            # F8 — discount modal + empty-value guard, then Go back.
+            - runFlow:
+                when:
+                  visible: "Ask for discount"
+                commands:
+                  - tapOn: "Ask for discount"
+                  - extendedWaitUntil:
+                      visible: "Send request"
+                      timeout: 30000
+                  - tapOn: "Send request"
+                  - extendedWaitUntil:
+                      visible: "Enter a value"
+                      timeout: 10000
+                      optional: true
+                  - tapOn:
+                      text: "OK"
+                      optional: true
+                  - tapOn: "Go back"
+                  - extendedWaitUntil:
+                      visible: "Finish job"
+                      timeout: 15000
+
+            # Leave WITHOUT submitting — the draft (chips, remarks)
+            # is discarded by Back and nothing was written.
+            - pressKey: Back
+            - extendedWaitUntil:
+                visible: "Job Billing & Total"
+                timeout: 15000
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000

@@ -1,0 +1,63 @@
+appId: com.workmanservices.technician
+name: 19 - Attendance extras (punch history, correction form open/close)
+tags:
+  - attendance
+  - non-destructive
+---
+# Catalogue: T11, T12 (see maestro/CATALOG.md). Flow 02 covers the
+# duty states and the camera entry; this flow covers the two
+# secondary surfaces on the same screen.
+#
+# 1. Punch history: "Show punch history" expands the
+#    "Attendance Logs" section; the same button (now "Hide today's
+#    logs") collapses it again.
+# 2. Correction request: only offered when the demo account has at
+#    least one punch TODAY. The form opens, its fields render, and
+#    it is closed via "Hide correction request".
+#    *** "Send correction request" IS NEVER TAPPED *** — it files a
+#    real request with the office. Selecting a punch row and typing
+#    a reason are also skipped: the form's render is the coverage,
+#    and an untouched form writes nothing.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-attendance"
+- extendedWaitUntil:
+    visible: "Attendance & Duty"
+    timeout: 30000
+
+# --- 1. Punch history toggle ---------------------------------------------
+- scrollUntilVisible:
+    element: "Show punch history"
+    direction: DOWN
+- tapOn: "Show punch history"
+- assertVisible: "Attendance Logs"
+- tapOn: "Hide today's logs"
+- assertNotVisible: "Attendance Logs"
+
+# --- 2. Correction form open/close (only with a punch today) ---------------
+- runFlow:
+    when:
+      visible: "Wrong punch? Request a correction"
+    commands:
+      - scrollUntilVisible:
+          element: "Wrong punch? Request a correction"
+          direction: DOWN
+      - tapOn: "Wrong punch? Request a correction"
+      - assertVisible: "Which punch is wrong?"
+      - assertVisible: "Why is it wrong?"
+      - assertVisible: "Send correction request"
+      - tapOn: "Hide correction request"
+      - assertNotVisible: "Which punch is wrong?"
+
+# Back at the top of the duty screen, untouched.
+- scrollUntilVisible:
+    element: "Attendance & Duty"
+    direction: UP
+- assertVisible: "Attendance & Duty"

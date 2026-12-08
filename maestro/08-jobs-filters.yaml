@@ -1,0 +1,93 @@
+appId: com.workmanservices.technician
+name: 08 - Jobs list filters, refresh and select mode
+tags:
+  - jobs
+  - non-destructive
+  - read-only
+---
+# Catalogue: J2–J10, J17, N4 (see maestro/CATALOG.md).
+#
+# Journey: Jobs tab -> tap every filter chip in turn (the list must
+# settle back on the same header after each) -> pull-to-refresh ->
+# if Assigned jobs exist, open batch select mode and cancel it.
+#
+# There is NO search field on this screen (source-verified in
+# app/(tabs)/index.tsx) — the "no results" case is the per-filter
+# empty state "No jobs right now", asserted optionally after chips
+# that may match nothing.
+#
+# SAFETY: chips and select-mode toggling are local state. In select
+# mode the flow NEVER selects a job and NEVER taps "Accept N" —
+# it opens the mode and leaves via "Cancel select".
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+
+# --- Every filter chip (J3–J8) ----------------------------------------
+# After each tap the header must still be there and the list settled;
+# an empty result is a legitimate pass (J2).
+- tapOn: "Assigned"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+- assertVisible:
+    text: "No jobs right now"
+    optional: true
+
+- tapOn: "Accepted"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+- assertVisible:
+    text: "No jobs right now"
+    optional: true
+
+- tapOn: "In progress"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+
+- tapOn: "Partially completed"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+- assertVisible:
+    text: "No jobs right now"
+    optional: true
+
+- tapOn: "Completed"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+- assertVisible:
+    text: "No jobs right now"
+    optional: true
+
+- tapOn: "All"
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+
+# --- Pull-to-refresh (J9) ----------------------------------------------
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible: "Your assigned jobs — tap one to open it"
+
+# --- Batch select mode: open and cancel, select nothing (J17) ----------
+- runFlow:
+    when:
+      visible: "Select jobs"
+    commands:
+      - tapOn: "Select jobs"
+      - assertVisible: "Cancel select"
+      # The accept control exists but stays disabled/untouched at 0.
+      - assertVisible:
+          text: "Accept 0"
+          optional: true
+      - tapOn: "Cancel select"
+      - assertVisible: "Select jobs"

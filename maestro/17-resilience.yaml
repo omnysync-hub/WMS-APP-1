@@ -1,0 +1,94 @@
+appId: com.workmanservices.technician
+name: 17 - Navigation resilience (rapid switching, double-tap, kill mid-journey)
+tags:
+  - resilience
+  - non-destructive
+  - read-only
+---
+# Catalogue: N1–N5 (see maestro/CATALOG.md).
+#
+# Three stress shapes, all read-only:
+# 1. RAPID TAB SWITCHING — two full cycles through every tab with no
+#    dwell time; the app must land cleanly on the final tab (Jobs)
+#    with its header rendered. Tabs without testIDs (Meter, Leaves,
+#    Profile) are tapped by label.
+# 2. DOUBLE-TAP on a job card's Details — two taps in immediate
+#    succession must produce ONE detail screen: a single Back must
+#    return to the list. If a double-push ever regresses, the final
+#    list assertion fails — that failure is the test working.
+# 3. KILL MID-JOURNEY — with a job detail open, stopApp + launchApp:
+#    the session must still be alive (no login form) and the app
+#    must land on a tab screen.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+# --- 1. Rapid tab switching ---------------------------------------------
+- tapOn:
+    id: "tab-jobs"
+- tapOn:
+    id: "tab-expenses"
+- tapOn: "Meter"
+- tapOn:
+    id: "tab-attendance"
+- tapOn: "Leaves"
+- tapOn: "Profile"
+- tapOn:
+    id: "tab-home"
+- tapOn:
+    id: "tab-jobs"
+- tapOn:
+    id: "tab-expenses"
+- tapOn: "Meter"
+- tapOn:
+    id: "tab-attendance"
+- tapOn: "Leaves"
+- tapOn: "Profile"
+- tapOn:
+    id: "tab-home"
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+
+# --- 2. Double-tap Details -> single navigation ---------------------------
+- tapOn: "In progress"
+- runFlow:
+    when:
+      visible:
+        id: "job-card-details"
+    commands:
+      - tapOn:
+          id: "job-card-details"
+      - tapOn:
+          id: "job-card-details"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      # Exactly ONE Back must return to the list.
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000
+
+      # --- 3. Kill mid-journey -----------------------------------------
+      - tapOn:
+          id: "job-card-details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      - stopApp
+      - launchApp
+      - waitForAnimationToEnd
+      # Session alive: a tab screen renders, not the login form.
+      - extendedWaitUntil:
+          visible:
+            id: "tab-jobs"
+          timeout: 45000
+      - assertNotVisible: "Sign in with your work username and password from admin or HR."

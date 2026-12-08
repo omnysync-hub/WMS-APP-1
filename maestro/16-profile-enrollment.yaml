@@ -1,0 +1,64 @@
+appId: com.workmanservices.technician
+name: 16 - Profile and face enrollment screen states
+tags:
+  - profile
+  - non-destructive
+  - read-only
+---
+# Catalogue: P1, P2 (see maestro/CATALOG.md).
+#
+# The Profile tab has NO testID (follow-up in the catalogue) —
+# tapped by its label "Profile".
+#
+# Journey: Profile renders (identity card + "Face for attendance"
+# card) -> open the enrollment screen via whichever face button the
+# account state offers ("Set up face" when unenrolled, "Re-setup
+# face" when enrolled) -> assert the "Face setup" screen and ONE of
+# its four state banners -> leave WITHOUT starting any capture.
+#
+# *** "Start photos" / "Re-register face photos" IS NEVER TAPPED ***
+# That button begins the enrollment capture sequence (a write that
+# replaces the stored face template). Capture itself is Manual-only
+# (P3): a farm camera has no face to enroll.
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Face for attendance"
+    timeout: 30000
+
+# P1 — the face card explains the current state in one of its forms.
+- assertVisible:
+    text: "Not set up yet|Set up. Re-setup is unlocked|Set up. Re-setup is locked"
+
+# P2 — open the enrollment screen and read its state banner.
+- tapOn:
+    text: "Set up face|Re-setup face"
+- extendedWaitUntil:
+    visible: "Face setup"
+    timeout: 30000
+- assertVisible: "A few photos now — then you check in with a blink."
+- assertVisible:
+    text: "You're enrolled|Face Already Registered|Re-Registration Unlocked|Not enrolled yet"
+
+# Leave via whichever exit the current state offers — all of them
+# are navigation-only (Cancel / Done / Back in app/enrollment).
+- tapOn:
+    text: "Cancel"
+    optional: true
+- tapOn:
+    text: "Done"
+    optional: true
+- tapOn:
+    text: "Back"
+    optional: true
+- pressKey: Back
+- extendedWaitUntil:
+    visible: "Face for attendance"
+    timeout: 15000

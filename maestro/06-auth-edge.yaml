@@ -1,0 +1,71 @@
+appId: com.workmanservices.technician
+name: 06 - Auth edge cases (empty fields, wrong credentials)
+tags:
+  - edge
+  - non-destructive
+---
+# Catalogue: A2, A3, A4, N7 (see maestro/CATALOG.md).
+#
+# Journey: cold start logged OUT -> submit with empty fields -> submit
+# with a username but no password -> submit with wrong credentials ->
+# the "Could not sign in" banner shows every time and the form stays
+# usable. This flow NEVER signs in successfully and ends on the login
+# screen, so it is independent of (and must run BEFORE) 01-login.yaml
+# or in its own session.
+#
+# SAFETY: the wrong-credentials attempt uses a NON-EXISTENT username
+# (maestro.invalid.user). The ERP tracks failed logins per account and
+# can LOCK an account (see the "Account locked" branch in
+# app/(auth)/login.tsx) — probing with the demo username could lock
+# demo.technician and break the entire suite. A non-existent user gets
+# the same generic credentials error without touching any real
+# account's counter.
+#
+# All three failures are safe by construction (source-verified):
+# - empty fields are rejected client-side in onLogin() before any
+#   request ("Enter your username (or phone/email) and password.");
+# - wrong credentials fail at the server and only render a banner.
+# The exact detail text of the server error is server-owned, so only
+# the stable banner title "Could not sign in" is asserted for A4.
+
+- launchApp:
+    clearState: true
+
+# Login form renders (A2 starting point / N7 cold start)
+- extendedWaitUntil:
+    visible: "Field Companion"
+    timeout: 30000
+- assertVisible: "Sign in"
+
+# --- A2: both fields empty -------------------------------------------
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible: "Could not sign in"
+    timeout: 15000
+- assertVisible: "Enter your username (or phone/email) and password."
+
+# --- A3: username filled, password empty ------------------------------
+- tapOn:
+    id: "login-username"
+- inputText: "maestro.invalid.user"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- assertVisible: "Enter your username (or phone/email) and password."
+
+# --- A4: wrong credentials (non-existent user) ------------------------
+- tapOn:
+    id: "login-password"
+- inputText: "definitely-not-the-password"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+# The server round-trip renders the same banner title; the form must
+# still be there and the button usable afterwards.
+- extendedWaitUntil:
+    visible: "Could not sign in"
+    timeout: 30000
+- assertVisible:
+    id: "login-submit"
+- assertVisible: "Sign in"

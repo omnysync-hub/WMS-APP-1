@@ -1,0 +1,101 @@
+appId: com.workmanservices.technician
+name: 10 - Job sub-screens open and back out (pause / add services / inventory request)
+tags:
+  - jobs
+  - non-destructive
+  - dry-run
+---
+# Catalogue: J19, J20, J21, N6 (see maestro/CATALOG.md).
+#
+# Journey (on the seeded InProgress job): 
+#   1. Pause -> the pause modal renders -> tap "Pause Job" with NO
+#      reason -> the client-side "Reason required" guard fires ->
+#      dismiss -> Back to the job detail. The real pause submit is
+#      never performed.
+#   2. "Add service" -> the Add services screen renders -> Back.
+#   3. "Request inventory" -> the Request inventory screen renders
+#      -> Back.
+# Every exit is Back; nothing on any of these paths writes (each
+# screen only writes inside its own submit control, none of which is
+# tapped with valid input — the one tap we DO make, "Pause Job" with
+# an empty reason, is stopped by the form's own validation before the
+# mutation, verified in app/jobs/pause-modal.tsx).
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+- tapOn: "In progress"
+
+- runFlow:
+    when:
+      visible:
+        id: "job-card-details"
+    commands:
+      - tapOn:
+          id: "job-card-details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+
+      # --- 1. Pause modal + empty-reason guard (J19) -------------------
+      - tapOn:
+          id: "job-pause"
+      - extendedWaitUntil:
+          visible: "Pause Job"
+          timeout: 30000
+      - assertVisible: "Daylight ended; resume 8am tomorrow"
+      - tapOn: "Pause Job"
+      - extendedWaitUntil:
+          visible: "Reason required"
+          timeout: 10000
+          optional: true
+      - tapOn:
+          text: "OK"
+          optional: true
+      # Still on the modal (the guard held) — leave without pausing.
+      - assertVisible: "Pause Job"
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 15000
+
+      # --- 2. Add services (J20) ---------------------------------------
+      - scrollUntilVisible:
+          element: "Add service"
+          direction: DOWN
+      - tapOn: "Add service"
+      - extendedWaitUntil:
+          visible: "Add services"
+          timeout: 30000
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 15000
+
+      # --- 3. Inventory request (J21) ----------------------------------
+      - scrollUntilVisible:
+          element: "Request inventory"
+          direction: DOWN
+      - tapOn: "Request inventory"
+      - extendedWaitUntil:
+          visible: "Request inventory"
+          timeout: 30000
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 15000
+
+      # Back to the jobs list, leaving everything untouched.
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000

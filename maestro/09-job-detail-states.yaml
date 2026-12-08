@@ -1,0 +1,94 @@
+appId: com.workmanservices.technician
+name: 09 - Job detail sections and per-status toolbar (presence only)
+tags:
+  - jobs
+  - non-destructive
+  - read-only
+---
+# Catalogue: J11, J13, J14, J15 (see maestro/CATALOG.md).
+#
+# Journey: open the seeded InProgress job (JOB-2026-0028) -> assert
+# the detail sections a started job must show (SERVICES, PARTS &
+# MATERIALS, billing) and the entries that only exist while a job is
+# running (Add service, Save Inventory, Request inventory) -> assert
+# the InProgress toolbar pair by testID -> back out. Then, if a
+# Completed job exists, open it and assert the action toolbar is
+# ABSENT (a finished job offers no field actions).
+#
+# SAFETY: the toolbar buttons (job-accept / job-start / job-resume /
+# job-finish / job-pause) are presence-asserted ONLY. Every one of
+# them performs a production write or opens a write flow; flows never
+# tap them here. (job-finish navigation is exercised — as a dry run —
+# by 04 and 11, which is navigation into a form, not a submission.)
+
+- launchApp
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: 01-login.yaml
+
+- tapOn:
+    id: "tab-jobs"
+- extendedWaitUntil:
+    visible: "Your assigned jobs — tap one to open it"
+    timeout: 30000
+- tapOn: "In progress"
+
+# --- InProgress detail (seeded demo job) -------------------------------
+- runFlow:
+    when:
+      visible:
+        id: "job-card-details"
+    commands:
+      - tapOn:
+          id: "job-card-details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      - assertVisible: "SERVICES"
+      - assertVisible: "Billable services, tasks, and labor on this job."
+      # Started jobs show the stock section and its entries (J13/J14).
+      - scrollUntilVisible:
+          element: "PARTS & MATERIALS"
+          direction: DOWN
+      - assertVisible: "Save Inventory"
+      - assertVisible: "Request inventory"
+      - scrollUntilVisible:
+          element: "Add service"
+          direction: UP
+      - assertVisible: "Add service"
+      # InProgress toolbar pair — presence only, never tapped (J15).
+      - assertVisible:
+          id: "job-finish"
+      - assertVisible:
+          id: "job-pause"
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000
+
+# --- Completed detail: no action toolbar (J11/J15 negative) ------------
+- tapOn: "Completed"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "job-card-details"
+    commands:
+      - tapOn:
+          id: "job-card-details"
+      - extendedWaitUntil:
+          visible: "Job Billing & Total"
+          timeout: 30000
+      - assertNotVisible:
+          id: "job-finish"
+      - assertNotVisible:
+          id: "job-accept"
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "Your assigned jobs — tap one to open it"
+          timeout: 15000
+
+# Leave the list on the neutral filter for the next flow.
+- tapOn: "All"
