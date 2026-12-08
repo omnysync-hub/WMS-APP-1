@@ -364,6 +364,7 @@ export default function NewExpenseScreen() {
             Category
           </Text>
           <Pressable
+            testID="expense-category"
             accessibilityRole="button"
             accessibilityLabel={`Expense category, ${categoryLabel(row.category)}`}
             onPress={() => setOpenCategoryKey((current) => current === row.key ? null : row.key)}
@@ -394,6 +395,7 @@ export default function NewExpenseScreen() {
             Amount (PKR)
           </Text>
           <TextInput
+            testID="expense-amount"
             value={row.amount}
             onChangeText={(t) => updateRow(row.key, { amount: t })}
             keyboardType="decimal-pad"
@@ -413,6 +415,7 @@ export default function NewExpenseScreen() {
             What for?
           </Text>
           <TextInput
+            testID="expense-note"
             value={row.note}
             onChangeText={(t) => updateRow(row.key, { note: t })}
             maxLength={180}
@@ -509,6 +512,7 @@ export default function NewExpenseScreen() {
       <Button title="Add another expense" variant="secondary" onPress={addRow} />
 
       <Button
+        testID="expense-save"
         title={
           filledCount <= 1
             ? "Save expense"

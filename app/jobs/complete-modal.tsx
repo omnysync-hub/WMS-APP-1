@@ -503,7 +503,7 @@ export default function CompleteModal() {
         Take clear pictures of the finished work. They will be attached to this job.
       </Text>
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
+      <View testID="finish-photos" style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
         {photoUris.map((uri) => (
           <View key={uri} style={{ width: 88, height: 88 }}>
             <Image
@@ -558,7 +558,7 @@ export default function CompleteModal() {
       </View>
 
       {/* Services Performed Section */}
-      <View style={{ marginBottom: 20 }}>
+      <View testID="finish-services" style={{ marginBottom: 20 }}>
         <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 4 }}>
           Services performed
         </Text>
@@ -818,7 +818,7 @@ export default function CompleteModal() {
       </View>
 
       {items.filter((it) => !parseJobLine(it).isService).length > 0 && (
-        <View style={{ marginBottom: 20 }}>
+        <View testID="finish-parts" style={{ marginBottom: 20 }}>
           <Text style={{ color: colors.text, marginBottom: 4, fontWeight: "800", fontSize: 16 }}>
             Parts used
           </Text>
@@ -1021,6 +1021,7 @@ export default function CompleteModal() {
 
       {/* Money to Collect Section */}
       <View
+        testID="finish-money"
         style={{
           backgroundColor: colors.surfaceElevated,
           borderRadius: 16,
@@ -1283,6 +1284,7 @@ export default function CompleteModal() {
       />
 
       <Button
+        testID="finish-submit"
         title={
           photoUris.length
             ? `Submit & close · ${photoUris.length} photo${photoUris.length === 1 ? "" : "s"}`

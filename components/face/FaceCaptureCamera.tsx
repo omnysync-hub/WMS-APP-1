@@ -423,6 +423,7 @@ export function FaceCaptureCamera({
         </Text>
 
         <Button
+          testID="face-capture"
           title={capturing || busy || phase === "done" ? "Working…" : label}
           loading={capturing || busy || phase === "done"}
           disabled={busy || capturing || phase === "done" || !faceOk}
@@ -430,7 +431,7 @@ export function FaceCaptureCamera({
           style={{ marginTop: 12 }}
         />
         {!!onCancel && (
-          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          <Button testID="face-cancel" title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
         )}
       </View>
     </View>

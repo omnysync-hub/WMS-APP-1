@@ -185,6 +185,7 @@ export const JobCard = memo(function JobCard({
             ) : null}
           </View>
           <Pressable
+            testID="job-card-details"
             accessibilityRole="button"
             accessibilityLabel={`View details for ${job.jobNumber}`}
             onPress={openJob}

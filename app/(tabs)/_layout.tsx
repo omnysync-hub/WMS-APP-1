@@ -58,6 +58,7 @@ export default function TabLayout() {
         name="dashboard"
         options={{
           title: "Home",
+          tabBarButtonTestID: "tab-home",
           tabBarIcon: ({ color }) => <LayoutDashboard color={color} size={25} />,
           href: isTechnician ? ("/dashboard" as never) : null,
         }}
@@ -66,6 +67,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Jobs",
+          tabBarButtonTestID: "tab-jobs",
           tabBarIcon: ({ color }) => <Briefcase color={color} size={26} />,
           href: isTechnician ? "/" : null,
         }}
@@ -74,6 +76,7 @@ export default function TabLayout() {
         name="expenses"
         options={{
           title: "Expenses",
+          tabBarButtonTestID: "tab-expenses",
           tabBarIcon: ({ color }) => <Receipt color={color} size={25} />,
           href: isTechnician ? ("/expenses" as never) : null,
         }}
@@ -97,6 +100,7 @@ export default function TabLayout() {
         name="attendance"
         options={{
           title: "Attendance",
+          tabBarButtonTestID: "tab-attendance",
           tabBarIcon: ({ color }) => <Clock color={color} size={26} />,
         }}
       />

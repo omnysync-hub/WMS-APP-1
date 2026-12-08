@@ -43,6 +43,7 @@ export function JobActionToolbar({
     >
       {status === "Assigned" && (
         <Button
+          testID="job-accept"
           title="Accept this job"
           size="lg"
           loading={loading}
@@ -52,6 +53,7 @@ export function JobActionToolbar({
       )}
       {status === "Accepted" && (
         <Button
+          testID="job-start"
           title="I'm on site — start"
           size="lg"
           loading={loading}
@@ -61,6 +63,7 @@ export function JobActionToolbar({
       )}
       {status === "Paused" && (
         <Button
+          testID="job-resume"
           title="Resume work"
           size="lg"
           loading={loading}
@@ -71,6 +74,7 @@ export function JobActionToolbar({
       {status === "InProgress" && (
         <>
           <Button
+            testID="job-finish"
             title="Finish & take payment"
             size="lg"
             loading={loading}
@@ -78,6 +82,7 @@ export function JobActionToolbar({
             icon={<CheckCircle2 size={20} color="#fff" />}
           />
           <Button
+            testID="job-pause"
             title="Pause for today"
             variant="secondary"
             loading={loading}

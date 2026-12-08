@@ -270,6 +270,7 @@ export default function LoginScreen() {
           Username
         </Text>
         <TextInput
+          testID="login-username"
           value={identifier}
           onChangeText={setIdentifier}
           autoCapitalize="none"
@@ -292,6 +293,7 @@ export default function LoginScreen() {
           Password
         </Text>
         <TextInput
+          testID="login-password"
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -304,6 +306,7 @@ export default function LoginScreen() {
         />
 
         <Button
+          testID="login-submit"
           title="Sign in"
           loading={loading}
           onPress={onLogin}

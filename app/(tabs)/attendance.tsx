@@ -808,6 +808,7 @@ export default function AttendanceScreen() {
             /* Checked In State: the only punch left today is Check Out.
                One check-in/check-out pair per day — no re-punch. */
             <Button
+              testID="attendance-checkout"
               title="Check Out (Clock Out)"
               loading={mutation.isPending && targetPunchType === "CHECK_OUT"}
               onPress={() => void openCameraFlow("CHECK_OUT")}
@@ -827,6 +828,7 @@ export default function AttendanceScreen() {
           ) : (
             /* Off Duty State: Primary action is Check In */
             <Button
+              testID="attendance-checkin"
               title="Check In (Clock In)"
               loading={mutation.isPending && targetPunchType === "CHECK_IN"}
               onPress={() => void openCameraFlow("CHECK_IN")}
