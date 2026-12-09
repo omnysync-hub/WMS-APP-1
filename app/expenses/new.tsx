@@ -9,7 +9,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MeterReadingsApi } from "@/services/meterReadings";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { Camera, Check, ChevronDown, ImagePlus, X } from "lucide-react-native";
@@ -92,6 +93,19 @@ export default function NewExpenseScreen() {
   const technicianId = useAuthStore((s) => s.employee?.id);
   const [rows, setRows] = useState<Draft[]>([blankDraft()]);
   const [openCategoryKey, setOpenCategoryKey] = useState<string | null>(null);
+
+  // Item 1 (client batch 2026-12-08): the technician's HR-assigned bike
+  // comes automatically in the expense section — shown on Fuel rows so a
+  // petrol claim is visibly against their own bike, no typing. Same
+  // query (and cache) as the Meter tab; display-only, the claim payload
+  // is unchanged.
+  const bikeQuery = useQuery({
+    queryKey: ["meter-readings", todayPkt(), technicianId],
+    enabled: !!technicianId,
+    queryFn: () => MeterReadingsApi.listForDate(todayPkt()),
+    retry: false,
+  });
+  const assignedBike = bikeQuery.data?.assignedBike ?? null;
 
   // Audit F1: each row POSTs independently. With Promise.all, one row's
   // failure rejected the batch while the other rows HAD saved — a retry
@@ -439,6 +453,28 @@ export default function NewExpenseScreen() {
                   {row.category === category ? <Check size={18} color={colors.primary} /> : null}
                 </Pressable>
               ))}
+            </View>
+          ) : null}
+
+          {row.category === "Fuel" && assignedBike ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                marginBottom: space.md,
+                paddingHorizontal: space.sm,
+                paddingVertical: space.xs,
+                borderRadius: radius.md,
+                backgroundColor: colors.primaryMuted,
+              }}
+            >
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+                Your bike: {assignedBike.registration ?? assignedBike.name}
+                {assignedBike.registration && assignedBike.name && assignedBike.name.toUpperCase() !== assignedBike.registration.toUpperCase()
+                  ? ` · ${assignedBike.name}`
+                  : ""}
+              </Text>
             </View>
           ) : null}
 
