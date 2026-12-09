@@ -124,7 +124,7 @@ crawls. So on this route there are two sub-options:
   gcloud firebase test android run \
     --type robo \
     --app path/to/workman-preview.apk \
-    --device model=Pixel6,version=33,locale=en,orientation=portrait \
+    --device model=MediumPhone.arm,version=33,locale=en,orientation=portrait \
     --timeout 600s
   ```
 
@@ -231,11 +231,11 @@ Android 7 / API 24+; the matrix stays at API 26+ for safety margin):
 
 | Role | Device | Model id | Android | Why |
 | --- | --- | --- | --- | --- |
-| Weakest physical | Samsung Galaxy A10 | `a10` | 10 (API 30 image) | 2 GB RAM class, Exynos 7884 — the cheapest-phone profile the hardening programme targets |
-| Physical | Samsung Galaxy A20 | `a20` | 10 (API 30 image) | 3 GB RAM class, same family — isolates RAM as the variable |
+| Weakest physical | Samsung Galaxy A10 | `a10` | 9 (API 29 image) | 2 GB RAM class, Exynos 7884 — the cheapest-phone profile the hardening programme targets (API 29 is the only image offered for `a10` — checked 2026-12-09) |
+| Physical | Samsung Galaxy A20 | `a20` | — | RETIRED from the Test Lab catalogue (checked 2026-12-09) — was the 3 GB RAM class comparator; pick a current A-series model at run time |
 | Physical (old OS) | Google Pixel 3 | `blueline` | 9 (API 28) | Oldest practical physical OS in the catalogue |
-| Virtual (floor) | Google Pixel 2 | `walleye` | 8.0 (API 26) | Oldest-supported-OS control |
-| Virtual (control) | Google Pixel 6 | `Pixel6` | 13 (API 33) | Modern control — if it fails here too, it's the app, not the device |
+| Virtual (floor) | MediumPhone (ARM) | `MediumPhone.arm` | 8.0 (API 26) | Oldest-supported-OS control (replaces Pixel 2 / `walleye`, retired from the catalogue — checked 2026-12-09) |
+| Virtual (control) | MediumPhone (ARM) | `MediumPhone.arm` | 13 (API 33) | Modern control — if it fails here too, it's the app, not the device (replaces Pixel 6 / `Pixel6` id, retired — checked 2026-12-09) |
 
 Model ids and available versions drift as Google rotates the
 catalogue — re-check with `gcloud firebase test android models list`
@@ -272,8 +272,8 @@ starts signed-in and explores the tabs, job detail and forms deeply.
 
 | Cadence | Runs | Devices |
 | --- | --- | --- |
-| Daily | 3 | Pixel 2 (API 26, virtual floor) + Pixel 6 (API 33, virtual control) + Galaxy A10 (physical, weakest) |
-| Weekly | 5 (full matrix) | A10 + A20 + Pixel 3 physical; Pixel 2 + Pixel 6 virtual |
+| Daily | 3 | MediumPhone.arm (API 26, virtual floor) + MediumPhone.arm (API 33, virtual control) + Galaxy A10 (API 29, physical, weakest) |
+| Weekly | 4–5 (full matrix) | A10 + Pixel 3 physical; MediumPhone.arm (API 26 + 33) virtual — A20 retired from the catalogue (2026-12-09) and the `run-ftl.sh` weekly block still lists the retired ids; re-check the catalogue before a weekly run |
 
 That leaves most of the daily quota unused on purpose — headroom for
 re-runs after a failure without waiting for the next day. On Blaze

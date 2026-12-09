@@ -56,9 +56,18 @@ case "$MODE" in
     # Spark quota plan (15 runs/day = 10 virtual + 5 physical):
     # 2 virtual (oldest-supported control + current control)
     # + 1 physical (the weakest phone in the matrix).
-    run_robo walleye 26 "daily-$STAMP-pixel2-api26"
-    run_robo Pixel6  33 "daily-$STAMP-pixel6-api33"
-    run_robo a10     30 "daily-$STAMP-galaxya10-api30"
+    # CATALOGUE ADAPTATION 2026-12-09 (from the first live FTL pass,
+    # checked against `gcloud firebase test android models list`):
+    # walleye/Pixel6 model ids no longer exist in Test Lab; a10 now
+    # offers API 29 only. Closest equivalents, same intent + quota
+    # classes (the weekly block below still lists the old ids —
+    # re-check the catalogue before a weekly run):
+    #   walleye 26  -> MediumPhone.arm 26 (virtual, oldest-OS floor)
+    #   Pixel6 33   -> MediumPhone.arm 33 (virtual, current control)
+    #   a10 30      -> a10 29 (physical Galaxy A10, weakest)
+    run_robo MediumPhone.arm 26 "daily-$STAMP-mediumphone-api26"
+    run_robo MediumPhone.arm 33 "daily-$STAMP-mediumphone-api33"
+    run_robo a10             29 "daily-$STAMP-galaxya10-api29"
     ;;
   weekly)
     # Full matrix: 3 physical + 2 virtual.
