@@ -26,6 +26,17 @@ export const FACE_THRESHOLDS = {
   enrollmentLivenessMin: 0.45,
   enrollmentSpoofMax: 0.55,
 
+  /**
+   * The ONLY hard ONNX anti-spoof gate (check-in after blink, enrollment
+   * median). runLiveness picks max(probs[0], probs[1]) as "live" because
+   * the model's label order is ambiguous and uncalibrated on our devices
+   * (see onnxSessions.ts), so the softer thresholds above are log-only
+   * suspect markers — enforcing them would lock out real technicians.
+   * spoof >= 0.9 means BOTH candidate live classes are near zero: the
+   * model overwhelmingly says fake under either label reading.
+   */
+  egregiousSpoofMin: 0.9,
+
   /** Failed match attempts before flagged PIN override. */
   maxMatchRetries: 2,
 

@@ -1,6 +1,6 @@
-import { useMemo } from "react";
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Redirect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, AppState, Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Briefcase, ChevronRight, Package, Receipt } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
@@ -10,6 +10,18 @@ import { fetchJobs } from "@/services/jobsService";
 import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
 import { useSyncStore } from "@/store/syncStore";
+import {
+  getPushPermissionState,
+  getPushStatus,
+  registerForPushNotifications,
+} from "@/services/pushNotificationService";
+import { useTelemetryStatusStore } from "@/services/telemetryStatus";
+import {
+  hydrateTelemetryStatus,
+  reconcileTelemetryWithServer,
+  retryPendingTelemetryStop,
+  stopTelemetry,
+} from "@/services/telemetryService";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
@@ -36,6 +48,64 @@ function DashboardScreen() {
   const dbRecovered = useSyncStore((s) => s.dbRecovered);
   const jobsCacheServedAt = useSyncStore((s) => s.jobsCacheServedAt);
   const isTechnician = employee?.role === "technician";
+
+  // Audit fix 5(b): push-registration failure used to be recorded but
+  // shown nowhere — a technician with alerts off simply never heard
+  // about new jobs with the app closed. Surface it here: live OS
+  // permission (catches "turned off in settings later") + the recorded
+  // registration outcome (token unsaved / setup failed / never ran).
+  const [pushProblem, setPushProblem] = useState<"permission" | "unsaved" | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const checkPush = useCallback(async () => {
+    const [permission, status] = await Promise.all([
+      getPushPermissionState(),
+      getPushStatus(),
+    ]);
+    if (permission === "denied") {
+      // Turned off (or refused) — only phone Settings can turn it back on.
+      setPushProblem("permission");
+    } else if (permission === "undetermined") {
+      // Never asked yet — retrying registration shows the OS prompt.
+      setPushProblem("unsaved");
+    } else if (status && !status.ok) {
+      // Emulator-only failure is a dev artifact, not a technician problem.
+      setPushProblem(
+        status.detail.startsWith("Push needs a real phone") ? null : "unsaved"
+      );
+    } else if (!status) {
+      // Registration never recorded an outcome (e.g. it died before the
+      // status write existed) — treat as not connected, retry fixes it.
+      setPushProblem("unsaved");
+    } else {
+      setPushProblem(null);
+    }
+  }, []);
+
+  // Audit fix 5(d): telemetry start/stop failures, recorded by
+  // telemetryService in the status store.
+  const telemetryState = useTelemetryStatusStore((s) => s.state);
+  const [telemetryBusy, setTelemetryBusy] = useState(false);
+
+  useEffect(() => {
+    // A stop that could not be confirmed last session re-raises its
+    // banner and is retried now (next-launch stop attempt).
+    void hydrateTelemetryStatus().then(() => retryPendingTelemetryStop());
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void checkPush();
+    }, [checkPush])
+  );
+
+  useEffect(() => {
+    // Returning from phone Settings does not refocus the screen — recheck
+    // push permission when the app comes back to the foreground.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void checkPush();
+    });
+    return () => sub.remove();
+  }, [checkPush]);
   const jobsQuery = useQuery({
     queryKey: ["jobs", employee?.id],
     enabled: !!employee?.id && isTechnician,
@@ -184,6 +254,91 @@ function DashboardScreen() {
           tone="warn"
         />
       ) : null}
+      {telemetryState === "stop-failed" ? (
+        <>
+          <InlineBanner
+            title="Location tracking may still be on"
+            detail="You are off shift, but this phone couldn't confirm that location tracking stopped. Tap below to try again — if this message stays, please tell the office."
+            tone="error"
+          />
+          <Pressable
+            style={bannerAction}
+            disabled={telemetryBusy}
+            accessibilityLabel="Try stopping location tracking again"
+            onPress={() => {
+              setTelemetryBusy(true);
+              void stopTelemetry().catch(() => {}).finally(() => setTelemetryBusy(false));
+            }}
+          >
+            <Text style={bannerActionText}>
+              {telemetryBusy ? "Trying…" : "Try stopping tracking again"}
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
+      {telemetryState === "start-failed" ? (
+        <>
+          <InlineBanner
+            title="Location tracking couldn't start"
+            detail="If you are on shift, your location isn't being recorded — please tell the office. Tap below to try again."
+            tone="error"
+          />
+          <Pressable
+            style={bannerAction}
+            disabled={telemetryBusy || !employee?.id}
+            accessibilityLabel="Try starting location tracking again"
+            onPress={() => {
+              if (!employee?.id) return;
+              setTelemetryBusy(true);
+              // Reconcile (not a blind start): the server's shift state
+              // decides, so this can never start tracking off-shift.
+              void reconcileTelemetryWithServer(employee.id)
+                .catch(() => {})
+                .finally(() => setTelemetryBusy(false));
+            }}
+          >
+            <Text style={bannerActionText}>
+              {telemetryBusy ? "Trying…" : "Try again"}
+            </Text>
+          </Pressable>
+        </>
+      ) : null}
+      {pushProblem != null ? (
+        <>
+          <InlineBanner
+            title="Job alerts are off"
+            detail="You won't be notified of new jobs when the app is closed."
+            tone="warn"
+          />
+          {pushProblem === "permission" ? (
+            <Pressable
+              style={bannerAction}
+              accessibilityLabel="Open phone settings to turn on job alerts"
+              onPress={() => void Linking.openSettings().catch(() => {})}
+            >
+              <Text style={bannerActionText}>Open phone settings</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={bannerAction}
+              disabled={pushBusy || !employee?.id}
+              accessibilityLabel="Try connecting job alerts again"
+              onPress={() => {
+                if (!employee?.id) return;
+                setPushBusy(true);
+                void registerForPushNotifications(employee.id)
+                  .then(() => checkPush())
+                  .catch(() => {})
+                  .finally(() => setPushBusy(false));
+              }}
+            >
+              <Text style={bannerActionText}>
+                {pushBusy ? "Trying…" : "Try connecting alerts again"}
+              </Text>
+            </Pressable>
+          )}
+        </>
+      ) : null}
       {jobsQuery.isLoading ? <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 48 }} /> : (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
@@ -236,6 +391,10 @@ function DashboardScreen() {
 }
 
 const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.urgent, flexDirection: "row" as const, gap: 6, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 12 };
+// Action button sitting directly under an InlineBanner (which already
+// carries marginBottom) — pulled up so banner + action read as one unit.
+const bannerAction = { marginTop: -space.sm, marginBottom: space.lg, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: space.lg };
+const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15 };
 const primaryLink = { marginTop: space.xl, minHeight: 76, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
 
 export default withErrorBoundary(DashboardScreen, "the home screen");

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { Alert } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import type { Employee } from "@/types";
 import { isSignedMobileToken } from "@/services/authToken";
@@ -19,6 +20,10 @@ const KEY_APP_CONFIG = "wms_app_config";
 /** Server-provided app configuration (GET/POST /api/mobile/auth `appConfig`). */
 export type AppConfig = {
   storekeeperPhone: string | null;
+  /** Minimum native version floor (audit fix 1) — absent = no enforcement. */
+  minAppVersion?: string | number | null;
+  /** Minimum native build floor — absent = no enforcement. */
+  minBuildNumber?: string | number | null;
 };
 
 type AuthState = {
@@ -40,7 +45,30 @@ type AuthState = {
   setDevSession: (employee: Employee) => Promise<void>;
   setEmployee: (employee: Employee) => void;
   hydrate: () => Promise<void>;
-  logout: () => Promise<void>;
+  /**
+   * Sign out. Audit fix 5(a): the offline queue is never destroyed
+   * silently. Unsent WORK actions (expenses, completions, accepts —
+   * telemetry pings are disposable and always dropped) are either kept
+   * on the phone for the same employee's next sign-in or discarded only
+   * after an explicit choice:
+   *  - default (voluntary sign-out): if unsent work exists, a dialog
+   *    states the count and offers "Keep on this phone" vs "Discard
+   *    them". Sign-out completes either way.
+   *  - `preserveQueue` (server-forced revocation — the user cannot
+   *    consent): work rows are kept, no dialog; the caller warns with
+   *    the returned count.
+   *  - `queueDiscardConfirmed`: caller already showed the discard
+   *    dialog (e.g. switch-tenant) — discard without asking again.
+   * Kept rows are owner-scoped: syncService only ever drains/counts the
+   * signed-in employee's rows, so another person signing in on this
+   * phone can neither send nor see them; they send when the same
+   * employee signs in again. The jobs cache (customer/job data) is
+   * always wiped.
+   */
+  logout: (opts?: {
+    preserveQueue?: boolean;
+    queueDiscardConfirmed?: boolean;
+  }) => Promise<{ preservedWorkCount: number; discardedWorkCount: number }>;
   isTechnician: () => boolean;
 };
 
@@ -209,19 +237,65 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
+  logout: async (opts) => {
     // Ordinary logout deliberately keeps the cached face embedding (keyed by
     // employee id): face setup is a one-time enrolment and must not re-ask
     // after every logout/login. The cache is cleared on account switch
     // (setSession) and on a forced session reset (hydrate with a bad token).
     // Tracking is on-shift only and tied to this session: clear the
     // on-shift flag and stop location updates on logout.
+    const ownerId = get().employee?.id ?? null;
+
+    // Audit fix 5(a): count this employee's unsent WORK actions before
+    // touching anything. Telemetry pings are excluded — they are
+    // disposable, always dropped, and must not inflate the warning
+    // ("37 actions lost" when 36 are GPS pings would train technicians
+    // to ignore the dialog). Dead-lettered rows count too: they are
+    // work the office still needs to hear about.
+    let workCount = 0;
+    if (ownerId) {
+      try {
+        const db = await getDatabase();
+        const row = await db.getFirstAsync<{ c: number }>(
+          `SELECT COUNT(*) as c FROM pending_mutations
+           WHERE ownerId = ? AND endpoint NOT LIKE '%/api/mobile/telemetry%'`,
+          [ownerId]
+        );
+        workCount = row?.c ?? 0;
+      } catch {
+        /* count unavailable — treat as none rather than block sign-out */
+      }
+    }
+
+    let preserve = opts?.preserveQueue === true;
+    if (workCount > 0 && !preserve && !opts?.queueDiscardConfirmed) {
+      // Voluntary sign-out with unsent work: explicit choice, mirroring
+      // the switch-tenant discard dialog. Sign-out proceeds either way —
+      // the choice is only about the queued work.
+      preserve = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          "Unsynced work on this phone",
+          `You have ${workCount} offline action${workCount === 1 ? "" : "s"} (expenses, job updates) that haven't reached the office yet. Keep them on this phone and they'll send when you sign in again — or discard them permanently.`,
+          [
+            {
+              text: "Discard them",
+              style: "destructive",
+              onPress: () => resolve(false),
+            },
+            { text: "Keep on this phone", onPress: () => resolve(true) },
+          ],
+          // Dismissing the dialog must never destroy work: default keep.
+          { cancelable: true, onDismiss: () => resolve(true) }
+        );
+      });
+    }
+
     try {
       const { setOnShiftFlag, stopTelemetry } = await import("@/services/telemetryService");
       await setOnShiftFlag(false);
       await stopTelemetry();
     } catch {
-      /* best-effort */
+      /* best-effort — stopTelemetry records unconfirmed stops itself */
     }
     await SecureStore.deleteItemAsync(KEY_TOKEN);
     clearCachedAuthToken();
@@ -230,11 +304,46 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await SecureStore.deleteItemAsync(KEY_APP_CONFIG).catch(() => {});
     await SecureStore.deleteItemAsync("wms_must_reset_pin").catch(() => {});
     await SecureStore.deleteItemAsync("wms_pending_current_pin").catch(() => {});
-    await getDatabase()
-      .then((db) => db.execAsync("DELETE FROM pending_mutations; DELETE FROM local_jobs;"))
-      .catch(() => {});
+    try {
+      const db = await getDatabase();
+      // Jobs cache always goes (customer/job data must not outlive the
+      // session on a shared phone). Queue rows are owner-scoped: only
+      // THIS employee's rows are ever deleted here, so one person's
+      // sign-out cannot destroy another's preserved queue.
+      await db.execAsync("DELETE FROM local_jobs;");
+      if (ownerId) {
+        if (preserve) {
+          // Keep work rows for the same employee's next sign-in; drop
+          // only disposable telemetry pings.
+          await db.runAsync(
+            `DELETE FROM pending_mutations
+             WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'`,
+            [ownerId]
+          );
+        } else {
+          await db.runAsync(`DELETE FROM pending_mutations WHERE ownerId = ?`, [ownerId]);
+        }
+      }
+    } catch {
+      /* storage unavailable — session keys above are already cleared */
+    }
+    // Dashboard sync badges describe the signed-in employee; reset so a
+    // preserved queue is not shown as the next person's pending work.
+    // The drain recounts exactly on next sign-in.
+    try {
+      const { useSyncStore } = await import("@/store/syncStore");
+      useSyncStore.getState().setPendingCount(0);
+      useSyncStore.getState().setFailedCount(0);
+      useSyncStore.getState().setJobsCacheServedAt(null);
+    } catch {
+      /* ignore */
+    }
     void stopContinuousJobRing();
     set({ token: null, employee: null, appConfig: null, isAuthenticated: false });
+    return {
+      preservedWorkCount: preserve ? workCount : 0,
+      discardedWorkCount: preserve ? 0 : workCount,
+    };
   },
 
   isTechnician: () => get().employee?.role === "technician",

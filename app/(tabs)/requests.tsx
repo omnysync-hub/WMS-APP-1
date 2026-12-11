@@ -10,9 +10,15 @@ import {
 import { Redirect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RequestCard } from "@/components/requests/RequestCard";
-import { fetchRequests, respondToRequest } from "@/services/requestsService";
+import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
-import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
+import {
+  markJobAsAccepted,
+  respondOrQueueDispatch,
+  rollbackJobAccept,
+  silenceRingForAcceptAttempt,
+} from "@/services/jobAssignmentAlert";
+import { toast } from "@/store/toastStore";
 import { colors } from "@/constants/theme";
 import type { DispatchRequest } from "@/types";
 
@@ -42,21 +48,38 @@ export default function RequestsScreen() {
       actionStatus: "accepted" | "rejected" | "acknowledged";
       notes?: string;
     }) => {
-      if (args.actionStatus === "accepted") {
-        await markJobAsAccepted(undefined, args.id, employee?.id);
+      // Accept: mute the ring during the attempt only, mark confirmed
+      // after the ERP answers, queue the response honestly offline,
+      // and roll back (re-ring if still pending) on definitive failure.
+      const snapshot =
+        args.actionStatus === "accepted"
+          ? await silenceRingForAcceptAttempt()
+          : null;
+      try {
+        const outcome = await respondOrQueueDispatch(args.id, {
+          employeeId: employee!.id,
+          actionStatus: args.actionStatus,
+          notes: args.notes,
+          etaMinutes: args.actionStatus === "accepted" ? 15 : undefined,
+        });
+        if (args.actionStatus === "accepted" && outcome === "sent") {
+          await markJobAsAccepted(undefined, args.id, employee?.id);
+        }
+        return outcome;
+      } catch (err) {
+        if (args.actionStatus === "accepted") {
+          await rollbackJobAccept(undefined, args.id, employee?.id, snapshot);
+        }
+        throw err;
       }
-      const res = await respondToRequest(args.id, {
-        employeeId: employee!.id,
-        actionStatus: args.actionStatus,
-        notes: args.notes,
-        etaMinutes: args.actionStatus === "accepted" ? 15 : undefined,
-      });
-      if (args.actionStatus === "accepted") {
-        await markJobAsAccepted(undefined, args.id, employee?.id);
-      }
-      return res;
     },
-    onSuccess: () => {
+    onSuccess: (outcome, args) => {
+      if (args.actionStatus === "accepted" && outcome === "queued") {
+        toast(
+          "Accept queued on this phone — not sent yet. It'll send when you're back online.",
+          "error"
+        );
+      }
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
     },

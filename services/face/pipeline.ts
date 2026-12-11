@@ -47,6 +47,21 @@ export type CheckInFaceResult =
       livenessScore?: number;
     };
 
+/**
+ * Enrollment shot quality failure (brightness, inconsistency, egregious
+ * spoof): the fix is re-shooting, not retrying the save. The enrollment
+ * screen uses this type to choose Retake vs Retry-save.
+ */
+export class FaceQualityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FaceQualityError";
+  }
+}
+
+export const LIVE_FACE_RETRY_MESSAGE =
+  "Face check couldn't confirm a live face — try again in even light.";
+
 type PreparedShot = {
   img: RgbImage;
   face: DetectedFace;
@@ -140,9 +155,37 @@ export async function evaluateCheckInFace(opts: {
       challenge: live.source,
     });
 
-    // Blink (camera challenge) is the liveness proof. ONNX is logged only — never blocks check-in.
+    // Blink (camera challenge) is the primary liveness proof. The ONNX
+    // score is uncalibrated (label order ambiguous — see thresholds.ts),
+    // so after a passed blink it blocks ONLY egregious spoof scores
+    // (both candidate live classes near zero); softer suspect scores are
+    // logged for calibration, never a lockout. A spoof rejection counts
+    // toward the caller's attempt cap, which surfaces password backup.
     let livenessForErp = live.liveness;
     if (opts.challengeOk) {
+      if (live.spoof >= FACE_THRESHOLDS.egregiousSpoofMin) {
+        logFaceScores({
+          outcome: "spoof_reject_egregious",
+          liveness: live.liveness,
+          spoof: live.spoof,
+        });
+        return {
+          ok: false,
+          reason: "spoof",
+          message: LIVE_FACE_RETRY_MESSAGE,
+          livenessScore: live.liveness,
+        };
+      }
+      if (
+        live.liveness < FACE_THRESHOLDS.livenessMinWithChallenge ||
+        live.spoof > FACE_THRESHOLDS.spoofMaxWithChallenge
+      ) {
+        logFaceScores({
+          outcome: "spoof_suspect_logged",
+          liveness: live.liveness,
+          spoof: live.spoof,
+        });
+      }
       livenessForErp = Math.max(live.liveness, 0.95);
       logFaceScores({
         outcome: "liveness_blink_ok",
@@ -161,8 +204,7 @@ export async function evaluateCheckInFace(opts: {
         return {
           ok: false,
           reason: "spoof",
-          message:
-            "Liveness failed — blink once, then hold still (no photo, video, or screen).",
+          message: LIVE_FACE_RETRY_MESSAGE,
           livenessScore: live.liveness,
         };
       }
@@ -226,15 +268,19 @@ export async function buildEnrollmentEmbedding(
   }
 
   const vectors: number[][] = [];
+  const spoofScores: number[] = [];
+  const livenessScores: number[] = [];
   for (let i = 0; i < shots.length; i++) {
     const shot = shots[i];
     onProgress?.(`Encoding ${i + 1}/${shots.length}…`);
     const prepared = await prepareShot(shot.uri, shot.face);
 
     const q = assessCropBrightness(prepared.img, prepared.face);
-    if (!q.ok) throw new Error(q.message);
+    if (!q.ok) throw new FaceQualityError(q.message);
 
     const live = await livenessPrepared(prepared);
+    spoofScores.push(live.spoof);
+    livenessScores.push(live.liveness);
     logFaceScores({
       outcome: "enroll_liveness",
       liveness: live.liveness,
@@ -243,6 +289,37 @@ export async function buildEnrollmentEmbedding(
     });
 
     vectors.push(await embedPrepared(prepared));
+  }
+
+  // Anti-spoof gate, aggregate only: the median across all angles must be
+  // egregiously fake before enrollment is refused (see thresholds.ts for
+  // why the softer enrollment thresholds are log-only suspect markers —
+  // the score is uncalibrated and enrollment has no password escape, so a
+  // per-shot hard gate would lock real technicians out of setup entirely).
+  const median = (xs: number[]) => {
+    const sorted = [...xs].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+      ? sorted[mid]
+      : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+  };
+  const medianSpoof = median(spoofScores);
+  const medianLiveness = median(livenessScores);
+  const suspect =
+    medianLiveness < FACE_THRESHOLDS.enrollmentLivenessMin ||
+    medianSpoof > FACE_THRESHOLDS.enrollmentSpoofMax;
+  logFaceScores({
+    outcome: suspect ? "enroll_liveness_suspect_logged" : "enroll_liveness_ok",
+    liveness: medianLiveness,
+    spoof: medianSpoof,
+  });
+  if (medianSpoof >= FACE_THRESHOLDS.egregiousSpoofMin) {
+    logFaceScores({
+      outcome: "enroll_spoof_reject_egregious",
+      liveness: medianLiveness,
+      spoof: medianSpoof,
+    });
+    throw new FaceQualityError(LIVE_FACE_RETRY_MESSAGE);
   }
 
   onProgress?.("Building strong face code…");
@@ -266,8 +343,10 @@ export async function buildEnrollmentEmbedding(
       }
     }
     logFaceScores({ outcome: "enroll_inconsistent", cosine: worst });
-    throw e instanceof Error
-      ? e
-      : new Error("Shots don't match. Retake — stay in the oval through all angles.");
+    throw new FaceQualityError(
+      e instanceof Error
+        ? e.message
+        : "Shots don't match. Retake — stay in the oval through all angles."
+    );
   }
 }

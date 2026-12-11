@@ -31,7 +31,12 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Card } from "@/components/ui/Card";
 import { fetchJob, transitionJob, saveJobInventoryUsage, isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
-import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
+import {
+  markJobAsAccepted,
+  markJobAcceptQueued,
+  rollbackJobAccept,
+  silenceRingForAcceptAttempt,
+} from "@/services/jobAssignmentAlert";
 import { useAuthStore } from "@/store/authStore";
 import { colors } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
@@ -84,8 +89,16 @@ function JobDetailScreen() {
         itemSyncRef.current = { jobId: id ?? null, idsKey };
       }
     }
-    if (query.data?.status && query.data.status !== "Assigned") {
-      void markJobAsAccepted(id).catch(() => {});
+    if (
+      query.data?.status &&
+      query.data.status !== "Assigned" &&
+      query.data.status !== "Cancelled" &&
+      query.data.status !== "TechnicianReassigned"
+    ) {
+      // Live server status past Assigned = confirmed; record it truthfully.
+      void markJobAsAccepted(id, undefined, undefined, {
+        observedStatus: query.data.status,
+      }).catch(() => {});
     }
   }, [query.data, id]);
 
@@ -106,10 +119,26 @@ function JobDetailScreen() {
   const mutation = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
       const action = String(payload.action ?? "");
-      if (action === "accept") {
-        await markJobAsAccepted(id, undefined, employee?.id).catch(() => {});
+      if (action !== "accept") {
+        return transitionJob(id!, payload, keyForAction(action));
       }
-      return transitionJob(id!, payload, keyForAction(action));
+      // Accept: mute the ring during the attempt only. Mark confirmed
+      // after the ERP answers, queued if it went to the offline queue,
+      // and roll back (un-mark + re-ring if still assigned) on a
+      // definitive failure — never mark before confirmation.
+      const snapshot = await silenceRingForAcceptAttempt();
+      try {
+        const result = await transitionJob(id!, payload, keyForAction(action));
+        if (isQueuedOfflineResult(result)) {
+          await markJobAcceptQueued(id);
+        } else {
+          await markJobAsAccepted(id, undefined, employee?.id);
+        }
+        return result;
+      } catch (err) {
+        await rollbackJobAccept(id, undefined, employee?.id, snapshot);
+        throw err;
+      }
     },
     onSuccess: async (data, vars) => {
       qc.invalidateQueries({ queryKey: ["job", id] });
@@ -125,7 +154,7 @@ function JobDetailScreen() {
       }
       transitionKeysRef.current.delete(action);
       if (action === "accept") {
-        await markJobAsAccepted(id, undefined, employee?.id).catch(() => {});
+        // Marking already happened in mutationFn on confirmation.
         toast("Job accepted", "success");
       }
       else if (action === "start") toast("Started on site", "success");

@@ -7,7 +7,11 @@ import { Card } from "@/components/ui/Card";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { FaceCaptureCamera } from "@/components/face/FaceCaptureCamera";
-import { buildEnrollmentEmbedding, warmFaceModels } from "@/services/face/pipeline";
+import {
+  buildEnrollmentEmbedding,
+  FaceQualityError,
+  warmFaceModels,
+} from "@/services/face/pipeline";
 import {
   APP_DOWNLOAD_URL,
   FACE_UNAVAILABLE_MESSAGE,
@@ -36,6 +40,11 @@ export default function EnrollmentScreen() {
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Building your face code…");
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Failure kind decides the recovery: "save"/"build" are transient —
+  // shots and the built embedding are KEPT and retry needs no re-shoot;
+  // "quality" (brightness/inconsistency/spoof) needs new photos.
+  const [failureKind, setFailureKind] = useState<"save" | "build" | "quality" | null>(null);
+  const [pendingEmbedding, setPendingEmbedding] = useState<number[] | null>(null);
   const [justEnrolled, setJustEnrolled] = useState(false);
   // Preflight: an install without the face native module must say so
   // up front — never after the technician takes all 12 photos.
@@ -67,41 +76,93 @@ export default function EnrollmentScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["enrollment"] });
       setJustEnrolled(true);
+      setSaveError(null);
+      setFailureKind(null);
+      setPendingEmbedding(null);
       toast("You’re enrolled", "success");
     },
-    onError: (e: Error) => {
-      const msg = plainFaceError(e, "Could not save your face setup. Try again.");
-      toast(msg, "error");
-      setSaveError(msg);
-    },
+    // No onError toast here: the caller reports each failure exactly
+    // once (banner below) — this handler plus the finish() catch used
+    // to double-toast every save failure.
   });
 
-  const finish = useCallback(
-    async (all: Shot[]) => {
+  /** Save an already-built embedding. Failure keeps shots + embedding. */
+  const saveEmbedding = useCallback(
+    async (embedding: number[]) => {
       setBusy(true);
       setActive(false);
       setSaveError(null);
-      setBusyLabel("Loading face models…");
+      setFailureKind(null);
+      setBusyLabel("Saving your face code…");
       try {
-        await warmFaceModels();
-        setBusyLabel("Building your face code…");
-        const embedding = await buildEnrollmentEmbedding(all, setBusyLabel);
-        setBusyLabel("Saving your face code…");
         await submit.mutateAsync(embedding);
       } catch (e: unknown) {
         if (e instanceof ModelsMissingError) setFaceUnavailable(true);
-        const msg = plainFaceError(e, "Could not build face code. Try again.");
-        setSaveError(msg);
-        toast(msg, "error");
-        setShots([]);
+        // Refresh lock/status: the save may have landed server-side or
+        // the account may now be locked — the banner below must match
+        // reality, not invite a re-shoot into the re-registration lock.
+        qc.invalidateQueries({ queryKey: ["enrollment"] });
+        setSaveError(
+          plainFaceError(
+            e,
+            "Could not save your face setup. Check your connection and tap Retry saving — your photos are kept."
+          )
+        );
+        setFailureKind("save");
         setActive(false);
       } finally {
         setBusy(false);
         setBusyLabel("Building your face code…");
       }
     },
-    [submit]
+    [submit, qc]
   );
+
+  const finish = useCallback(
+    async (all: Shot[]) => {
+      // Retry after a transient build failure reuses the same shots;
+      // after a save failure the embedding already exists — save only.
+      if (pendingEmbedding) {
+        await saveEmbedding(pendingEmbedding);
+        return;
+      }
+      setBusy(true);
+      setActive(false);
+      setSaveError(null);
+      setFailureKind(null);
+      setBusyLabel("Loading face models…");
+      let embedding: number[];
+      try {
+        await warmFaceModels();
+        setBusyLabel("Building your face code…");
+        embedding = await buildEnrollmentEmbedding(all, setBusyLabel);
+      } catch (e: unknown) {
+        if (e instanceof ModelsMissingError) setFaceUnavailable(true);
+        setSaveError(plainFaceError(e, "Could not build face code. Try again."));
+        // Quality/inconsistency/spoof: new photos are the fix.
+        // Anything else (model load, decode hiccup): retry the build
+        // from the SAME shots — never wipe 12 photos for a transient.
+        setFailureKind(e instanceof FaceQualityError ? "quality" : "build");
+        setActive(false);
+        setBusy(false);
+        setBusyLabel("Building your face code…");
+        return;
+      }
+      setPendingEmbedding(embedding);
+      setBusy(false);
+      await saveEmbedding(embedding);
+    },
+    [pendingEmbedding, saveEmbedding]
+  );
+
+  const retakePhotos = useCallback(() => {
+    setShots([]);
+    setPendingEmbedding(null);
+    setSaveError(null);
+    setFailureKind(null);
+    setJustEnrolled(false);
+    setActive(true);
+  }, []);
 
   const onShot = useCallback(
     (uri: string, face: DetectedFace) => {
@@ -182,7 +243,17 @@ export default function EnrollmentScreen() {
       )}
 
       {!!saveError && !faceUnavailable && (
-        <InlineBanner title="Couldn’t save" detail={saveError} tone="error" />
+        <InlineBanner
+          title={
+            failureKind === "quality"
+              ? "Photos need a retake"
+              : failureKind === "save"
+                ? "Couldn’t save — photos kept"
+                : "Something went wrong — photos kept"
+          }
+          detail={saveError}
+          tone="error"
+        />
       )}
 
       {!justEnrolled && !isLocked && (
@@ -228,6 +299,27 @@ export default function EnrollmentScreen() {
           onCancel={() => setActive(false)}
           onCaptured={({ uri, face }) => onShot(uri, face)}
         />
+      ) : failureKind && shots.length > 0 && !busy ? (
+        <View style={{ gap: space.md }}>
+          {failureKind === "quality" ? (
+            <Button title="Retake photos" onPress={retakePhotos} />
+          ) : (
+            <>
+              <Button
+                title={
+                  failureKind === "save"
+                    ? "Retry saving — no new photos needed"
+                    : "Try again with the same photos"
+                }
+                loading={submit.isPending}
+                disabled={submit.isPending || faceUnavailable}
+                onPress={() => void finish(shots)}
+              />
+              <Button title="Retake photos instead" variant="secondary" onPress={retakePhotos} />
+            </>
+          )}
+          <Button title="Cancel" variant="ghost" size="md" onPress={() => router.back()} />
+        </View>
       ) : (
         <View style={{ gap: space.md }}>
           <Button
@@ -236,7 +328,9 @@ export default function EnrollmentScreen() {
             disabled={busy || submit.isPending || faceUnavailable}
             onPress={() => {
               setShots([]);
+              setPendingEmbedding(null);
               setSaveError(null);
+              setFailureKind(null);
               setJustEnrolled(false);
               setActive(true);
             }}

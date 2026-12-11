@@ -244,10 +244,21 @@ apiClient.interceptors.response.use(
         try {
           const { stopTelemetry } = await import("@/services/telemetryService");
           stopTelemetry();
-          await useAuthStore.getState().logout();
+          // Audit fix 5(a): revocation is server-forced — the technician
+          // cannot consent to losing a day of queued expenses/completions,
+          // and access is often restored after an admin mistake. Preserve
+          // the owner-scoped work queue (it can only ever send under this
+          // same employee's next sign-in) and SAY SO with the count,
+          // instead of the old silent wipe behind a bare "Access
+          // disabled" alert.
+          const { preservedWorkCount } = await useAuthStore
+            .getState()
+            .logout({ preserveQueue: true });
           Alert.alert(
             "Access disabled",
-            "Your mobile access has been disabled — contact your admin/HR"
+            preservedWorkCount > 0
+              ? `Your mobile access has been disabled — contact your admin/HR. ${preservedWorkCount} offline action${preservedWorkCount === 1 ? "" : "s"} on this phone couldn't be sent; ${preservedWorkCount === 1 ? "it is" : "they are"} kept on this phone and will send if your access is turned back on. Please tell the office.`
+              : "Your mobile access has been disabled — contact your admin/HR"
           );
         } finally {
           handlingAccessDisabled = false;

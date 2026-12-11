@@ -17,6 +17,7 @@ import {
   registerForPushNotifications,
 } from "@/services/pushNotificationService";
 import { startJobDispatchWatcher } from "@/services/jobDispatchWatcher";
+import { retryPendingTelemetryStop } from "@/services/telemetryService";
 import { processSyncQueue } from "@/services/syncService";
 import { configureAudioForCriticalAlerts } from "@/services/jobAssignmentAlert";
 import { ensureDevSession } from "@/services/authService";
@@ -27,6 +28,7 @@ import { LocationEnforcementGate } from "@/components/location/LocationEnforceme
 import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
 import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { UpdateGate } from "@/components/updates/UpdateGate";
+import { MinVersionGate } from "@/components/updates/MinVersionGate";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,6 +54,10 @@ function Bootstrap({ children }: { children: ReactNode }) {
     // failing subsystem (audio, channels, push, location) must never
     // reject into the void or block the others on a cheap phone.
     void initDatabase().catch(() => {});
+    // Audit fix 5(d): if a previous clock-out could not confirm GPS
+    // tracking stopped, retry the stop on every launch — tracking is
+    // on-shift only, so an unconfirmed stop is never left to chance.
+    void retryPendingTelemetryStop().catch(() => {});
     // Drain the offline queue on app start and whenever the app returns to
     // the foreground — previously it only drained on a NetInfo transition,
     // so queued actions could sit unsent for a whole session.
@@ -147,6 +153,11 @@ export default function RootLayout() {
             label="the app"
             onReset={() => void queryClient.invalidateQueries()}
           >
+          {/* Minimum-version gate (2026-12-11): if the ERP's appConfig
+              declares a newer minimum native build than this install,
+              show the reinstall screen instead of a silently broken app.
+              No minimum declared = renders children untouched. */}
+          <MinVersionGate>
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.surface },
@@ -174,6 +185,7 @@ export default function RootLayout() {
           <ToastHost />
           <LocationEnforcementGate />
           <IncomingJobRingBanner />
+          </MinVersionGate>
           </AppErrorBoundary>
         </Bootstrap>
         </UpdateGate>

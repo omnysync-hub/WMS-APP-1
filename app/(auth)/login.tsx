@@ -91,8 +91,23 @@ export default function LoginScreen() {
   }
 
   async function finishLogin(emp: { id: string; role: string }) {
-    await SecureStore.setItemAsync("wms_bio_enabled", "1");
-    await registerForPushNotifications(emp.id);
+    // Audit fix 5(c): the session is ALREADY saved when this runs. None
+    // of these post-steps may fail the sign-in or block routing — a push
+    // or location-prep throw used to surface as a login error on a
+    // successful login. Each failure is recorded on its own surface
+    // instead (push status → dashboard banner; telemetry status →
+    // dashboard banner) and routing always happens.
+    try {
+      await SecureStore.setItemAsync("wms_bio_enabled", "1");
+    } catch {
+      /* biometric unlock just stays off */
+    }
+    try {
+      // Records its own ok/failure status for the dashboard banner.
+      await registerForPushNotifications(emp.id);
+    } catch {
+      /* registerForPushNotifications is designed not to throw; belt and braces */
+    }
     // Warm the on-device face cache. A failure here must NOT be swallowed:
     // record it so the attendance screen can retry against the server record
     // instead of wrongly sending an enrolled employee back to face setup.
@@ -107,7 +122,23 @@ export default function LoginScreen() {
       );
     if (emp.role === "technician") {
       // Raw Android/iOS permission dialogs only — no policy screen.
-      await prepareTechnicianLocation(emp.id);
+      try {
+        await prepareTechnicianLocation(emp.id);
+      } catch (e) {
+        // Location prep failed after a successful sign-in: record it on
+        // the telemetry surface so the dashboard banner tells the
+        // technician (and they can tell the office) instead of the
+        // failure vanishing or masquerading as a login error.
+        try {
+          const { setTelemetryStatus } = await import("@/services/telemetryStatus");
+          setTelemetryStatus(
+            "start-failed",
+            e instanceof Error ? `location-prep: ${e.message}` : "location-prep failed"
+          );
+        } catch {
+          /* ignore */
+        }
+      }
     }
     routeAfterLogin(emp.role);
   }

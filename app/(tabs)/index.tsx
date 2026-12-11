@@ -26,7 +26,13 @@ import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { colors, radius, space, tapMin, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
-import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
+import {
+  markJobAsAccepted,
+  markJobAcceptQueued,
+  rollbackJobAccept,
+  recheckDispatchRing,
+  silenceRingForAcceptAttempt,
+} from "@/services/jobAssignmentAlert";
 import type { Job } from "@/types";
 
 const FILTERS = [
@@ -108,8 +114,12 @@ function JobsScreen() {
   const acceptOneMutation = useMutation({
     mutationFn: async (jobId: string) => {
       setAcceptingId(jobId);
+      // Mute the ring only while the attempt is in flight. Marking (and
+      // the dispatch auto-response) happens after the ERP confirms, or
+      // as an explicit QUEUED mark offline — never before, so a
+      // definitive failure can't leave a silenced ring + false Accepted.
+      const snapshot = await silenceRingForAcceptAttempt();
       try {
-        await markJobAsAccepted(jobId, undefined, employee?.id);
         const result = await transitionJob(
           jobId,
           {
@@ -119,10 +129,15 @@ function JobsScreen() {
           },
           acceptKeyFor(jobId)
         );
-        await stopContinuousJobRing();
+        if (isQueuedOfflineResult(result)) {
+          await markJobAcceptQueued(jobId);
+        } else {
+          await markJobAsAccepted(jobId, undefined, employee?.id);
+        }
         return { jobId, result };
       } catch (err) {
         console.warn("[acceptOneMutation] error:", err);
+        await rollbackJobAccept(jobId, undefined, employee?.id, snapshot);
         throw err;
       }
     },
@@ -149,16 +164,33 @@ function JobsScreen() {
   const batchKeyRef = useRef<string | null>(null);
   const batchMutation = useMutation({
     mutationFn: async () => {
-      for (const id of selectedIds) {
-        await markJobAsAccepted(id, undefined, employee?.id);
-      }
-      let result: unknown;
-      if (employee?.id) {
+      if (!employee?.id) throw new Error("Sign in before accepting jobs.");
+      const ids = [...selectedIds];
+      const snapshot = await silenceRingForAcceptAttempt();
+      try {
         if (!batchKeyRef.current) batchKeyRef.current = newIdempotencyKey("batch-accept");
-        result = await batchAcceptJobs(selectedIds, employee.id, batchKeyRef.current);
+        const result = await batchAcceptJobs(ids, employee.id, batchKeyRef.current);
+        // Mark only on the ERP's answer: confirmed, or queued offline.
+        for (const id of ids) {
+          if (isQueuedOfflineResult(result)) {
+            await markJobAcceptQueued(id);
+          } else {
+            await markJobAsAccepted(id, undefined, employee.id);
+          }
+        }
+        return result;
+      } catch (err) {
+        for (const id of ids) {
+          await rollbackJobAccept(
+            id,
+            undefined,
+            undefined,
+            snapshot?.jobId === id ? snapshot : null
+          );
+        }
+        await recheckDispatchRing(employee.id);
+        throw err;
       }
-      await stopContinuousJobRing();
-      return result;
     },
     onSuccess: async (result) => {
       setSelectedIds([]);

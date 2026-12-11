@@ -27,7 +27,11 @@ import {
   isFaceNativeAvailable,
   plainFaceError,
 } from "@/services/face/onnxSessions";
-import { applyShiftState } from "@/services/telemetryService";
+import { applyShiftState, retryPendingTelemetryStop } from "@/services/telemetryService";
+import {
+  hydrateTelemetryStatus,
+  useTelemetryStatusStore,
+} from "@/services/telemetryStatus";
 import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
 import {
   fetchEnrollmentStatus,
@@ -51,6 +55,16 @@ function AttendanceScreen() {
   const setFaceHydrationError = useAuthStore((s) => s.setFaceHydrationError);
   const qc = useQueryClient();
   const { isOnline } = useNetworkStatus();
+  const telemetryState = useTelemetryStatusStore((s) => s.state);
+
+  // Audit fix 5(d): surface GPS tracking start/stop failure on the duty
+  // screen (dashboard shows the same banner). Hydrate the persisted
+  // stop-failed marker and retry an unconfirmed stop on mount.
+  useEffect(() => {
+    void hydrateTelemetryStatus()
+      .then(() => retryPendingTelemetryStop())
+      .catch(() => {});
+  }, []);
 
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   // Accuracy radius + mocked flag of the fix behind `coords` — sent to the
@@ -63,7 +77,6 @@ function AttendanceScreen() {
   const [showCamera, setShowCamera] = useState(false);
   const [targetPunchType, setTargetPunchType] = useState<"CHECK_IN" | "CHECK_OUT">("CHECK_IN");
   const [sessionZones, setSessionZones] = useState<GeofenceZone[] | null>(null);
-  const [matchAttempts, setMatchAttempts] = useState(0);
   const [showBackupVerification, setShowBackupVerification] = useState(false);
   const [backupPassword, setBackupPassword] = useState("");
   const [processingFace, setProcessingFace] = useState(false);
@@ -86,6 +99,35 @@ function AttendanceScreen() {
   } | null>(null);
 
   const captureTimestampRef = useRef<string | null>(null);
+  // Failed-attempt session: attempts persist across camera close/reopen
+  // and Cancel within the same PKT day + punch type (resetting on every
+  // reopen meant the counter never reached the password-backup cap).
+  // Reset on a recorded punch, a punch-type change, or a new PKT day.
+  const attemptsKeyRef = useRef<{ day: string; punchType: string } | null>(null);
+  const matchAttemptsRef = useRef(0);
+  // Explicit "Try face again" from the backup card: one camera round even
+  // though the cap is reached (a further failure reopens backup).
+  const forceFaceOnceRef = useRef(false);
+
+  const resetMatchAttempts = useCallback(() => {
+    matchAttemptsRef.current = 0;
+    attemptsKeyRef.current = null;
+  }, []);
+
+  /** Current failed-attempt count for this day/punch, resetting if stale. */
+  const currentMatchAttempts = useCallback(
+    (pType: "CHECK_IN" | "CHECK_OUT") => {
+      const day = pktTodayKey();
+      const key = attemptsKeyRef.current;
+      if (!key || key.day !== day || key.punchType !== pType) {
+        matchAttemptsRef.current = 0;
+        attemptsKeyRef.current = { day, punchType: pType };
+        return 0;
+      }
+      return matchAttemptsRef.current;
+    },
+    []
+  );
   const scoresRef = useRef<{ faceMatchScore: number; livenessScore: number; notes?: string }>({
     faceMatchScore: 0,
     livenessScore: 0,
@@ -284,6 +326,7 @@ function AttendanceScreen() {
         return;
       }
 
+      resetMatchAttempts();
       // The punch was recorded (accepted or accepted-but-flagged): location
       // tracking follows the shift — clock-in starts it, clock-out stops it.
       if (employee?.id) {
@@ -424,7 +467,22 @@ function AttendanceScreen() {
       coords && zones?.length ? findNearestZone(coords.lat, coords.lng, zones) : null;
 
     const proceed = () => {
-      setMatchAttempts(0);
+      // Attempts are NOT reset here — they persist across reopen/Cancel
+      // for this day + punch type (see attemptsKeyRef). Once the cap is
+      // reached, go straight to password backup instead of another
+      // camera round that can only fail the same way.
+      const forceFace = forceFaceOnceRef.current;
+      forceFaceOnceRef.current = false;
+      if (!forceFace && currentMatchAttempts(pType) >= FACE_THRESHOLDS.maxMatchRetries) {
+        setShowCamera(false);
+        setShowBackupVerification(true);
+        setLastResultBanner({
+          kind: "error",
+          title: "Face didn't match",
+          detail: "Use your work password for backup verification. You must be online.",
+        });
+        return;
+      }
       setShowBackupVerification(false);
       setShowCamera(true);
     };
@@ -460,79 +518,78 @@ function AttendanceScreen() {
     proceed();
   }
 
-  async function onFaceCaptured(uri: string, face: DetectedFace) {
+  async function onFaceCaptured(
+    uri: string,
+    face: DetectedFace,
+    challenge: string | null
+  ) {
     if (!enrolledRef.current) return;
     setProcessingFace(true);
     // Hardening C15/C8: stamp the capture instant (server-anchored) NOW —
     // the punch payload files exactly this moment, not the later submit.
     captureTimestampRef.current = serverNow().toISOString();
+
+    // Every evaluation failure closes the camera (it previously stayed
+    // mounted with the shutter locked and Capture stuck on "Working…",
+    // so "Try again" pointed at a dead camera) and counts toward the
+    // attempt cap. At the cap, password backup opens instead of another
+    // retry — no failure mode is a dead end.
+    const registerFailure = (title: string, detail: string) => {
+      const next = currentMatchAttempts(targetPunchType) + 1;
+      matchAttemptsRef.current = next;
+      setShowCamera(false);
+      if (next >= FACE_THRESHOLDS.maxMatchRetries) {
+        setShowBackupVerification(true);
+        logFaceScores({ outcome: "password_fallback" });
+        setLastResultBanner({
+          kind: "error",
+          title,
+          detail: `${detail} Use your work password for backup verification below. You must be online.`,
+        });
+      } else {
+        setLastResultBanner({
+          kind: "error",
+          title,
+          detail: `${detail} (${next}/${FACE_THRESHOLDS.maxMatchRetries})`,
+        });
+      }
+    };
+
     try {
       const result = await evaluateCheckInFace({
         photoUri: uri,
         face,
         enrolledEmbedding: enrolledRef.current,
-        challengeOk: true,
+        // The camera only captures after the blink challenge passes;
+        // pass that fact through instead of hardcoding it.
+        challengeOk: challenge === "blink",
       });
 
       if (!result.ok) {
-        if (result.reason === "spoof") {
-          setLastResultBanner({
-            kind: "error",
-            title: "Couldn’t verify live face",
-            detail: result.message,
-          });
-          return;
-        }
-        if (result.reason === "quality") {
-          setLastResultBanner({
-            kind: "error",
-            title: "Photo unclear",
-            detail: result.message,
-          });
-          return;
-        }
         if (result.reason === "models") {
+          // Face can't run on this install at all: plain banner +
+          // download (above) AND password backup, so the technician
+          // can still punch today instead of being stranded.
           setFaceUnavailable(true);
           setShowCamera(false);
-          Alert.alert("Face check unavailable", FACE_UNAVAILABLE_MESSAGE, [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Download latest app",
-              onPress: () => void Linking.openURL(APP_DOWNLOAD_URL),
-            },
-          ]);
+          setShowBackupVerification(true);
+          setLastResultBanner({
+            kind: "error",
+            title: "Face check unavailable",
+            detail: `${FACE_UNAVAILABLE_MESSAGE} You can use your work password below for today.`,
+          });
           return;
         }
-        if (result.reason === "low_match") {
-          const next = matchAttempts + 1;
-          setMatchAttempts(next);
-          if (next > FACE_THRESHOLDS.maxMatchRetries) {
-            setShowCamera(false);
-            setShowBackupVerification(true);
-            logFaceScores({
-              outcome: "password_fallback",
-              cosine: result.faceMatchScore,
-              liveness: result.livenessScore,
-            });
-            setLastResultBanner({
-              kind: "error",
-              title: "Face didn’t match",
-              detail: "Use your work password for backup verification. You must be online.",
-            });
-          } else {
-            setLastResultBanner({
-              kind: "error",
-              title: "Try again",
-              detail: `${result.message} (${next}/${FACE_THRESHOLDS.maxMatchRetries})`,
-            });
-          }
-          return;
-        }
-        setLastResultBanner({
-          kind: "error",
-          title: "Face check failed",
-          detail: result.message,
-        });
+        registerFailure(
+          result.reason === "spoof"
+            ? "Couldn't verify live face"
+            : result.reason === "quality"
+              ? "Photo unclear"
+              : result.reason === "low_match"
+                ? "Face didn't match"
+                : "Face check failed",
+          result.message
+        );
         return;
       }
 
@@ -546,6 +603,19 @@ function AttendanceScreen() {
     } finally {
       setProcessingFace(false);
     }
+  }
+
+  /** Password escape from any camera dead end (blink timeout, permission,
+   * no camera, detector/camera error). */
+  function usePasswordInstead() {
+    setShowCamera(false);
+    setShowBackupVerification(true);
+    logFaceScores({ outcome: "password_fallback_escape" });
+    setLastResultBanner({
+      kind: "error",
+      title: "Backup verification",
+      detail: "Use your work password below. You must be online — the office may review this punch.",
+    });
   }
 
   async function submitCorrectionRequest() {
@@ -697,6 +767,22 @@ function AttendanceScreen() {
         />
       )}
 
+      {telemetryState === "stop-failed" && (
+        <InlineBanner
+          title="Location tracking may still be on"
+          detail="You are off shift, but this phone couldn't confirm that location tracking stopped. If this message stays, please tell the office."
+          tone="error"
+        />
+      )}
+
+      {telemetryState === "start-failed" && (
+        <InlineBanner
+          title="Location tracking couldn't start"
+          detail="If you are on shift, your location isn't being recorded — please tell the office."
+          tone="error"
+        />
+      )}
+
       {faceUnavailable && (
         <>
           <InlineBanner
@@ -707,8 +793,19 @@ function AttendanceScreen() {
           <Button
             title="Download the latest app"
             onPress={() => void Linking.openURL(APP_DOWNLOAD_URL)}
-            style={{ marginBottom: space.lg }}
+            style={{ marginBottom: space.sm }}
           />
+          {!showBackupVerification && (
+            <Button
+              title="Use work password instead"
+              variant="secondary"
+              onPress={() => {
+                setTargetPunchType(isCheckedIn ? "CHECK_OUT" : "CHECK_IN");
+                usePasswordInstead();
+              }}
+              style={{ marginBottom: space.lg }}
+            />
+          )}
         </>
       )}
 
@@ -821,7 +918,10 @@ function AttendanceScreen() {
             busy={processingFace || mutation.isPending}
             captureLabel={targetPunchType === "CHECK_OUT" ? "Verify & Check Out" : "Verify & Check In"}
             onCancel={() => setShowCamera(false)}
-            onCaptured={({ uri, face }) => void onFaceCaptured(uri, face)}
+            onUsePassword={usePasswordInstead}
+            onCaptured={({ uri, face, challenge }) =>
+              void onFaceCaptured(uri, face, challenge)
+            }
           />
         </View>
       ) : showBackupVerification ? (
@@ -856,6 +956,31 @@ function AttendanceScreen() {
             loading={mutation.isPending}
             disabled={!isOnline}
             onPress={submitBackupVerification}
+          />
+          <Button
+            title="Try face again"
+            variant="secondary"
+            disabled={mutation.isPending}
+            onPress={() => {
+              setShowBackupVerification(false);
+              setBackupPassword("");
+              setLastResultBanner(null);
+              forceFaceOnceRef.current = true;
+              void openCameraFlow(targetPunchType);
+            }}
+            style={{ marginTop: space.sm }}
+          />
+          <Button
+            title="Cancel"
+            variant="ghost"
+            size="md"
+            disabled={mutation.isPending}
+            onPress={() => {
+              setShowBackupVerification(false);
+              setBackupPassword("");
+              setLastResultBanner(null);
+            }}
+            style={{ marginTop: space.sm }}
           />
         </Card>
       ) : (

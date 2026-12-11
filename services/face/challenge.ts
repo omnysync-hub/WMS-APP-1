@@ -104,11 +104,3 @@ export function hasEyeClassifications(samples: LandmarkSample[]): boolean {
     (s) => s.leftEyeOpenProb != null || s.rightEyeOpenProb != null
   );
 }
-
-export function latestEyeOpenLabel(samples: LandmarkSample[]): string | null {
-  for (let i = samples.length - 1; i >= 0; i--) {
-    const v = eyeOpenAvg(samples[i]);
-    if (v != null) return v.toFixed(2);
-  }
-  return null;
-}

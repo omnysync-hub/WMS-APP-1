@@ -30,13 +30,12 @@ export default function SwitchTenantScreen() {
       }
       const cleaned = safe;
       if (cleaned !== ERP_BASE_URL) {
-        // Hardening C14: logout() wipes the offline queue unconditionally.
+        // Hardening C14: switching servers signs out and wipes the queue.
         // A technician mid-shift can carry a day of unsent work — never
         // destroy it silently from a settings screen. Block the switch
         // while anything is unsent; switching is only possible after an
-        // explicit "Discard and switch" confirmation. (The revocation
-        // path in api.ts keeps its unconditional wipe — that one is a
-        // security action, not a settings change.)
+        // explicit "Discard and switch" confirmation below, which is
+        // passed through so logout() does not ask a second time.
         const [pending, failed] = await Promise.all([getPendingCount(), getFailedCount()]);
         if (pending + failed > 0) {
           const proceed = await new Promise<boolean>((resolve) => {
@@ -57,7 +56,7 @@ export default function SwitchTenantScreen() {
           if (!proceed) return;
         }
         // Never carry a signed session to a different host.
-        await useAuthStore.getState().logout();
+        await useAuthStore.getState().logout({ queueDiscardConfirmed: true });
       }
       await SecureStore.setItemAsync("wms_api_url", cleaned);
       setErpBaseUrl(cleaned);

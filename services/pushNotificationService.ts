@@ -22,6 +22,28 @@ import {
 } from "@/services/jobAssignmentAlert";
 import { setPushStatus } from "@/services/jobDispatchWatcher";
 
+/** Last recorded push-registration outcome (dashboard banner reads this). */
+export { getPushStatus } from "@/services/jobDispatchWatcher";
+export type { PushStatus } from "@/services/jobDispatchWatcher";
+
+/**
+ * Live OS notification-permission state for the dashboard banner. The
+ * recorded push status alone goes stale when a technician turns
+ * notifications off in phone settings after a successful registration —
+ * this check catches that. Returns null when the OS call itself fails
+ * (banner then relies on the recorded status only).
+ */
+export async function getPushPermissionState(): Promise<
+  "granted" | "denied" | "undetermined" | null
+> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status;
+  } catch {
+    return null;
+  }
+}
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -59,7 +81,30 @@ export async function ensureAndroidChannels() {
   }
 }
 
+/**
+ * Register for cloud push and record the outcome in the push status
+ * (services/jobDispatchWatcher), which the dashboard banner reads.
+ *
+ * Audit fix 5(b/c): this NEVER throws. Channel setup and the permission
+ * calls used to be unguarded — a throw escaped into finishLogin (failing
+ * a successful sign-in) and left no status behind, so the failure was
+ * invisible. Every failure path now records ok:false for the banner.
+ */
 export async function registerForPushNotifications(employeeId: string) {
+  try {
+    return await registerForPushNotificationsInner(employeeId);
+  } catch (e) {
+    console.warn("[push] registration failed", e);
+    await setPushStatus({
+      ok: false,
+      detail: "Job alerts could not be set up on this phone.",
+      checkedAt: new Date().toISOString(),
+    }).catch(() => {});
+    return null;
+  }
+}
+
+async function registerForPushNotificationsInner(employeeId: string) {
   if (!Device.isDevice) {
     await setPushStatus({
       ok: false,

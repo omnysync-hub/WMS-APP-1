@@ -11,9 +11,14 @@ import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, Check, ArrowRight } from "lucide-react-native";
 import { useIncomingJobStore } from "@/store/incomingJobStore";
-import { stopContinuousJobRing, markJobAsAccepted } from "@/services/jobAssignmentAlert";
+import {
+  markJobAsAccepted,
+  markJobAcceptQueued,
+  respondOrQueueDispatch,
+  rollbackJobAccept,
+  silenceRingForAcceptAttempt,
+} from "@/services/jobAssignmentAlert";
 import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
-import { respondToRequest } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
@@ -39,13 +44,16 @@ export function IncomingJobRingBanner() {
     const jobId = incoming?.jobId;
     const requestId = incoming?.requestId;
 
+    // Mute the ring only while the attempt is in flight; marking and
+    // the dispatch response wait for the ERP's answer (or an explicit
+    // offline-queue write), so a definitive failure restores the ring
+    // instead of leaving a false "accepted" behind.
+    const snapshot = await silenceRingForAcceptAttempt();
     try {
-      // 1. Immediately stop ringtone, native audio & vibration, and record acceptance
-      await markJobAsAccepted(jobId, requestId, employee?.id);
-
       // Hardening C7: the accept carries an idempotency key so a retry
       // (or an offline-queue replay of the same tap) can't double-apply.
       let acceptResult: unknown;
+      let queued = false;
       if (jobId && employee?.id) {
         acceptResult = await transitionJob(
           jobId,
@@ -56,22 +64,33 @@ export function IncomingJobRingBanner() {
           },
           newIdempotencyKey("accept")
         );
-      }
-      if (requestId && employee?.id) {
-        await respondToRequest(requestId, {
+        if (isQueuedOfflineResult(acceptResult)) {
+          queued = true;
+          // Queued, not accepted: no cache write, no dispatch response
+          // yet — both happen when the queued accept lands on drain.
+          await markJobAcceptQueued(jobId, requestId);
+        } else {
+          // Confirmed: mark + auto-respond to pending dispatch
+          // requests (queued for retry if that response fails).
+          await markJobAsAccepted(jobId, requestId, employee.id);
+        }
+      } else if (requestId && employee?.id) {
+        // Request-only dispatch: respond, or queue the response offline.
+        const outcome = await respondOrQueueDispatch(requestId, {
           employeeId: employee.id,
           actionStatus: "accepted",
           notes: "En route",
           etaMinutes: 15,
         });
+        queued = outcome === "queued";
+        if (!queued) await markJobAsAccepted(undefined, requestId, employee.id);
       }
 
-      await stopContinuousJobRing();
       void haptic.success();
       // Hardening C6: if the accept never reached the ERP it is QUEUED,
       // not accepted — the toast must say so (the alarm still silences:
       // the technician has taken the job, and the queue will deliver).
-      if (isQueuedOfflineResult(acceptResult)) {
+      if (queued) {
         toast("Accept queued on this phone — not sent yet. It'll send when you're back online.", "error");
       } else {
         toast("Job accepted! Alarm silenced.", "success");
@@ -88,6 +107,9 @@ export function IncomingJobRingBanner() {
         }
       }
     } catch (err: unknown) {
+      // Definitive failure: un-mark, restore cache + ring (verified
+      // against the ERP by the watcher re-check inside rollback).
+      await rollbackJobAccept(jobId, requestId, employee?.id, snapshot);
       void haptic.error();
       const msg = err instanceof Error ? err.message : "Could not accept job";
       toast(msg, "error");

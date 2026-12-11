@@ -65,21 +65,32 @@ function decryptUtf8(key: Uint8Array, cipherHex: string): string {
   return aesjs.utils.utf8.fromBytes(aesCtr.decrypt(encryptedBytes));
 }
 
-/** Cache enrolled embedding on-device (encrypted at rest). */
+/**
+ * Cache enrolled embedding on-device (encrypted at rest). BEST-EFFORT:
+ * persistence failures (SecureStore/keystore/file) are logged, never
+ * thrown — the server holds the template and hydrate re-downloads it, so
+ * a cache write failure must never turn a successful enrollment save
+ * into a reported failure. The in-memory copy is set first and always
+ * works for this process.
+ */
 export async function cacheEnrollmentEmbedding(
   employeeId: string,
   embedding: number[]
 ) {
   assertEmbeddingDim(embedding);
   memoryCache.set(employeeId, embedding);
-  const json = JSON.stringify(embedding);
-  const key = await getOrCreateAesKey(employeeId);
-  const cipherHex = encryptUtf8(key, json);
-  await FileSystem.writeAsStringAsync(cipherPath(employeeId), cipherHex, {
-    encoding: FileSystem.EncodingType.UTF8,
-  });
-  // Drop legacy plaintext SecureStore entry if present
-  await SecureStore.deleteItemAsync(legacyKeyFor(employeeId)).catch(() => {});
+  try {
+    const json = JSON.stringify(embedding);
+    const key = await getOrCreateAesKey(employeeId);
+    const cipherHex = encryptUtf8(key, json);
+    await FileSystem.writeAsStringAsync(cipherPath(employeeId), cipherHex, {
+      encoding: FileSystem.EncodingType.UTF8,
+    });
+    // Drop legacy plaintext SecureStore entry if present
+    await SecureStore.deleteItemAsync(legacyKeyFor(employeeId)).catch(() => {});
+  } catch (e) {
+    console.warn("[face] embedding cache write failed (best-effort):", e);
+  }
 }
 
 export async function getCachedEnrollmentEmbedding(

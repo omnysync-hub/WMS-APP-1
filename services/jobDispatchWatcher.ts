@@ -13,6 +13,7 @@ import {
   markJobAsAccepted,
   isJobAccepted,
   isRequestAccepted,
+  loadQueuedAccepts,
 } from "@/services/jobAssignmentAlert";
 import type { DispatchRequest, Job } from "@/types";
 
@@ -92,18 +93,44 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
     fetchRequests(employeeId),
     fetchJobs(employeeId),
   ]);
+  // A failed fetch is UNKNOWN state, never "everything is accepted": it
+  // must not stop an active ring, seed the alerted set, or mark jobs
+  // accepted. fetchJobs also falls back to the SQLite cache offline —
+  // cache-served data may START/keep a ring (stale Assigned is safer than
+  // silence) but may never stop one or confirm an accept.
+  const requestsOk = requestsResult.status === "fulfilled";
+  let jobsLive = jobsResult.status === "fulfilled";
+  if (jobsLive) {
+    const { useSyncStore } = await import("@/store/syncStore");
+    if (useSyncStore.getState().jobsCacheServedAt != null) jobsLive = false;
+  }
   const requests: DispatchRequest[] =
     requestsResult.status === "fulfilled" ? requestsResult.value.requests : [];
   const jobs: Job[] = jobsResult.status === "fulfilled" ? jobsResult.value : [];
 
-  // Auto-record all non-assigned jobs as accepted
-  for (const j of jobs) {
-    if (j.status !== "Assigned") {
-      void markJobAsAccepted(j.id);
+  // Queued (offline, unconfirmed) accepts suppress re-ringing across app
+  // restarts; dead-lettered accepts are excluded so they ring again.
+  await loadQueuedAccepts();
+
+  // Record confirmed-accepted jobs from LIVE data only. Cancelled /
+  // reassigned-away jobs are not "accepted" — marking them would suppress
+  // the ring forever if the same job is later assigned back.
+  if (jobsLive) {
+    for (const j of jobs) {
+      if (
+        j.status !== "Assigned" &&
+        j.status !== "Cancelled" &&
+        j.status !== "TechnicianReassigned"
+      ) {
+        void markJobAsAccepted(j.id, undefined, undefined, {
+          observedStatus: j.status,
+        });
+      }
     }
   }
 
-  // Find unaccepted jobs assigned to this technician
+  // Find unaccepted jobs assigned to this technician (queued accepts count
+  // as taken — isJobAccepted covers confirmed + queued).
   const unacceptedJobs = jobs.filter(
     (j) =>
       j.status === "Assigned" &&
@@ -117,12 +144,30 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
     if (isRequestAccepted(r.id)) return false;
 
     const linkedJobId = payloadJobId(r);
-    if (linkedJobId) {
-      if (isJobAccepted(linkedJobId)) return false;
-      if (jobs.some((j) => j.id === linkedJobId && j.status !== "Assigned")) {
-        void markJobAsAccepted(linkedJobId, r.id, employeeId);
+    if (linkedJobId && jobsLive) {
+      const linked = jobs.find((j) => j.id === linkedJobId);
+      if (linked && linked.status !== "Assigned") {
+        if (
+          linked.status === "Cancelled" ||
+          linked.status === "TechnicianReassigned" ||
+          !isJobVisibleToTechnician(linked, employeeId)
+        ) {
+          // Job is gone from this technician: don't ring, and never
+          // auto-respond "accepted" for a job he doesn't hold.
+          return false;
+        }
+        // Job already past Assigned on the ERP but the dispatch request
+        // is still pending: (re)try the auto-response. This runs even
+        // if the job is already marked accepted, so a previously failed
+        // auto-response is retried until the request leaves pending.
+        void markJobAsAccepted(linkedJobId, r.id, employeeId, {
+          observedStatus: linked.status,
+        });
         return false;
       }
+      if (isJobAccepted(linkedJobId)) return false;
+    } else if (linkedJobId && isJobAccepted(linkedJobId)) {
+      return false;
     }
 
     return (
@@ -165,12 +210,18 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
         body: copy.body,
       });
     }
-  } else {
-    // If everything is accepted, silence the continuous ringtone and dismiss all notifications!
+  } else if (requestsOk && jobsLive) {
+    // Only a SUCCESSFUL live fetch of both lists showing nothing
+    // unaccepted may silence the ring. Any fetch failure above leaves an
+    // active ring untouched.
     await stopContinuousJobRing();
   }
 
-  // 2. Handle one-time alerts (parts issued, discounts approved/rejected)
+  // 2. Handle one-time alerts (parts issued, discounts approved/rejected).
+  // Without a successful requests fetch there is nothing truthful to seed
+  // or alert on — leave the alerted set untouched for the next tick.
+  if (!requestsOk) return hasUnaccepted ? 1 : 0;
+
   const alerted = await loadIds();
   const seeded = (await SecureStore.getItemAsync(KEY_SEEDED)) === "1";
 
@@ -204,11 +255,16 @@ export async function checkAndAlertNewDispatches(employeeId: string): Promise<nu
       r.priority === "high" ||
       r.priority === "urgent"
     ) {
-      await alertUrgent(copy.title, copy.body, {
+      const delivered = await alertUrgent(copy.title, copy.body, {
         type: r.type,
         jobId: payloadJobId(r),
         requestId: r.id,
       });
+      if (!delivered) {
+        // Not delivered: leave it un-alerted so the next tick retries
+        // instead of the alert being silently swallowed forever.
+        continue;
+      }
       rung += 1;
     }
 

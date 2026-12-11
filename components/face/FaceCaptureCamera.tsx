@@ -8,7 +8,7 @@
  * status re-render tears down ImageCapture → "Camera is closed".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 import {
   Camera,
   CommonResolutions,
@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/Button";
 import { colors } from "@/constants/theme";
 import type { DetectedFace } from "@/services/face/pipeline";
 import {
-  latestEyeOpenLabel,
   verifyChallenge,
   type ChallengeKind,
   type LandmarkSample,
@@ -46,9 +45,25 @@ type Props = {
   /** Blink once before hold (check-in). Off for enroll — smooth + ONNX covers spoof. */
   enableBlinkChallenge?: boolean;
   captureLabel?: string;
+  /**
+   * Escape hatch (check-in only): abandon face capture for work-password
+   * backup verification. Shown when the blink challenge times out and on
+   * camera/permission/detector dead ends, so no state traps the user.
+   */
+  onUsePassword?: () => void;
 };
 
 const HOLD_MS = 550;
+/**
+ * Blink challenge cap: ML Kit eye classification never fires on some
+ * cheap phones / in some light, and an uncapped challenge is an infinite
+ * dead end. After this long without a detected blink, offer the
+ * password escape (check-in) or a fresh re-arm.
+ */
+const BLINK_TIMEOUT_MS = 20_000;
+/** Consecutive detector errors (no successful detection between) before
+ * the detector-error overlay with Cancel/retry replaces the preview. */
+const DETECTOR_ERROR_LIMIT = 3;
 /** Pause after each shot so the user sees feedback before the next auto-shutter. */
 const BETWEEN_SHOT_MS = 700;
 const CAPTURE_SETTINGS = { flashMode: "off" as const, enableShutterSound: false };
@@ -115,10 +130,11 @@ export function FaceCaptureCamera({
   shotTotal = 1,
   enableBlinkChallenge,
   captureLabel,
+  onUsePassword,
 }: Props) {
   const wantBlink = enableBlinkChallenge ?? mode === "checkin";
   const device = useCameraDevice("front");
-  const { hasPermission, requestPermission } = useCameraPermission();
+  const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
   const photoOutput = usePhotoOutput({
     // Cap the capture at ~0.8MP. With no target the sensor default is up to
     // 12MP, and the face pipeline then JPEG-decodes that full frame in pure
@@ -152,7 +168,10 @@ export function FaceCaptureCamera({
   const [status, setStatus] = useState(poseHint(shotIndex, shotTotal));
   const [phase, setPhase] = useState<"seek" | "blink" | "hold" | "done">("seek");
   const [capturing, setCapturing] = useState(false);
-  const [eyeLabel, setEyeLabel] = useState<string | null>(null);
+  const [blinkTimedOut, setBlinkTimedOut] = useState(false);
+  const [blinkAttempt, setBlinkAttempt] = useState(0);
+  const [detectorError, setDetectorError] = useState(false);
+  const detectorErrorsRef = useRef(0);
   // Hardening A9: camera failures must be VISIBLE in production — the old
   // onError handlers only logged in __DEV__, so a busy/dead camera on a
   // cheap phone showed a frozen preview and a Capture button that never
@@ -173,8 +192,15 @@ export function FaceCaptureCamera({
           if (__DEV__) console.warn("[face] detect", err);
           // Hardening A9: surface detector failures in all builds —
           // setStatusSafe dedupes, so a repeatedly failing detector
-          // doesn't thrash state.
-          setStatusSafe("Face detection hiccup — hold still");
+          // doesn't thrash state. Repeated failures with no successful
+          // detection between them escalate to an overlay with
+          // Try again / Cancel / password escape — never a silent hang.
+          detectorErrorsRef.current += 1;
+          if (detectorErrorsRef.current >= DETECTOR_ERROR_LIMIT) {
+            setDetectorError(true);
+          } else {
+            setStatusSafe("Face detection hiccup — hold still");
+          }
         },
       }),
     []
@@ -215,14 +241,34 @@ export function FaceCaptureCamera({
           ? `Photo ${shotIndex + 1} of ${shotTotal}: ${hint}`
           : hint
     );
-    setEyeLabel(null);
+    setBlinkTimedOut(false);
+    setDetectorError(false);
+    detectorErrorsRef.current = 0;
   }, [wantBlink, shotIndex, shotTotal]);
 
   useEffect(() => {
     // Hardening A8: requestPermission can reject on OEM builds — never
-    // leave it as an unhandled rejection.
-    if (!hasPermission) void requestPermission().catch(() => {});
-  }, [hasPermission, requestPermission]);
+    // leave it as an unhandled rejection. When permission is permanently
+    // denied the OS dialog can no longer be shown — the fallback below
+    // deep-links to Settings instead of re-requesting into the void.
+    if (!hasPermission && canRequestPermission) {
+      void requestPermission().catch(() => {});
+    }
+  }, [hasPermission, canRequestPermission, requestPermission]);
+
+  // Blink cap: if no blink is detected within the window, surface the
+  // escape instead of leaving the user blinking at a dead challenge.
+  useEffect(() => {
+    if (!wantBlink || blinkOk || busy) return;
+    const t = setTimeout(() => {
+      if (!blinkOkRef.current && !shutterLock.current) {
+        setBlinkTimedOut(true);
+        setStatusSafe("Blink not detected — try brighter light, or use your password");
+        logFaceScores({ outcome: "challenge_timeout", challenge: "blink" });
+      }
+    }, BLINK_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [wantBlink, blinkOk, busy, retryNonce, shotIndex, blinkAttempt]);
 
   useEffect(() => {
     return () => {
@@ -312,6 +358,7 @@ export function FaceCaptureCamera({
 
   const onFacesDetected = useCallback(
     (faces: Face[]) => {
+      detectorErrorsRef.current = 0;
       if (shutterLock.current || busy || phase === "done") return;
 
       if (faces.length !== 1) {
@@ -342,9 +389,6 @@ export function FaceCaptureCamera({
       });
       if (samplesRef.current.length > 36) samplesRef.current.shift();
 
-      const eye = latestEyeOpenLabel(samplesRef.current);
-      if (eye) setEyeLabel(eye);
-
       if (wantBlink && !blinkOkRef.current) {
         setPhase("blink");
         if (verifyChallenge("blink", samplesRef.current)) {
@@ -356,7 +400,8 @@ export function FaceCaptureCamera({
           setPhase("hold");
           logFaceScores({ outcome: "challenge_pass", challenge: "blink" });
         } else {
-          setStatusSafe(eye ? `Blink once  (eyes ${eye})` : "Blink once clearly");
+          // Plain wording only — never the raw eye-open probability.
+          setStatusSafe("Blink once clearly");
           return;
         }
       }
@@ -382,8 +427,27 @@ export function FaceCaptureCamera({
   if (!hasPermission) {
     return (
       <View style={styles.fallback}>
-        <Text style={styles.text}>Camera permission required</Text>
-        <Button title="Allow camera" onPress={() => void requestPermission().catch(() => {})} />
+        <Text style={styles.text}>
+          {canRequestPermission
+            ? "Camera permission required"
+            : "Camera permission is off for this app. Turn it on in Settings, then come back."}
+        </Text>
+        {canRequestPermission ? (
+          <Button title="Allow camera" onPress={() => void requestPermission().catch(() => {})} />
+        ) : (
+          <Button title="Open Settings" onPress={() => void Linking.openSettings()} />
+        )}
+        {!!onUsePassword && (
+          <Button
+            title="Use work password instead"
+            variant="secondary"
+            onPress={onUsePassword}
+            style={{ marginTop: 8 }}
+          />
+        )}
+        {!!onCancel && (
+          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+        )}
       </View>
     );
   }
@@ -391,7 +455,27 @@ export function FaceCaptureCamera({
   if (!device) {
     return (
       <View style={styles.fallback}>
-        <Text style={styles.text}>No front camera found</Text>
+        <Text style={styles.text}>
+          No front camera found on this phone. If this keeps happening, restart the app.
+        </Text>
+        <Button
+          title="Try again"
+          onPress={() => {
+            setRetryNonce((n) => n + 1);
+            armSession();
+          }}
+        />
+        {!!onUsePassword && (
+          <Button
+            title="Use work password instead"
+            variant="secondary"
+            onPress={onUsePassword}
+            style={{ marginTop: 8 }}
+          />
+        )}
+        {!!onCancel && (
+          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+        )}
       </View>
     );
   }
@@ -451,6 +535,44 @@ export function FaceCaptureCamera({
             }}
             style={{ marginTop: 12 }}
           />
+          {!!onUsePassword && (
+            <Button
+              title="Use work password instead"
+              variant="secondary"
+              onPress={onUsePassword}
+              style={{ marginTop: 8 }}
+            />
+          )}
+          {!!onCancel && (
+            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          )}
+        </View>
+      )}
+      {detectorError && !cameraError && (
+        <View style={styles.errorOverlay}>
+          <Text style={styles.hint}>Face detection isn't working</Text>
+          <Text style={styles.meta}>
+            The camera can't read faces right now. Try again in brighter light.
+          </Text>
+          <Button
+            title="Try again"
+            onPress={() => {
+              setDetectorError(false);
+              detectorErrorsRef.current = 0;
+              sessionReady.current = false;
+              setRetryNonce((n) => n + 1);
+              armSession();
+            }}
+            style={{ marginTop: 12 }}
+          />
+          {!!onUsePassword && (
+            <Button
+              title="Use work password instead"
+              variant="secondary"
+              onPress={onUsePassword}
+              style={{ marginTop: 8 }}
+            />
+          )}
           {!!onCancel && (
             <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
           )}
@@ -467,7 +589,6 @@ export function FaceCaptureCamera({
             : mode === "checkin"
               ? "Check-in"
               : "Enroll"}
-          {eyeLabel ? ` · eyes ${eyeLabel}` : ""}
           {blinkOk && wantBlink ? " · blink ✓" : ""}
         </Text>
 
@@ -479,6 +600,29 @@ export function FaceCaptureCamera({
           onPress={() => void takePhoto()}
           style={{ marginTop: 12 }}
         />
+        {blinkTimedOut && !blinkOk && (
+          <>
+            {!!onUsePassword && (
+              <Button
+                title="Use work password instead"
+                variant="secondary"
+                onPress={onUsePassword}
+                style={{ marginTop: 8 }}
+              />
+            )}
+            <Button
+              title="Try blink again"
+              variant="secondary"
+              onPress={() => {
+                samplesRef.current = [];
+                setBlinkTimedOut(false);
+                setBlinkAttempt((n) => n + 1);
+                setStatusSafe("Blink once, then hold still");
+              }}
+              style={{ marginTop: 8 }}
+            />
+          </>
+        )}
         {!!onCancel && (
           <Button testID="face-cancel" title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
         )}
@@ -535,7 +679,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   fallback: {
-    height: 200,
+    minHeight: 200,
     justifyContent: "center",
     padding: 16,
     backgroundColor: colors.surface,

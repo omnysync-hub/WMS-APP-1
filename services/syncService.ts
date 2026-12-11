@@ -145,6 +145,44 @@ export async function processSyncQueue() {
       [ownerId, ownerId]
     );
 
+    const landedAcceptJobIds: string[] = [];
+    const landedAcceptRequestIds: string[] = [];
+    const deadLetteredAccepts: Array<{
+      jobId?: string;
+      requestId?: string;
+    }> = [];
+    const noteAcceptOutcome = (
+      row: PendingRow,
+      payload: Record<string, unknown> | null,
+      outcome: "landed" | "dead"
+    ) => {
+      const jobIds: string[] = [];
+      let requestId: string | undefined;
+      if (payload?.action === "accept") {
+        const m = row.endpoint.match(/\/api\/jobs\/([^/?]+)/);
+        if (m) jobIds.push(decodeURIComponent(m[1]));
+      } else if (payload?.action === "batch_accept" && Array.isArray(payload.jobIds)) {
+        for (const id of payload.jobIds) {
+          if (typeof id === "string" && id) jobIds.push(id);
+        }
+      } else if (
+        payload?.actionStatus === "accepted" &&
+        row.endpoint.includes("/api/mobile/requests/")
+      ) {
+        const m = row.endpoint.match(
+          /\/api\/mobile\/requests\/([^/?]+)\/respond/
+        );
+        if (m) requestId = decodeURIComponent(m[1]);
+      }
+      if (outcome === "landed") {
+        landedAcceptJobIds.push(...jobIds);
+        if (requestId) landedAcceptRequestIds.push(requestId);
+      } else {
+        for (const jobId of jobIds) deadLetteredAccepts.push({ jobId });
+        if (requestId) deadLetteredAccepts.push({ requestId });
+      }
+    };
+
     // Drain in passes until nothing due remains — a single capped batch
     // used to leave the rest of the queue waiting for the next NetInfo /
     // AppState trigger, which is why sync appeared to take forever.
@@ -253,6 +291,7 @@ export async function processSyncQueue() {
             validateStatus: (s) => s >= 200 && s < 300,
           });
           succeededIds.push(row.id);
+          noteAcceptOutcome(row, payload, "landed");
           progressed = true;
         } catch (error) {
           const status = axios.isAxiosError(error) ? error.response?.status : undefined;
@@ -286,6 +325,7 @@ export async function processSyncQueue() {
               dropIds.push(row.id);
             } else {
               deadLetterIds.push(row.id);
+              noteAcceptOutcome(row, payload, "dead");
             }
             progressed = true;
             continue;
@@ -347,6 +387,37 @@ export async function processSyncQueue() {
     setPendingCount(await getPendingCount());
     setFailedCount(await getFailedCount());
     setLastSyncedAt(Date.now());
+
+    // Job-accept honesty: a queued accept that LANDED is now confirmed
+    // (mark + dispatch auto-response); one that DEAD-LETTERED was
+    // definitively rejected, so un-mark it, restore the cache and let
+    // the watcher re-ring if the job is still this technician's.
+    // Dynamic imports: syncService must not statically cycle with the
+    // alert/watcher modules.
+    if (
+      landedAcceptJobIds.length > 0 ||
+      landedAcceptRequestIds.length > 0 ||
+      deadLetteredAccepts.length > 0
+    ) {
+      try {
+        const { markJobAsAccepted, rollbackJobAccept, recheckDispatchRing } =
+          await import("@/services/jobAssignmentAlert");
+        for (const jobId of landedAcceptJobIds) {
+          await markJobAsAccepted(jobId, undefined, ownerId);
+        }
+        for (const requestId of landedAcceptRequestIds) {
+          await markJobAsAccepted(undefined, requestId, ownerId);
+        }
+        for (const dead of deadLetteredAccepts) {
+          await rollbackJobAccept(dead.jobId, dead.requestId);
+        }
+        if (deadLetteredAccepts.length > 0) {
+          await recheckDispatchRing(ownerId);
+        }
+      } catch (hookErr) {
+        console.warn("[sync] accept outcome hook failed", hookErr);
+      }
+    }
   } catch (error) {
     // Hardening A2: every caller fires this with `void` (AppState, NetInfo,
     // apiRequest) — a rejection escaping the old try/finally became an
