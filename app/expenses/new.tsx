@@ -469,7 +469,7 @@ export default function NewExpenseScreen() {
                 backgroundColor: colors.primaryMuted,
               }}
             >
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
                 Your bike: {assignedBike.registration ?? assignedBike.name}
                 {assignedBike.registration && assignedBike.name && assignedBike.name.toUpperCase() !== assignedBike.registration.toUpperCase()
                   ? ` · ${assignedBike.name}`

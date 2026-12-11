@@ -77,7 +77,7 @@ export function JobQuickAction({
             style={{
               color: "rgba(255,255,255,0.78)",
               marginTop: 2,
-              fontSize: 13,
+              fontSize: 14,
               lineHeight: 18,
               fontWeight: "600",
             }}

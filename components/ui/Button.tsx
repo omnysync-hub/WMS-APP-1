@@ -82,7 +82,7 @@ export function Button({
             style={{
               color: colors.text,
               fontWeight: "800",
-              fontSize: isLg ? 17 : 15,
+              fontSize: isLg ? 18 : 16,
             }}
           >
             {title}

@@ -63,10 +63,10 @@ export function LocationRevokedBanner() {
         padding: 14,
       }}
     >
-      <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 13 }}>
+      <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 14 }}>
         Location tracking off
       </Text>
-      <Text style={{ color: colors.textMuted, marginTop: 6, lineHeight: 19, fontSize: 13 }}>
+      <Text style={{ color: colors.textMuted, marginTop: 6, lineHeight: 19, fontSize: 14 }}>
         Attendance geofencing and live dispatch need background location. Re-enable “Allow all the
         time” in Settings.
       </Text>
@@ -81,7 +81,7 @@ export function LocationRevokedBanner() {
           borderRadius: 10,
         }}
       >
-        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>Open Settings</Text>
+        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Open Settings</Text>
       </Pressable>
     </View>
   );

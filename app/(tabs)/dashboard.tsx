@@ -192,7 +192,7 @@ function DashboardScreen() {
             <Text style={{ color: colors.text, fontWeight: "900", fontSize: 15, letterSpacing: 0.5 }}>
               WORKMAN SERVICES
             </Text>
-            <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "600" }}>
+            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
               Field Operations
             </Text>
           </View>
@@ -205,7 +205,7 @@ function DashboardScreen() {
         >
           <Bell size={18} color="#fff" />
           {unread > 0 ? (
-            <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>{unread}</Text>
+            <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>{unread}</Text>
           ) : null}
         </Pressable>
       </View>
@@ -372,14 +372,14 @@ function DashboardScreen() {
               </Card>
             </View>
           </View>
-          <Text style={{ color: colors.textDim, fontSize: 11, lineHeight: 16, marginTop: 8 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
+          <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 16, marginTop: 8 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
 
           <Pressable onPress={() => router.push("/(tabs)")} style={primaryLink}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Briefcase size={22} color="#fff" />
               <View>
                 <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>Open all jobs</Text>
-                <Text style={{ color: "#D1FAE5", fontSize: 12, marginTop: 2 }}>{summary.active.length} active jobs</Text>
+                <Text style={{ color: "#D1FAE5", fontSize: 13, marginTop: 2 }}>{summary.active.length} active jobs</Text>
               </View>
             </View>
             <ChevronRight size={22} color="#fff" />

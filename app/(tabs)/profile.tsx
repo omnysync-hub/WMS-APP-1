@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { refreshProfile } from "@/services/authService";
 import { fetchEnrollmentStatus } from "@/services/face/enrollmentService";
 import { useAuthStore } from "@/store/authStore";
@@ -39,21 +40,21 @@ export default function ProfileScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
     >
-      <Text style={{ color: colors.text, fontSize: 22, fontWeight: "800" }}>Profile</Text>
+      <ScreenHeader title="Profile" subtitle="Your details and face setup." />
 
-      <Card style={{ marginTop: 14 }}>
-        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>{emp?.name}</Text>
+      <Card>
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{emp?.name}</Text>
         <Text style={{ color: colors.primary, marginTop: 4, fontWeight: "600" }}>{humanizeRole(emp?.role)}</Text>
         <Text style={{ color: colors.textMuted, marginTop: 8 }}>
           {emp?.designation ?? "—"} · {emp?.department ?? "—"}
         </Text>
         {emp?.phone || emp?.email ? (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 12 }}>
+          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }}>
             {[emp.phone, emp.email].filter(Boolean).join(" · ")}
           </Text>
         ) : null}
         {emp?.employmentType ? (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 12 }}>
+          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }}>
             {humanizeRole(emp.employmentType)}
           </Text>
         ) : null}
@@ -65,9 +66,9 @@ export default function ProfileScreen() {
           the existing enrollment screen + API and replaces the template;
           it requires this logged-in session (the enrollment API is
           self-scoped to the Bearer token's employee). */}
-      <Card style={{ marginTop: 14 }}>
-        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "800" }}>Face for attendance</Text>
-        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 13 }}>
+      <Card>
+        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>Face for attendance</Text>
+        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 15, lineHeight: 22 }}>
           {enrollment.isLoading
             ? "Checking your face setup…"
             : !enrollment.data?.faceEnrolled

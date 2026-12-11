@@ -57,14 +57,14 @@ const ClaimRow = memo(function ClaimRow({
           <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
           {expense.receiptUrls.length > 1 ? (
             <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
+              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
             </View>
           ) : null}
         </Pressable>
       ) : (
         <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
       )}
-      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 12, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
+      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 13, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
       <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
     </Card>
   );

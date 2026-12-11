@@ -321,7 +321,7 @@ function JobDetailScreen() {
               {job.jobNumber}
             </Text>
             {statusView.label === "Done" ? (
-              <Text style={{ color: colors.textMuted, marginTop: 4, fontSize: 13 }}>
+              <Text style={{ color: colors.textMuted, marginTop: 4, fontSize: 14 }}>
                 Finished on your side
               </Text>
             ) : null}
@@ -340,7 +340,7 @@ function JobDetailScreen() {
             <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
               This job was reassigned
             </Text>
-            <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 18 }}>
               Continue on the successor work order
               {successor ? ` ${successor.jobNumber}` : ""}.
             </Text>
@@ -363,7 +363,7 @@ function JobDetailScreen() {
             <Text
               style={{
                 color: colors.textDim,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: "800",
                 letterSpacing: 0.6,
               }}
@@ -371,7 +371,7 @@ function JobDetailScreen() {
               ASSIGNED TECHNICIANS
             </Text>
             {job.assignments!.map((a) => (
-              <Text key={a.id} style={{ color: colors.text, fontSize: 13 }}>
+              <Text key={a.id} style={{ color: colors.text, fontSize: 14 }}>
                 {(a.technician && a.technician.name) || a.technicianId}
                 {a.role === "primary" ? " · lead" : " · assistant"}
                 {a.status ? ` · ${a.status}` : ""}
@@ -419,7 +419,7 @@ function JobDetailScreen() {
                 SERVICES
               </Text>
             </View>
-            <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 18 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13, lineHeight: 18 }}>
               Billable services, tasks, and labor on this job.
             </Text>
           </View>
@@ -490,7 +490,7 @@ function JobDetailScreen() {
                 PARTS & MATERIALS
               </Text>
             </View>
-            <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 18 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13, lineHeight: 18 }}>
               Stock items and materials. Set how much you used and track line prices.
             </Text>
           </View>
@@ -570,7 +570,7 @@ function JobDetailScreen() {
                 style={{
                   color: colors.textDim,
                   fontWeight: "800",
-                  fontSize: 11,
+                  fontSize: 12,
                   letterSpacing: 0.8,
                   textTransform: "uppercase",
                 }}
@@ -594,29 +594,29 @@ function JobDetailScreen() {
             }}
           >
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>Services & Labor</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+              <Text style={{ color: colors.textMuted, fontSize: 14 }}>Services & Labor</Text>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
                 {formatMoney(billing.servicesTotal)}
               </Text>
             </View>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>Parts & Materials</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+              <Text style={{ color: colors.textMuted, fontSize: 14 }}>Parts & Materials</Text>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
                 {formatMoney(billing.materialsTotal)}
               </Text>
             </View>
             {billing.totalDiscount > 0 ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ color: "#FBBF24", fontSize: 13, fontWeight: "700" }}>Approved Discount</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 13 }}>
+                <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "700" }}>Approved Discount</Text>
+                <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                   - {formatMoney(billing.totalDiscount)}
                 </Text>
               </View>
             ) : null}
             {billing.taxAmount > 0 ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "700" }}>{billing.taxLabel}</Text>
-                <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>
+                <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "700" }}>{billing.taxLabel}</Text>
+                <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
                   {billing.taxInclusive ? "" : "+ "}{formatMoney(billing.taxAmount)}
                 </Text>
               </View>

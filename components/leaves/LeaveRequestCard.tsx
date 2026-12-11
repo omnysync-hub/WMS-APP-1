@@ -33,17 +33,17 @@ export const LeaveRequestCard = memo(function LeaveRequestCard({
     <Pressable onPress={onPress}>
       <Card style={{ marginBottom: 10 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", flex: 1 }}>
+          <Text style={{ color: colors.text, fontWeight: "800", flex: 1, fontSize: 16 }}>
             {typeName(request)}
           </Text>
           <StatusBadge label={request.status} />
         </View>
-        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 13 }}>
+        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 14 }}>
           {start} → {end}
           {request.daysCount != null ? ` · ${request.daysCount}d` : ""}
         </Text>
         {!!request.reason && (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 12 }} numberOfLines={2}>
+          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }} numberOfLines={2}>
             {request.reason}
           </Text>
         )}

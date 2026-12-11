@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Redirect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { fetchRequests } from "@/services/requestsService";
 import { useAuthStore } from "@/store/authStore";
@@ -126,12 +127,7 @@ export default function RequestsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
-      <Text style={{ color: colors.text, fontSize: 22, fontWeight: "800", marginBottom: 4 }}>
-        Alerts
-      </Text>
-      <Text style={{ color: colors.textMuted, marginBottom: 14 }}>
-        New jobs, parts ready, and discount updates
-      </Text>
+      <ScreenHeader title="Alerts" subtitle="New jobs, parts ready, and discount updates" />
 
       {query.isLoading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />

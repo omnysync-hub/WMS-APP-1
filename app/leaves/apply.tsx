@@ -152,7 +152,7 @@ export default function ApplyLeaveScreen() {
               backgroundColor: colors.surfaceElevated,
             }}
           >
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>{c}</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{c}</Text>
           </Pressable>
         ))}
       </View>

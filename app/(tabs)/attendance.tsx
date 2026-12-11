@@ -852,7 +852,7 @@ function AttendanceScreen() {
               </Text>
             </View>
 
-            <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 2 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14, marginTop: 2 }}>
               {isCheckedIn
                 ? `Available for dispatcher job assignment on ERP.`
                 : latestTodayPunch
@@ -875,7 +875,7 @@ function AttendanceScreen() {
             }}
           >
             <View>
-              <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "600", textTransform: "uppercase" }}>
+              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
                 Latest Punch
               </Text>
               <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
@@ -885,7 +885,7 @@ function AttendanceScreen() {
 
             {dutyHoursText && (
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "600", textTransform: "uppercase" }}>
+                <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
                   Hours on Duty
                 </Text>
                 <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
@@ -1036,7 +1036,7 @@ function AttendanceScreen() {
                 variant="ghost"
                 onPress={() => router.push("/enrollment")}
               />
-              <Text style={{ color: colors.textDim, fontSize: 12, textAlign: "center" }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, textAlign: "center" }}>
                 {enrollmentStatus.data?.allowFaceReenrollment
                   ? "Re-setup is unlocked — new photos will replace your saved face."
                   : "Re-setup needs an admin to unlock face re-registration for you in the software first — tap Re-setup face to see the details."}
@@ -1109,7 +1109,7 @@ function AttendanceScreen() {
                   marginBottom: space.md,
                 }}
               />
-              <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: space.md }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.md }}>
                 This sends a request for the office to review — it does not change your original punch.
                 {!ATTENDANCE_CORRECTION_ENABLED
                   ? " Correction requests are not switched on yet (the office system does not support them) — ask your manager to fix the punch in the software."

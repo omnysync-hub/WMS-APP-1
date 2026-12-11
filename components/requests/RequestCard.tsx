@@ -59,15 +59,15 @@ export const RequestCard = memo(function RequestCard({
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-            <Text style={{ color: colors.text, fontWeight: "800", flex: 1, fontSize: 15 }}>
+            <Text style={{ color: colors.text, fontWeight: "800", flex: 1, fontSize: 17, lineHeight: 22 }}>
               {copy.title}
             </Text>
             <StatusBadge label={friendlyPriority(request.priority)} tone={request.priority} />
           </View>
-          <Text style={{ color: colors.textMuted, marginTop: 8, fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ color: colors.textMuted, marginTop: 8, fontSize: 14, lineHeight: 19 }}>
             {copy.body}
           </Text>
-          <Text style={{ color: colors.textDim, marginTop: 8, fontSize: 11 }}>
+          <Text style={{ color: colors.textDim, marginTop: 8, fontSize: 12 }}>
             {sender} · {formatPktDateTime(request.createdAt)}
           </Text>
         </View>

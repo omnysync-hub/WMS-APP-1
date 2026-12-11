@@ -82,7 +82,7 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
             {p.name}
           </Text>
-          <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
             {p.sku ? `${p.sku} · ` : ""}
             {formatMoney(p.unitPrice)}
           </Text>
@@ -100,7 +100,7 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
           style={{
             color: isSelected ? "#FFFFFF" : colors.primary,
             fontWeight: "700",
-            fontSize: 12,
+            fontSize: 13,
           }}
         >
           {isSelected ? "Selected ✓" : "+ Add"}
@@ -343,7 +343,7 @@ export default function AddServicesModal() {
                 marginBottom: space.lg,
               }}
             >
-              <Text style={{ color: colors.textDim, fontSize: 13 }}>
+              <Text style={{ color: colors.textDim, fontSize: 14 }}>
                 Tap &ldquo;+ Add&rdquo; on any service above to include it in this job.
               </Text>
             </View>
@@ -382,7 +382,7 @@ export default function AddServicesModal() {
                 />
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "700", marginBottom: 4 }}>
+                    <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
                       Price (PKR)
                     </Text>
                     <TextInput
@@ -396,7 +396,7 @@ export default function AddServicesModal() {
                   </View>
 
                   <View style={{ width: 120 }}>
-                    <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "700", marginBottom: 4 }}>
+                    <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
                       Quantity
                     </Text>
                     <View
@@ -437,7 +437,7 @@ export default function AddServicesModal() {
                   </View>
                 </View>
 
-                <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                <Text style={{ color: colors.textMuted, fontSize: 13 }}>
                   {Number(row.quantity) > 0 ? Number(row.quantity) : "—"} unit(s) ·{" "}
                   {formatMoney(
                     (Math.max(0, Number(row.unitRate) || 0)) *

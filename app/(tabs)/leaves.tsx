@@ -2,12 +2,13 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } 
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react-native";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LeaveBalanceCard } from "@/components/leaves/LeaveBalanceCard";
 import { LeaveRequestCard } from "@/components/leaves/LeaveRequestCard";
 import { LeaveCalendar } from "@/components/leaves/LeaveCalendar";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
-import { colors } from "@/constants/theme";
+import { colors, type } from "@/constants/theme";
 import type { LeaveRequest } from "@/types";
 
 export default function LeavesScreen() {
@@ -37,12 +38,7 @@ export default function LeavesScreen() {
           />
         }
       >
-        <Text style={{ color: colors.text, fontSize: 22, fontWeight: "800" }}>
-          Leave Portal
-        </Text>
-        <Text style={{ color: colors.textMuted, marginBottom: 14 }}>
-          Balances, applications & holidays
-        </Text>
+        <ScreenHeader title="Leave Portal" subtitle="Balances, applications & holidays" />
 
         {query.isLoading ? (
           <ActivityIndicator color={colors.primary} />
@@ -66,7 +62,7 @@ export default function LeavesScreen() {
               />
             </View>
 
-            <Text style={{ color: colors.text, fontWeight: "700", marginTop: 22, marginBottom: 10 }}>
+            <Text style={{ color: colors.text, ...type.heading, marginTop: 24, marginBottom: 12 }}>
               Requests
             </Text>
             {requests.length === 0 ? (

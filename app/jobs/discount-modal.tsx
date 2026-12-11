@@ -218,9 +218,9 @@ export default function DiscountModal() {
                       {r.status === "pending" ? "Waiting for office" : r.status === "approved" ? "Approved" : r.status === "rejected" ? "Declined" : r.status}
                     </Text>
                   </View>
-                  <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>{r.reason}</Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 4 }}>{r.reason}</Text>
                   {r.decisionNote ? (
-                    <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>Office: {r.decisionNote}</Text>
+                    <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>Office: {r.decisionNote}</Text>
                   ) : null}
                 </View>
               ))}
@@ -307,9 +307,9 @@ export default function DiscountModal() {
                 style={[field, limitError ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
               />
               {limitError ? (
-                <Text style={{ color: colors.danger, fontSize: 12, fontWeight: "700" }}>⚠️ {limitError}</Text>
+                <Text style={{ color: colors.danger, fontSize: 13, fontWeight: "700" }}>⚠️ {limitError}</Text>
               ) : computed > 0 ? (
-                <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                <Text style={{ color: colors.textMuted, fontSize: 14 }}>
                   Discount {formatMoney(computed)} · amount due would be {formatMoney(Math.max(0, dueAfter))}
                 </Text>
               ) : null}

@@ -49,7 +49,7 @@ function LineCard({
             {line.title}
           </Text>
           {line.subtitle ? (
-            <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
               Added by {line.subtitle}
             </Text>
           ) : null}
@@ -77,7 +77,7 @@ function LineCard({
               }}
             >
               <Percent size={14} color="#FBBF24" />
-              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 13 }}>
+              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                 Get discount
               </Text>
             </Pressable>
@@ -123,8 +123,8 @@ function LineCard({
         }}
       >
         <View style={{ flex: 1.15, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 }}>UNIT PRICE</Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13, marginTop: 2 }}>
+          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>UNIT PRICE</Text>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
             {line.unitRate != null ? formatMoney(line.unitRate) : "—"}
           </Text>
         </View>
@@ -132,10 +132,10 @@ function LineCard({
         <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
 
         <View style={{ flex: 0.8, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 }}>
+          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>
             {line.isService ? "QTY" : "PLANNED"}
           </Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13, marginTop: 2 }}>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
             {line.isService ? (line.qtyActual ?? line.qtyPlanned ?? 1) : line.qtyPlanned}
             {line.unit ? ` ${line.unit}` : ""}
           </Text>
@@ -145,12 +145,12 @@ function LineCard({
           <>
             <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
             <View style={{ flex: 0.8, alignItems: "center" }}>
-              <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 }}>USED</Text>
+              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>USED</Text>
               <Text
                 style={{
                   color: currentActual > 0 ? colors.text : colors.textDim,
                   fontWeight: "800",
-                  fontSize: 13,
+                  fontSize: 14,
                   marginTop: 2,
                 }}
               >
@@ -164,8 +164,8 @@ function LineCard({
         <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
 
         <View style={{ flex: 1.25, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 }}>LINE TOTAL</Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13, marginTop: 2 }}>
+          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>LINE TOTAL</Text>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
             {formatMoney(line.lineTotal)}
           </Text>
         </View>
@@ -184,7 +184,7 @@ function LineCard({
         >
           {/* Service Rate Edit */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>Rate:</Text>
+            <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>Rate:</Text>
             <TextInput
               keyboardType="decimal-pad"
               value={String(line.unitRate ?? 0)}
@@ -210,7 +210,7 @@ function LineCard({
 
           {/* Service Quantity controls */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>Qty:</Text>
+            <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>Qty:</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Decrease service quantity"
@@ -296,8 +296,8 @@ function LineCard({
             }}
           >
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>Used Quantity</Text>
-              <Text style={{ color: colors.textDim, fontSize: 11, marginTop: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Used Quantity</Text>
+              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 1 }}>
                 {currentActual === 0
                   ? "None used yet · not billed"
                   : isLeftover
@@ -406,7 +406,7 @@ function LineCard({
                 <Text
                   style={{
                     color: currentActual === 0 ? colors.primary : colors.textDim,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: "700",
                   }}
                 >
@@ -433,7 +433,7 @@ function LineCard({
                 <Text
                   style={{
                     color: currentActual === line.qtyPlanned ? colors.primary : colors.textDim,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: "700",
                   }}
                 >
@@ -456,7 +456,7 @@ function LineCard({
             borderRadius: radius.sm,
           }}
         >
-          <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
+          <Text style={{ color: colors.success, fontSize: 13, fontWeight: "700" }}>
             ✓ Discount approved: {toPkrLabel(line.discountApproved)}
           </Text>
         </View>
@@ -471,7 +471,7 @@ function LineCard({
             borderRadius: radius.sm,
           }}
         >
-          <Text style={{ color: colors.high, fontSize: 12, fontWeight: "700" }}>
+          <Text style={{ color: colors.high, fontSize: 13, fontWeight: "700" }}>
             ⏳ Discount requested: {toPkrLabel(line.discountRequested)}
           </Text>
         </View>
@@ -504,7 +504,7 @@ export function InventoryList({
           alignItems: "center",
         }}
       >
-        <Text style={{ color: colors.textDim, fontSize: 13, textAlign: "center" }}>
+        <Text style={{ color: colors.textDim, fontSize: 14, textAlign: "center" }}>
           No stock or materials assigned to this job yet. Tap “Request inventory” to request parts from warehouse.
         </Text>
       </View>

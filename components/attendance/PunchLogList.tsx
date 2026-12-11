@@ -48,7 +48,7 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
             <Text
               style={{
                 color: checkOut ? "#F59E0B" : "#22C55E",
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: "700",
                 letterSpacing: 0.5,
               }}
@@ -58,7 +58,7 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
           </View>
           <StatusBadge label={statusLabel(item)} tone={statusTone(item)} />
         </View>
-        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+        <Text style={{ color: colors.textMuted, fontSize: 13 }}>
           {formatPktDate(when)} · {formatPktTime(when)}
         </Text>
       </View>
@@ -66,12 +66,12 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
         {zoneName}
       </Text>
       {!!item.flagReason && (
-        <Text style={{ color: colors.high, marginTop: 6, fontSize: 12 }}>
+        <Text style={{ color: colors.high, marginTop: 6, fontSize: 13 }}>
           {item.flagReason}
         </Text>
       )}
       {!!displayNotes && !item.flagReason && (
-        <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 12 }} numberOfLines={2}>
+        <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }} numberOfLines={2}>
           {displayNotes}
         </Text>
       )}

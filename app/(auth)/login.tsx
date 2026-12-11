@@ -270,7 +270,7 @@ export default function LoginScreen() {
           <Text
             style={{
               color: colors.primary,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: "900",
               letterSpacing: 1.8,
               textAlign: "center",
@@ -297,7 +297,7 @@ export default function LoginScreen() {
                 color: colors.danger,
                 marginTop: space.sm,
                 textAlign: "center",
-                fontSize: 13,
+                fontSize: 14,
               }}
             >
               Couldn't read your saved sign-in on this phone — please sign in again.

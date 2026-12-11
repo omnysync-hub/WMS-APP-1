@@ -273,7 +273,7 @@ export function LocationEnforcementGate() {
                 style={{
                   color: colors.danger,
                   fontWeight: "900",
-                  fontSize: 11,
+                  fontSize: 12,
                   letterSpacing: 0.8,
                 }}
               >
@@ -331,7 +331,7 @@ export function LocationEnforcementGate() {
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
                   Device GPS / Location
                 </Text>
-                <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                   {state.servicesEnabled
                     ? "Turned on in phone settings"
                     : "Turned OFF on device — GPS is required"}
@@ -354,14 +354,14 @@ export function LocationEnforcementGate() {
                 {state.servicesEnabled ? (
                   <>
                     <CheckCircle2 size={14} color={colors.success} />
-                    <Text style={{ color: colors.success, fontWeight: "800", fontSize: 12 }}>
+                    <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>
                       ON
                     </Text>
                   </>
                 ) : (
                   <>
                     <AlertTriangle size={14} color={colors.danger} />
-                    <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 12 }}>
+                    <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 13 }}>
                       OFF
                     </Text>
                   </>
@@ -386,7 +386,7 @@ export function LocationEnforcementGate() {
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
                   Location Permission
                 </Text>
-                <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                   {state.permissionGranted
                     ? "Allowed all the time — used only while you are on shift"
                     : state.foregroundGranted && !state.backgroundGranted
@@ -411,14 +411,14 @@ export function LocationEnforcementGate() {
                 {state.permissionGranted ? (
                   <>
                     <CheckCircle2 size={14} color={colors.success} />
-                    <Text style={{ color: colors.success, fontWeight: "800", fontSize: 12 }}>
+                    <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>
                       ALL TIME
                     </Text>
                   </>
                 ) : (
                   <>
                     <AlertTriangle size={14} color={colors.danger} />
-                    <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 12 }}>
+                    <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 13 }}>
                       {state.foregroundGranted && !state.backgroundGranted ? "NEEDS 'ALL TIME'" : "DENIED"}
                     </Text>
                   </>
@@ -455,13 +455,13 @@ export function LocationEnforcementGate() {
               ].map((line, i) => (
                 <Text
                   key={i}
-                  style={{ color: colors.textDim, fontSize: 13, lineHeight: 20, marginTop: i === 0 ? 0 : 4 }}
+                  style={{ color: colors.textDim, fontSize: 14, lineHeight: 20, marginTop: i === 0 ? 0 : 4 }}
                 >
                   {`${i + 1}. ${line}`}
                 </Text>
               ))}
               {backgroundViaSettings && Platform.OS === "android" && (
-                <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+                <Text style={{ color: colors.textDim, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
                   Android does not offer "Allow all the time" in the pop-up dialog — Settings is
                   the only place it can be switched on.
                 </Text>

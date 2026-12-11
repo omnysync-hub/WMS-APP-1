@@ -257,7 +257,7 @@ export default function MeterScreen() {
               <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
                 {Number(submitted.odometerKm ?? 0).toLocaleString()} km
               </Text>
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                 {formatPktTime(submitted.createdAt)} · Wrong reading? Ask a manager to correct it.
               </Text>
             </View>
@@ -273,7 +273,7 @@ export default function MeterScreen() {
               style={inputStyle}
             />
             {isMorning && carriedStart != null ? (
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: space.sm }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space.sm }}>
                 Starting reading carried over from yesterday&apos;s ending reading
                 ({Number(carriedStart ?? 0).toLocaleString()} km) — it is pre-filled above and you can
                 correct it if the meter shows different.
@@ -289,7 +289,7 @@ export default function MeterScreen() {
                   onPress={() => setDrafts((d) => ({ ...d, [period]: { ...d[period], photo: null } }))}
                   style={retakeButton}
                 >
-                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>Retake</Text>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>Retake</Text>
                 </Pressable>
               </View>
             ) : (
@@ -355,20 +355,20 @@ export default function MeterScreen() {
         />
         {assignedBike ? (
           <View style={{ marginTop: space.sm }}>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
               Your bike: {assignedReg ?? assignedBike.name}
               {assignedReg && assignedBike.name && assignedBike.name.toUpperCase() !== assignedReg
                 ? ` · ${assignedBike.name}`
                 : ""}
             </Text>
             {assignedReg ? (
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                 Assigned to you by HR — your readings are recorded against this
                 bike. If this is not the bike you are using, ask HR to update
                 your assignment.
               </Text>
             ) : (
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                 HR has not recorded this bike&apos;s registration number yet, so type it
                 above — once HR adds it to the asset record it will be filled in
                 automatically.
@@ -432,10 +432,10 @@ export default function MeterScreen() {
                   </Pressable>
                 ) : null}
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
                     {r.bikeRegNo} · {r.period === "morning" ? "Morning" : "Afternoon"}
                   </Text>
-                  <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
+                  <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
                 </View>
                 <Text style={{ color: colors.text, fontWeight: "900" }}>{Number(r.odometerKm ?? 0).toLocaleString()} km</Text>
               </Card>

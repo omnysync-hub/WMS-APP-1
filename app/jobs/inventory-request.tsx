@@ -103,17 +103,17 @@ const CatalogRow = memo(function CatalogRow({
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
           {p.sku ? (
-            <Text style={{ color: colors.textDim, fontSize: 12 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13 }}>
               SKU: {p.sku}
             </Text>
           ) : null}
           {p.unitPrice != null ? (
-            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
+            <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>
               {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
             </Text>
           ) : null}
           {p.stockQuantity != null ? (
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
               · Stock: {p.stockQuantity} {p.unit || "units"}
             </Text>
           ) : null}
@@ -341,7 +341,7 @@ export default function InventoryRequestModal() {
               ? "Materials open once the job starts"
               : "Couldn't load this job"}
           </Text>
-          <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 19 }}>
             {jobQuery.data
               ? "This job hasn't started yet, so the store is closed for it. Start the job first, then come back to request materials."
               : "We couldn't confirm this job's status. Check your connection and try again."}
@@ -431,7 +431,7 @@ export default function InventoryRequestModal() {
                 onPress={() => setIsDropdownOpen(true)}
                 style={{ paddingVertical: 4, paddingHorizontal: 8 }}
               >
-                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>
                   + Add more parts
                 </Text>
               </Pressable>
@@ -462,17 +462,17 @@ export default function InventoryRequestModal() {
                         {p.name}
                       </Text>
                       {p.sku ? (
-                        <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+                        <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                           SKU: {p.sku}
                         </Text>
                       ) : null}
                       {p.unitPrice != null ? (
-                        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 2 }}>
+                        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 2 }}>
                           {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
                         </Text>
                       ) : null}
                       {p.stockQuantity != null ? (
-                        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
+                        <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 2 }}>
                           Warehouse Stock: {p.stockQuantity} {p.unit || "units"}
                         </Text>
                       ) : null}
@@ -499,7 +499,7 @@ export default function InventoryRequestModal() {
                       paddingVertical: 6,
                     }}
                   >
-                    <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
+                    <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "600" }}>
                       Requested Quantity {p.unit ? `(${p.unit})` : ""}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -635,7 +635,7 @@ export default function InventoryRequestModal() {
               <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>
                 Select warehouse parts
               </Text>
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}>
+              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
                 Search and tap parts to include in your request
               </Text>
             </View>
@@ -706,7 +706,7 @@ export default function InventoryRequestModal() {
               <Text style={{ color: colors.textMuted, fontSize: 15, textAlign: "center" }}>
                 No parts match “{search.trim()}”.
               </Text>
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 6, textAlign: "center" }}>
+              <Text style={{ color: colors.textDim, fontSize: 14, marginTop: 6, textAlign: "center" }}>
                 Try searching with a different keyword or SKU.
               </Text>
             </View>

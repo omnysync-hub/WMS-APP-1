@@ -23,7 +23,7 @@ function SectionTitle({
       <Text
         style={{
           color: colors.textDim,
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: "800",
           letterSpacing: 0.6,
         }}
@@ -31,7 +31,7 @@ function SectionTitle({
         {children}
       </Text>
       {typeof count === "number" ? (
-        <Text style={{ color: colors.textDim, fontSize: 11, fontWeight: "700" }}>{count}</Text>
+        <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>{count}</Text>
       ) : null}
     </View>
   );
@@ -55,7 +55,7 @@ const InvLineCard = ({
   <View style={row}>
     <View style={{ flex: 1, gap: 4 }}>
       <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>{item}</Text>
-      <Text style={{ color: colors.textDim, fontSize: 12 }}>
+      <Text style={{ color: colors.textDim, fontSize: 13 }}>
         Qty {qty ?? "—"}{unit ? ` ${unit}` : ""}
         {detail ? ` · ${detail}` : ""}
       </Text>
@@ -88,14 +88,14 @@ export function JobInventorySections({
   return (
     <View style={{ gap: space.lg }}>
       <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>Store & discounts</Text>
-      <Text style={{ color: colors.textDim, fontSize: 12, marginTop: -8, lineHeight: 18 }}>
+      <Text style={{ color: colors.textDim, fontSize: 13, marginTop: -8, lineHeight: 18 }}>
         Parts requests, received parts, and discount updates for this job.
       </Text>
 
       <View>
         <SectionTitle count={pending.length}>PENDING PART REQUESTS</SectionTitle>
         {pending.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: 13 }}>No pending requests.</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 14 }}>No pending requests.</Text>
         ) : (
           pending.map((req) => {
             const st = inventoryReqStatus(req.status);
@@ -117,7 +117,7 @@ export function JobInventorySections({
       <View>
         <SectionTitle count={issuedReqs.length + issuedLines.length}>RECEIVED PARTS</SectionTitle>
         {issuedReqs.length === 0 && issuedLines.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: 13 }}>Nothing issued yet.</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 14 }}>Nothing issued yet.</Text>
         ) : (
           <>
             {issuedReqs.map((req) => (
@@ -178,7 +178,7 @@ export function JobInventorySections({
             <View key={`dp-${l.id}`} style={row}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.text, fontWeight: "700" }}>{l.title}</Text>
-                <Text style={{ color: colors.high, fontSize: 12, fontWeight: "600" }}>
+                <Text style={{ color: colors.high, fontSize: 13, fontWeight: "600" }}>
                   Pending · {l.discountRequested}
                 </Text>
               </View>
@@ -195,11 +195,11 @@ export function JobInventorySections({
             <View key={`svc-${l.id}`} style={row}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.text, fontWeight: "700" }}>{l.title}</Text>
-                <Text style={{ color: colors.textDim, fontSize: 12 }}>
+                <Text style={{ color: colors.textDim, fontSize: 13 }}>
                   {formatMoney(l.unitRate)} · {formatMoney(l.lineTotal)}
                 </Text>
                 {l.subtitle ? (
-                  <Text style={{ color: colors.textDim, fontSize: 11 }}>Added by {l.subtitle}</Text>
+                  <Text style={{ color: colors.textDim, fontSize: 12 }}>Added by {l.subtitle}</Text>
                 ) : null}
               </View>
               <StatusBadge label="Service" tone="normal" />

@@ -735,7 +735,7 @@ export default function CompleteModal() {
         <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 4 }}>
           Services performed
         </Text>
-        <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: 12 }}>
+        <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: 12 }}>
           Verify quantities, or add services before finishing. Rates are set by the office and cannot be changed in the field.
         </Text>
 
@@ -778,7 +778,7 @@ export default function CompleteModal() {
               borderColor: colors.border,
             }}
           >
-            <Text style={{ color: colors.textDim, fontSize: 13 }}>No billable services on this job.</Text>
+            <Text style={{ color: colors.textDim, fontSize: 14 }}>No billable services on this job.</Text>
           </View>
         ) : (
           items
@@ -819,15 +819,15 @@ export default function CompleteModal() {
                         total the ERP would never bill — the hisaab then never
                         matched. Rate changes go through the office. */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Text style={{ color: colors.textDim, fontSize: 12 }}>Rate:</Text>
-                      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>
+                      <Text style={{ color: colors.textDim, fontSize: 13 }}>Rate:</Text>
+                      <Text style={{ color: colors.text, fontSize: 14, fontWeight: "700" }}>
                         {formatMoney(rate)}
                       </Text>
                     </View>
 
                     {/* Quantity controls */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Text style={{ color: colors.textDim, fontSize: 12 }}>Qty:</Text>
+                      <Text style={{ color: colors.textDim, fontSize: 13 }}>Qty:</Text>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Decrease service quantity"
@@ -901,13 +901,13 @@ export default function CompleteModal() {
                         borderColor: colors.primary,
                       }}
                     >
-                      <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
                         Rate change requested: {formatMoney(pendingRateChange.proposedRate)} — waiting for office
                       </Text>
                     </View>
                   ) : rateChangeOpen ? (
                     <View style={{ gap: 8 }}>
-                      <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
+                      <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "600" }}>
                         Proposed rate (PKR)
                       </Text>
                       <TextInput
@@ -926,7 +926,7 @@ export default function CompleteModal() {
                         style={[field, { minHeight: 40, paddingVertical: 6 }]}
                       />
                       {rateChangeError ? (
-                        <Text style={{ color: colors.high, fontSize: 12, fontWeight: "600" }}>
+                        <Text style={{ color: colors.high, fontSize: 13, fontWeight: "600" }}>
                           {rateChangeError}
                         </Text>
                       ) : null}
@@ -944,7 +944,7 @@ export default function CompleteModal() {
                             opacity: rateChangeSubmitting ? 0.6 : 1,
                           }}
                         >
-                          <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800" }}>
+                          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800" }}>
                             {rateChangeSubmitting ? "Sending…" : "Submit"}
                           </Text>
                         </Pressable>
@@ -966,7 +966,7 @@ export default function CompleteModal() {
                             borderColor: colors.border,
                           }}
                         >
-                          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>
+                          <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>
                             Cancel
                           </Text>
                         </Pressable>
@@ -979,7 +979,7 @@ export default function CompleteModal() {
                       onPress={() => openRateChangeForm(it.id, rate)}
                       style={{ alignSelf: "flex-start", paddingVertical: 2 }}
                     >
-                      <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>
+                      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "700" }}>
                         Request rate change
                       </Text>
                     </Pressable>
@@ -995,7 +995,7 @@ export default function CompleteModal() {
           <Text style={{ color: colors.text, marginBottom: 4, fontWeight: "800", fontSize: 16 }}>
             Parts used
           </Text>
-          <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: 12 }}>
+          <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: 12 }}>
             Confirm actual quantity of materials used on this job.
           </Text>
           {items
@@ -1018,7 +1018,7 @@ export default function CompleteModal() {
                     <Text style={{ color: colors.text, fontWeight: "700", flex: 1 }}>{line.title}</Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       {line.unitRate != null ? (
-                        <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>
+                        <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>
                           {formatMoney(line.unitRate)} / unit
                         </Text>
                       ) : null}
@@ -1026,16 +1026,16 @@ export default function CompleteModal() {
                   </View>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
                     <View>
-                      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      <Text style={{ color: colors.textMuted, fontSize: 13 }}>
                         Planned: {it.quantityPlanned ?? 0}
                       </Text>
-                      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12, marginTop: 2 }}>
+                      <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginTop: 2 }}>
                         Line: {formatMoney(line.lineTotal)}
                       </Text>
                     </View>
 
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Text style={{ color: colors.textDim, fontSize: 12 }}>Used:</Text>
+                      <Text style={{ color: colors.textDim, fontSize: 13 }}>Used:</Text>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Decrease used quantity"
@@ -1125,7 +1125,7 @@ export default function CompleteModal() {
                           borderColor: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.border,
                         }}
                       >
-                        <Text style={{ color: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.textDim, fontSize: 11, fontWeight: "700" }}>
+                        <Text style={{ color: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.textDim, fontSize: 12, fontWeight: "700" }}>
                           None (0)
                         </Text>
                       </Pressable>
@@ -1148,7 +1148,7 @@ export default function CompleteModal() {
                           borderColor: it.quantityActual === it.quantityPlanned ? colors.primary : colors.border,
                         }}
                       >
-                        <Text style={{ color: it.quantityActual === it.quantityPlanned ? colors.primary : colors.textDim, fontSize: 11, fontWeight: "700" }}>
+                        <Text style={{ color: it.quantityActual === it.quantityPlanned ? colors.primary : colors.textDim, fontSize: 12, fontWeight: "700" }}>
                           All ({it.quantityPlanned})
                         </Text>
                       </Pressable>
@@ -1170,7 +1170,7 @@ export default function CompleteModal() {
               marginTop: 6,
               marginBottom: 6,
               fontWeight: "700",
-              fontSize: 13,
+              fontSize: 14,
             }}
           >
             Leftover parts reason{" "}
@@ -1222,7 +1222,7 @@ export default function CompleteModal() {
             <Banknote size={20} color={colors.success} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.textDim, fontWeight: "800", fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase" }}>
+            <Text style={{ color: colors.textDim, fontWeight: "800", fontSize: 12, letterSpacing: 0.8, textTransform: "uppercase" }}>
               {collects ? "Money to Collect" : "Money to Collect (none)"}
             </Text>
             <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, marginTop: 2 }}>
@@ -1243,21 +1243,21 @@ export default function CompleteModal() {
           }}
         >
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Materials (Parts used)</Text>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14 }}>Materials (Parts used)</Text>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
               {formatMoney(billingSummary.materialsTotal)}
             </Text>
           </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>Services & Labor</Text>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14 }}>Services & Labor</Text>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
               {formatMoney(billingSummary.servicesTotal)}
             </Text>
           </View>
           {billingSummary.discountsTotal > 0 && (
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: "#FBBF24", fontSize: 13, fontWeight: "600" }}>Approved Discount</Text>
-              <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>
+              <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "600" }}>Approved Discount</Text>
+              <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 14 }}>
                 - {formatMoney(billingSummary.discountsTotal)}
               </Text>
             </View>
@@ -1285,15 +1285,15 @@ export default function CompleteModal() {
                 borderColor: "#FBBF24",
               }}
             >
-              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 13 }}>
+              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                 Ask for discount
               </Text>
             </Pressable>
           ) : null}
           {billingSummary.taxAmount > 0 && (
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "600" }}>{billingSummary.taxLabel}</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+              <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "600" }}>{billingSummary.taxLabel}</Text>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
                 {billingSummary.taxInclusive ? "" : "+ "}{formatMoney(billingSummary.taxAmount)}
               </Text>
             </View>
@@ -1341,7 +1341,7 @@ export default function CompleteModal() {
           </Pressable>
         )}
 
-        <Text style={{ color: colors.textDim, marginTop: 4, fontWeight: "700", fontSize: 13 }}>
+        <Text style={{ color: colors.textDim, marginTop: 4, fontWeight: "700", fontSize: 14 }}>
           Payment method
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -1380,7 +1380,7 @@ export default function CompleteModal() {
 
         {paymentMeans !== "unmarked" && (
           <View style={{ marginTop: 4 }}>
-            <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "600", fontSize: 13 }}>
+            <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "600", fontSize: 14 }}>
               Amount received (PKR)
             </Text>
             <TextInput
@@ -1419,23 +1419,23 @@ export default function CompleteModal() {
           }}
         >
           {paymentMeans === "unmarked" ? (
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
               Customer not paying now · Uncollected balance: {formatMoney(billingSummary.netTotal)}
             </Text>
           ) : paymentDiff === 0 && numericReceived > 0 ? (
-            <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>
+            <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>
               ✓ Full payment collected ({formatMoney(numericReceived)})
             </Text>
           ) : paymentDiff < 0 ? (
-            <Text style={{ color: colors.high, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.high, fontWeight: "700", fontSize: 14 }}>
               ⚠️ Partial collection: {formatMoney(numericReceived)} · Remaining balance: {formatMoney(Math.abs(paymentDiff))}
             </Text>
           ) : paymentDiff > 0 ? (
-            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>
               ℹ️ Received: {formatMoney(numericReceived)} · Return change: {formatMoney(paymentDiff)}
             </Text>
           ) : (
-            <Text style={{ color: colors.textDim, fontSize: 12 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13 }}>
               Enter the amount collected from customer
             </Text>
           )}
@@ -1521,7 +1521,7 @@ export default function CompleteModal() {
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <View>
               <Text style={{ color: colors.text, fontSize: 20, fontWeight: "900" }}>Select Services</Text>
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>From Workman ERP Catalog</Text>
+              <Text style={{ color: colors.textDim, fontSize: 14, marginTop: 2 }}>From Workman ERP Catalog</Text>
             </View>
             <Pressable
               onPress={() => setShowServicePicker(false)}
@@ -1572,7 +1572,7 @@ export default function CompleteModal() {
           {catalogQuery.isLoading ? (
             <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
               <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 13 }}>Loading ERP services...</Text>
+              <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 14 }}>Loading ERP services...</Text>
             </View>
           ) : (
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
@@ -1612,7 +1612,7 @@ export default function CompleteModal() {
                       >
                         <View style={{ flex: 1, paddingRight: 10 }}>
                           <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>{svc.name}</Text>
-                          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "800", marginTop: 4 }}>
+                          <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "800", marginTop: 4 }}>
                             {formatMoney(Number(svc.unitPrice) || 0)}
                           </Text>
                         </View>

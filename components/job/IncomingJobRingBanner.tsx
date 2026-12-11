@@ -241,13 +241,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   alertHeader: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900",
     color: "#F39C12",
     letterSpacing: 0.6,
   },
   alertSubheader: {
-    fontSize: 11,
+    fontSize: 12,
     color: colors.textDim,
     fontWeight: "600",
   },
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     borderColor: "#E74C3C",
   },
   alarmBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     color: "#E74C3C",
     fontWeight: "900",
     letterSpacing: 0.5,
@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   },
   bodyText: {
     color: colors.textMuted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
   },
   actionsRow: {
@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
   },
   detailsBtnText: {
     color: colors.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
   },
 });

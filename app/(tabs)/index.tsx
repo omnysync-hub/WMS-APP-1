@@ -358,7 +358,7 @@ function JobsScreen() {
                 style={{
                   color: active ? "#FFFFFF" : colors.text,
                   fontWeight: active ? "800" : "600",
-                  fontSize: 13,
+                  fontSize: 14,
                 }}
               >
                 {f.label}
@@ -410,7 +410,7 @@ function JobsScreen() {
               backgroundColor: selectMode ? colors.primary : colors.surface,
             }}
           >
-            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 13 }}>
+            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
               {selectMode ? "Cancel select" : "Select jobs"}
             </Text>
           </Pressable>
@@ -430,14 +430,14 @@ function JobsScreen() {
                 opacity: selectedIds.length === 0 ? 0.5 : 1,
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>
+              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>
                 {batchMutation.isPending
                   ? "Accepting..."
                   : "Accept " + selectedIds.length}
               </Text>
             </Pressable>
           ) : (
-            <Text style={{ color: colors.textDim, fontSize: 12 }}>
+            <Text style={{ color: colors.textDim, fontSize: 13 }}>
               {assignedJobs.length} waiting to accept
             </Text>
           )}

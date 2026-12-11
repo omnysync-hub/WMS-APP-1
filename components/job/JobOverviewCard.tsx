@@ -13,7 +13,7 @@ function Field({ label, value }: { label: string; value?: string | null }) {
       <Text
         style={{
           color: colors.textDim,
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: "800",
           letterSpacing: 0.5,
         }}
@@ -57,7 +57,7 @@ export function JobOverviewCard({ job }: { job: Job }) {
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{customer}</Text>
           {type ? (
-            <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 2 }}>
+            <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "700", marginTop: 2 }}>
               {type}
             </Text>
           ) : null}
@@ -102,7 +102,7 @@ export function JobOverviewCard({ job }: { job: Job }) {
             <Text
               style={{
                 color: colors.textDim,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: "800",
                 letterSpacing: 0.5,
               }}
@@ -111,7 +111,7 @@ export function JobOverviewCard({ job }: { job: Job }) {
             </Text>
             {remarkRows.map((r) => (
               <View key={`${r.label}-${r.value}`} style={{ gap: 2 }}>
-                <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: "700" }}>
+                <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "700" }}>
                   {r.label}
                 </Text>
                 <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>

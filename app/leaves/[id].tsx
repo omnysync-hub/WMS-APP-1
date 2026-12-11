@@ -70,7 +70,7 @@ export default function LeaveDetailScreen() {
             Decided by: {request.approvedBy}
           </Text>
         )}
-        <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 12 }}>
+        <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 13 }}>
           Submitted {formatPktDateTime(request.createdAt)}
         </Text>
       </Card>

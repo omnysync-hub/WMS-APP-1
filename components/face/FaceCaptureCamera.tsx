@@ -676,7 +676,7 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.75)",
     textAlign: "center",
     marginTop: 4,
-    fontSize: 12,
+    fontSize: 13,
   },
   fallback: {
     minHeight: 200,

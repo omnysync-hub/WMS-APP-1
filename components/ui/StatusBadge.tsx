@@ -62,13 +62,13 @@ export function StatusBadge({
         backgroundColor: `${bg}33`,
         borderColor: bg,
         borderWidth: 1,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
         borderRadius: 999,
         alignSelf: "flex-start",
       }}
     >
-      <Text style={{ color: bg, fontSize: 11, fontWeight: "800" }}>{text || "—"}</Text>
+      <Text style={{ color: bg, fontSize: 12, fontWeight: "800" }}>{text || "—"}</Text>
     </View>
   );
 }

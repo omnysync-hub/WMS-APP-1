@@ -71,12 +71,12 @@ export const JobCard = memo(function JobCard({
           }}
         >
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 19 }}>
+            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 20 }}>
               {job.jobNumber}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 5 }}>
               <Clock3 size={14} color={colors.textMuted} />
-              <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: "700" }}>
+              <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "700" }}>
                 {scheduleLabel}
               </Text>
             </View>
@@ -85,15 +85,15 @@ export const JobCard = memo(function JobCard({
             {statusView.showBadge ? (
               <StatusBadge label={statusView.label} friendly />
             ) : statusView.label === "Done" ? (
-              <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>Done</Text>
+              <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>Done</Text>
             ) : null}
             {(job.assignments?.length || 0) > 1 ? (
-              <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: "700" }}>
+              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>
                 {job.assignments!.length} technician{job.assignments!.length === 1 ? "" : "s"}
               </Text>
             ) : null}
             {pendingParts > 0 ? (
-              <Text style={{ color: colors.high, fontSize: 10, fontWeight: "700" }}>
+              <Text style={{ color: colors.high, fontSize: 12, fontWeight: "700" }}>
                 {pendingParts} part request{pendingParts === 1 ? "" : "s"}
               </Text>
             ) : null}
@@ -102,12 +102,12 @@ export const JobCard = memo(function JobCard({
 
         <View style={{ height: 1, backgroundColor: colors.border, marginVertical: space.lg }} />
 
-        <Text style={{ color: colors.text, fontWeight: "900", fontSize: 17 }}>{name}</Text>
+        <Text style={{ color: colors.text, fontWeight: "900", fontSize: 18 }}>{name}</Text>
         {!!phone && (
-          <Text style={{ color: colors.textMuted, marginTop: 5, fontSize: 13 }}>{phone}</Text>
+          <Text style={{ color: colors.textMuted, marginTop: 5, fontSize: 14 }}>{phone}</Text>
         )}
         {job.jobType ? (
-          <Text style={{ color: colors.primary, marginTop: space.sm, fontSize: 13, fontWeight: "800" }}>
+          <Text style={{ color: colors.primary, marginTop: space.sm, fontSize: 14, fontWeight: "800" }}>
             {humanizeLabel(job.jobType)}
           </Text>
         ) : null}
@@ -122,7 +122,7 @@ export const JobCard = memo(function JobCard({
         >
           <MapPin size={15} color={colors.textDim} style={{ marginTop: 2 }} />
           <Text
-            style={{ color: colors.textDim, fontSize: 13, flex: 1, lineHeight: 18 }}
+            style={{ color: colors.textDim, fontSize: 14, flex: 1, lineHeight: 18 }}
             numberOfLines={2}
           >
             {address}
@@ -162,7 +162,7 @@ export const JobCard = memo(function JobCard({
                 style={chip}
               >
                 <Phone size={15} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>Call</Text>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Call</Text>
               </Pressable>
             )}
             {(job.lat != null && job.lng != null) || Boolean(rawAddress?.trim()) ? (
@@ -180,7 +180,7 @@ export const JobCard = memo(function JobCard({
                 style={chip}
               >
                 <MapPin size={15} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>Map</Text>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Map</Text>
               </Pressable>
             ) : null}
           </View>
@@ -191,7 +191,7 @@ export const JobCard = memo(function JobCard({
             onPress={openJob}
             style={[chip, { backgroundColor: colors.primary }]}
           >
-            <Text style={{ color: "#fff", fontSize: 13, fontWeight: "900" }}>Details</Text>
+            <Text style={{ color: "#fff", fontSize: 14, fontWeight: "900" }}>Details</Text>
             <ChevronRight size={16} color="#fff" />
           </Pressable>
         </View>
