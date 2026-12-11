@@ -25,7 +25,7 @@ import {
   retryPendingTelemetryStop,
   stopTelemetry,
 } from "@/services/telemetryService";
-import { colors, radius, space, tapMin, type, layout, icon, motion } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon, motion, depth } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
@@ -181,11 +181,7 @@ function DashboardScreen() {
               alignItems: "center",
               justifyContent: "center",
               padding: 4,
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.15,
-              shadowRadius: 4,
-              elevation: 3,
+              ...depth.card,
             }}
           >
             <Image

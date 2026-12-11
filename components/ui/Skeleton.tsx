@@ -21,12 +21,12 @@ export function SkeletonBlock({
   height?: number;
   style?: ViewStyle;
 }) {
-  const opacity = useSharedValue(0.45);
+  const opacity = useSharedValue(0.35);
 
   useEffect(() => {
     opacity.value = withRepeat(
-      withTiming(0.9, {
-        duration: 750,
+      withTiming(0.72, {
+        duration: 900,
         easing: Easing.inOut(Easing.quad),
         reduceMotion: ReduceMotion.System,
       }),
@@ -48,8 +48,10 @@ export function SkeletonBlock({
         {
           width,
           height,
-          borderRadius: radius.sm,
+          borderRadius: radius.md,
           backgroundColor: colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: colors.borderSubtle,
         },
         style,
         animatedStyle,

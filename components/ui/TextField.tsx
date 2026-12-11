@@ -10,7 +10,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { AlertCircle, CheckCircle2 } from "lucide-react-native";
-import { colors, icon, input as inputToken, space, type } from "@/constants/theme";
+import Animated, { ZoomIn, ReduceMotion } from "react-native-reanimated";
+import { colors, icon, input as inputToken, motion, space, type } from "@/constants/theme";
 
 type Props = TextInputProps & {
   label?: string;
@@ -113,25 +114,30 @@ export function TextField({
           style={[
             inputToken,
             inputFromStyle,
+            // Focus lifts the field one layer and rings it emerald;
+            // geometry never changes, so rows never jump.
+            focused && !error ? { backgroundColor: colors.surface } : null,
             borderColor ? { borderColor, borderWidth: 1.5 } : null,
             error || valid ? { paddingRight: 48 } : null,
             !editable ? { opacity: 0.55 } : null,
           ]}
         />
-        {error ? (
-          <View
+        {error || valid ? (
+          <Animated.View
             pointerEvents="none"
+            entering={ZoomIn.springify()
+              .damping(motion.springPop.damping)
+              .stiffness(motion.springPop.stiffness)
+              .mass(motion.springPop.mass)
+              .reduceMotion(ReduceMotion.System)}
             style={{ position: "absolute", right: space.lg, alignSelf: "center" }}
           >
-            <AlertCircle size={icon.control} color={colors.danger} />
-          </View>
-        ) : valid ? (
-          <View
-            pointerEvents="none"
-            style={{ position: "absolute", right: space.lg, alignSelf: "center" }}
-          >
-            <CheckCircle2 size={icon.control} color={colors.success} />
-          </View>
+            {error ? (
+              <AlertCircle size={icon.control} color={colors.danger} />
+            ) : (
+              <CheckCircle2 size={icon.control} color={colors.success} />
+            )}
+          </Animated.View>
         ) : null}
       </View>
       {error ? (

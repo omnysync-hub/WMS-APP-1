@@ -11,6 +11,12 @@ export const colors = {
    *  feedback 2026-12-11: boards/headings/fonts too weak/small). */
   surfaceCard: "#1E1E22",
   surfaceElevated: "#27272A",
+  /** Raised layer (sheets, menus, pressed boards) — one step above card. */
+  surfaceRaised: "#2C2C32",
+  /** 1px top-edge highlight that gives boards a crafted, lit-from-above feel. */
+  highlight: "rgba(255,255,255,0.07)",
+  /** Hairline for dividers inside boards (quieter than `border`). */
+  borderSubtle: "#34343B",
   surfacePressed: "#303036",
   input: "#17171B",
   border: "#4B4B54",
@@ -93,8 +99,15 @@ export const icon = {
  * Animations built from these tokens use opacity/transform only.
  */
 export const motion = {
-  pressIn: 110,
+  pressIn: 90,
   pressOut: 180,
+  /** Restrained spring for press release / selection — expensive means
+   *  no visible bounce: high damping, quick settle (~180ms). */
+  springPress: { damping: 26, stiffness: 340, mass: 0.7 },
+  /** Entrance spring for boards/banners: soft landing, no overshoot theatre. */
+  springEntrance: { damping: 26, stiffness: 210, mass: 0.9 },
+  /** Small-element spring (check marks, tab pill, toast icon). */
+  springPop: { damping: 20, stiffness: 320, mass: 0.6 },
   fast: 160,
   base: 220,
   slow: 300,
@@ -114,19 +127,19 @@ export const motion = {
  * 17–19 card titles/figures · 22+ headings.
  */
 export const type = {
-  hero: { fontSize: 30, fontWeight: "900" as const, lineHeight: 36, letterSpacing: -0.5 },
-  title: { fontSize: 23, fontWeight: "800" as const, lineHeight: 29, letterSpacing: -0.3 },
-  heading: { fontSize: 18, fontWeight: "800" as const, lineHeight: 24 },
+  hero: { fontSize: 30, fontWeight: "900" as const, lineHeight: 36, letterSpacing: -0.6 },
+  title: { fontSize: 23, fontWeight: "800" as const, lineHeight: 29, letterSpacing: -0.4 },
+  heading: { fontSize: 18, fontWeight: "800" as const, lineHeight: 24, letterSpacing: -0.2 },
   subtitle: { fontSize: 16, fontWeight: "500" as const, lineHeight: 23 },
   body: { fontSize: 16, fontWeight: "500" as const, lineHeight: 24 },
   bodySmall: { fontSize: 14, fontWeight: "500" as const, lineHeight: 20 },
-  label: { fontSize: 14, fontWeight: "700" as const, lineHeight: 19 },
+  label: { fontSize: 14, fontWeight: "700" as const, lineHeight: 19, letterSpacing: 0.15 },
   caption: { fontSize: 12.5, fontWeight: "600" as const, lineHeight: 17 },
   overline: {
     fontSize: 12.5,
     fontWeight: "800" as const,
     lineHeight: 17,
-    letterSpacing: 0.8,
+    letterSpacing: 1.0,
     textTransform: "uppercase" as const,
   },
 } as const;
@@ -144,13 +157,48 @@ export const radius = {
  * outline, generous padding. Style-only (no shadow/blur) so cheap
  * phones pay nothing for it.
  */
+/**
+ * Depth system — three layers only, so every screen agrees:
+ * background (near-black) → card (board) → raised (sheets/menus).
+ * Shadows are soft, short and used sparingly (boards + primary action
+ * + overlays); Android elevation stays ≤3 on boards so cheap GPUs
+ * never pay for blur. The 1px top highlight is the "expensive" detail:
+ * boards look lit, not flat.
+ */
+export const depth = {
+  card: {
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  raised: {
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.32,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  primary: {
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+} as const;
+
 export const card = {
   backgroundColor: colors.surfaceCard,
   borderRadius: radius.lg,
   borderWidth: 1,
   borderColor: colors.borderCard,
+  borderTopColor: colors.highlight,
   padding: layout.cardPadding,
+  ...depth.card,
 } as const;
+
 
 /** Shared text-field treatment; focus/error borders layer on top. */
 export const input = {

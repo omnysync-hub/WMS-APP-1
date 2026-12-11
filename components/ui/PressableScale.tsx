@@ -12,6 +12,7 @@ import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { motion } from "@/constants/theme";
@@ -52,12 +53,18 @@ export function PressableScale({
     transform: [{ scale: 1 - progress.value * (1 - scaleTo) }],
   }));
 
-  const animateTo = (value: number, duration: number) => {
-    progress.value = withTiming(value, {
-      duration,
-      easing: value === 1 ? Easing.out(Easing.quad) : Easing.out(Easing.cubic),
-      reduceMotion: ReduceMotion.System,
-    });
+  // Press-in is a fast 90ms timing (instant registration); release is a
+  // restrained spring (damping 26 / stiffness 340) so the surface
+  // settles like a physical object instead of snapping — no bounce.
+  const animateTo = (value: number) => {
+    progress.value =
+      value === 1
+        ? withTiming(1, {
+            duration: motion.pressIn,
+            easing: Easing.out(Easing.quad),
+            reduceMotion: ReduceMotion.System,
+          })
+        : withSpring(0, { ...motion.springPress, reduceMotion: ReduceMotion.System });
   };
 
   const resolvedStyle =
@@ -74,13 +81,13 @@ export function PressableScale({
       onPressIn={(event: GestureResponderEvent) => {
         if (!disabled) {
           setPressed(true);
-          animateTo(1, motion.pressIn);
+          animateTo(1);
         }
         onPressIn?.(event);
       }}
       onPressOut={(event: GestureResponderEvent) => {
         setPressed(false);
-        animateTo(0, motion.pressOut);
+        animateTo(0);
         onPressOut?.(event);
       }}
       style={[resolvedStyle, animatedStyle]}

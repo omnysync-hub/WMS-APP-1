@@ -7,7 +7,7 @@ import {
   type PressableProps,
 } from "react-native";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { colors, control, space } from "@/constants/theme";
+import { colors, control, depth, space } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 
 type Props = Omit<PressableProps, "children"> & {
@@ -63,8 +63,18 @@ export function Button({
       style={({ pressed }) => [
         {
           backgroundColor: backgroundFor(pressed),
-          borderColor: variant === "ghost" || variant === "secondary" ? colors.border : "transparent",
-          borderWidth: variant === "ghost" || variant === "secondary" ? 1 : 0,
+          // Crafted edge: filled buttons get a faint top highlight,
+          // outlined buttons a quiet hairline — same geometry either way.
+          borderColor:
+            variant === "ghost" || variant === "secondary"
+              ? colors.border
+              : unavailable
+                ? "transparent"
+                : colors.highlight,
+          borderWidth: 1,
+          // Primary action carries a soft emerald depth shadow (pressed
+          // state drops it, so the button feels physically pushed in).
+          ...(variant === "primary" && !unavailable && !pressed ? depth.primary : null),
           paddingVertical: isLg ? 16 : 13,
           paddingHorizontal: space.lg,
           borderRadius: control.radius,
@@ -83,6 +93,7 @@ export function Button({
         style={{
           color: unavailable ? colors.textDim : colors.onPrimary,
           fontWeight: "800",
+          letterSpacing: 0.2,
           fontSize: isLg ? 18 : 16,
           lineHeight: isLg ? 24 : 22,
           textAlign: "center",

@@ -34,20 +34,36 @@ export function EmptyState({ title, message, icon: emptyIcon, actionTitle, onAct
         alignItems: "center",
       }}
     >
+      {/* Layered disc: quiet outer ring + raised inner disc with a lit
+          top edge — a designed moment, not a bare icon. */}
       <View
         style={{
-          width: 72,
-          height: 72,
-          borderRadius: 36,
-          backgroundColor: colors.surfaceElevated,
+          width: 80,
+          height: 80,
+          borderRadius: 40,
+          backgroundColor: colors.surface,
           borderWidth: 1,
-          borderColor: colors.divider,
+          borderColor: colors.borderSubtle,
           alignItems: "center",
           justifyContent: "center",
           marginBottom: space.lg,
         }}
       >
-        {emptyIcon ?? <Inbox size={icon.empty} color={colors.textMuted} strokeWidth={1.8} />}
+        <View
+          style={{
+            width: 62,
+            height: 62,
+            borderRadius: 31,
+            backgroundColor: colors.surfaceRaised,
+            borderWidth: 1,
+            borderColor: colors.borderSubtle,
+            borderTopColor: colors.highlight,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {emptyIcon ?? <Inbox size={icon.empty} color={colors.textMuted} strokeWidth={1.8} />}
+        </View>
       </View>
       <Text style={{ color: colors.text, textAlign: "center", ...type.title }}>{title}</Text>
       <Text

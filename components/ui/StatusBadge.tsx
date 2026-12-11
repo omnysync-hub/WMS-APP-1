@@ -64,8 +64,8 @@ export function StatusBadge({
     <View
       accessibilityLabel={`Status: ${text || "unknown"}`}
       style={{
-        backgroundColor: `${bg}2E`,
-        borderColor: bg,
+        backgroundColor: `${bg}24`,
+        borderColor: `${bg}59`,
         borderWidth: 1,
         paddingHorizontal: space.md,
         paddingVertical: 6,
@@ -79,10 +79,19 @@ export function StatusBadge({
         gap: 6,
       }}
     >
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: bg }} />
+      <View
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: 4,
+          backgroundColor: bg,
+          borderWidth: 1.5,
+          borderColor: `${bg}40`,
+        }}
+      />
       <Text
         maxFontSizeMultiplier={1.3}
-        style={{ color: bg, fontSize: 12.5, lineHeight: 17, fontWeight: "800", flexShrink: 1 }}
+        style={{ color: bg, fontSize: 12.5, lineHeight: 17, fontWeight: "800", letterSpacing: 0.2, flexShrink: 1 }}
       >
         {text || "—"}
       </Text>

@@ -2,11 +2,10 @@ import { Redirect, Tabs } from "expo-router";
 import { useEffect, type ComponentType } from "react";
 import { View } from "react-native";
 import Animated, {
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, User } from "lucide-react-native";
@@ -33,9 +32,8 @@ function TabIcon({
   const progress = useSharedValue(focused ? 1 : 0);
 
   useEffect(() => {
-    progress.value = withTiming(focused ? 1 : 0, {
-      duration: motion.fast + 20,
-      easing: Easing.out(Easing.cubic),
+    progress.value = withSpring(focused ? 1 : 0, {
+      ...motion.springPop,
       reduceMotion: ReduceMotion.System,
     });
   }, [focused, progress]);
@@ -55,6 +53,8 @@ function TabIcon({
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: focused ? colors.primarySoft : "transparent",
+          borderWidth: 1,
+          borderColor: focused ? "rgba(52,211,153,0.28)" : "transparent",
         },
         animatedStyle,
       ]}
@@ -118,7 +118,7 @@ export default function TabLayout() {
         tabBarInactiveTintColor: colors.textDim,
         tabBarStyle: {
           backgroundColor: colors.surface,
-          borderTopColor: colors.divider,
+          borderTopColor: colors.borderSubtle,
           borderTopWidth: 1,
           height: 68 + tabBarBottomPad,
           paddingBottom: tabBarBottomPad,

@@ -22,7 +22,7 @@ import {
   type LocationEnforcementState,
 } from "@/services/locationPermissions";
 import { resumeTelemetryIfPossible } from "@/services/telemetryService";
-import { colors, radius, space, tapMin, icon, layout } from "@/constants/theme";
+import { colors, radius, space, tapMin, icon, layout, depth } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 import { Button } from "@/components/ui/Button";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -227,11 +227,7 @@ export function LocationEnforcementGate() {
                 justifyContent: "center",
                 padding: 6,
                 marginBottom: 16,
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.2,
-                shadowRadius: 6,
-                elevation: 4,
+                ...depth.raised,
               }}
             >
               <Image

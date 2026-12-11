@@ -166,9 +166,10 @@ export default function RootLayout() {
               animation: "slide_from_right",
               animationDuration: motion.base,
               gestureEnabled: true,
-              headerStyle: { backgroundColor: colors.surface },
+              headerStyle: { backgroundColor: colors.background },
               headerTintColor: colors.text,
               headerTitleStyle: { ...type.heading },
+              headerBackTitleStyle: { fontSize: 15 },
               headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.background },
             }}

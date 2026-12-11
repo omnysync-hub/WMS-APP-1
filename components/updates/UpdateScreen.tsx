@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { colors, radius, space, type, layout } from "@/constants/theme";
+import { colors, radius, space, type, layout, depth } from "@/constants/theme";
 
 /**
  * The OTA update screen (UpdateGate). Purely presentational — every
@@ -138,11 +138,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 10,
     marginBottom: space.lg,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
+    ...depth.raised,
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.2)",
   },

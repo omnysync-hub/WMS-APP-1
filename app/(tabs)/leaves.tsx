@@ -15,7 +15,7 @@ import { LeaveRequestCard } from "@/components/leaves/LeaveRequestCard";
 import { LeaveCalendar } from "@/components/leaves/LeaveCalendar";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
-import { colors, type, layout, icon, space } from "@/constants/theme";
+import { colors, type, layout, icon, space, depth } from "@/constants/theme";
 import type { LeaveRequest } from "@/types";
 
 export default function LeavesScreen() {
@@ -107,7 +107,9 @@ export default function LeavesScreen() {
           borderRadius: 30,
           alignItems: "center",
           justifyContent: "center",
-          elevation: 4,
+          borderWidth: 1,
+          borderColor: colors.highlight,
+          ...depth.primary,
         }}
         accessibilityLabel="Apply for leave"
       >

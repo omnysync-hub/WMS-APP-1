@@ -14,8 +14,9 @@ type Props = ViewProps & {
 };
 
 /**
- * Shared board treatment with a subtle 8dp rise-and-fade entrance
- * (220ms, ease-out, reduce-motion honoured). Transform/opacity only,
+ * Shared board treatment (lit top edge + soft depth shadow from the
+ * card token) with a subtle 8dp rise-and-fade spring entrance
+ * (damping 26 / stiffness 210, reduce-motion honoured). Transform/opacity only,
  * so list boards stay smooth on the cheapest phones; stagger list
  * items by passing entranceDelay={index * motion.stagger} capped low.
  */
@@ -30,7 +31,10 @@ export function Card({ style, entranceDelay = 0, layoutAnimation, ...rest }: Pro
               opacity: 0,
               transform: [{ translateY: motion.entranceOffset }],
             })
-              .duration(motion.base)
+              .springify()
+              .damping(motion.springEntrance.damping)
+              .stiffness(motion.springEntrance.stiffness)
+              .mass(motion.springEntrance.mass)
               .delay(Math.min(entranceDelay, 175))
               .reduceMotion(ReduceMotion.System)
       }

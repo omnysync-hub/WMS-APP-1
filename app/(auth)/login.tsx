@@ -23,7 +23,7 @@ import { prepareTechnicianLocation } from "@/services/technicianLocationGate";
 import { LoginError } from "@/services/loginErrors";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
-import {  colors, radius, space, type, input as inputToken, layout } from "@/constants/theme";
+import {  colors, radius, space, type, input as inputToken, layout, depth } from "@/constants/theme";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -254,11 +254,7 @@ export default function LoginScreen() {
               justifyContent: "center",
               padding: 10,
               marginBottom: space.lg,
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.25,
-              shadowRadius: 12,
-              elevation: 8,
+              ...depth.raised,
               borderWidth: 1,
               borderColor: "rgba(255, 255, 255, 0.2)",
             }}

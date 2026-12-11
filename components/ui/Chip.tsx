@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Text } from "react-native";
+import Animated, { ZoomIn, ReduceMotion } from "react-native-reanimated";
 import { Check } from "lucide-react-native";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { colors, control, icon, space } from "@/constants/theme";
+import { colors, control, icon, motion, space } from "@/constants/theme";
 
 /**
  * Selectable filter/choice chip. Selected state is never colour-only:
@@ -44,7 +45,19 @@ export function Chip({
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      {selected ? <Check size={icon.inline} color={colors.onPrimary} strokeWidth={2.6} /> : chipIcon}
+      {selected ? (
+        <Animated.View
+          entering={ZoomIn.springify()
+            .damping(motion.springPop.damping)
+            .stiffness(motion.springPop.stiffness)
+            .mass(motion.springPop.mass)
+            .reduceMotion(ReduceMotion.System)}
+        >
+          <Check size={icon.inline} color={colors.onPrimary} strokeWidth={2.6} />
+        </Animated.View>
+      ) : (
+        chipIcon
+      )}
       <Text
         maxFontSizeMultiplier={1.3}
         style={{
@@ -52,6 +65,7 @@ export function Chip({
           fontSize: 14,
           lineHeight: 19,
           fontWeight: selected ? "800" : "600",
+          letterSpacing: 0.1,
           flexShrink: 1,
         }}
       >

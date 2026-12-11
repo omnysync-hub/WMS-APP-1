@@ -44,21 +44,32 @@ export function InlineBanner({ title, detail, tone = "info" }: Props) {
       accessibilityLiveRegion="polite"
       style={{
         backgroundColor: t.bg,
-        borderColor: t.border,
+        borderColor: `${t.border}66`,
         borderWidth: 1,
         borderRadius: radius.lg,
         padding: layout.rowPadding,
         marginBottom: layout.stack,
         flexDirection: "row",
         gap: space.md,
-        alignItems: "flex-start",
+        alignItems: "center",
       }}
     >
-      <View style={{ marginTop: 1 }}>
-        <ToneIcon size={icon.row} color={t.title} strokeWidth={icon.stroke} />
+      <View
+        style={{
+          width: 38,
+          height: 38,
+          borderRadius: 19,
+          backgroundColor: `${t.border}1F`,
+          borderWidth: 1,
+          borderColor: `${t.border}40`,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <ToneIcon size={icon.control} color={t.title} strokeWidth={icon.stroke} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: t.title, fontWeight: "800", fontSize: 16, lineHeight: 22 }}>
+        <Text style={{ color: t.title, fontWeight: "800", fontSize: 16, lineHeight: 22, letterSpacing: -0.1 }}>
           {title}
         </Text>
         {!!detail && (

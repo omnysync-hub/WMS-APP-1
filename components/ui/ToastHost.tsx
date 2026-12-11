@@ -3,7 +3,7 @@ import { Animated, StyleSheet, Text, View } from "react-native";
 import { CheckCircle2, AlertCircle, Info } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useToastStore } from "@/store/toastStore";
-import { colors, layout, motion, radius, space } from "@/constants/theme";
+import { colors, depth, layout, motion, radius, space } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 
 /**
@@ -23,10 +23,12 @@ export function ToastHost() {
       if (tone === "success") void haptic.success();
       else if (tone === "error") void haptic.error();
       else void haptic.tap();
+      // Restrained spring entrance (tension 140 / friction 16 ≈ the
+      // shared springPop feel): settles fast, never bounces past.
       Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: motion.fast + 20, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: 0, duration: motion.fast + 20, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 1, duration: motion.fast + 20, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: motion.fast, useNativeDriver: true }),
+        Animated.spring(translateY, { toValue: 0, tension: 140, friction: 16, useNativeDriver: true }),
+        Animated.spring(scale, { toValue: 1, tension: 140, friction: 16, useNativeDriver: true }),
       ]).start();
     } else {
       Animated.parallel([
@@ -68,7 +70,8 @@ export function ToastHost() {
           gap: space.md,
           borderWidth: 1,
           borderColor: "rgba(255,255,255,0.16)",
-          elevation: 6,
+          borderTopColor: "rgba(255,255,255,0.28)",
+          ...depth.raised,
         }}
       >
         <View

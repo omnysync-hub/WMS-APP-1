@@ -29,15 +29,25 @@ export function ScreenHeader({ title, subtitle, right }: Props) {
     >
       <View style={{ flex: 1 }}>
         {/* Brand accent bar — every screen heading starts the same way. */}
-        <View
-          style={{
-            width: 40,
-            height: 4,
-            borderRadius: radius.full,
-            backgroundColor: colors.primary,
-            marginBottom: space.md,
-          }}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.md }}>
+          <View
+            style={{
+              width: 36,
+              height: 4,
+              borderRadius: radius.full,
+              backgroundColor: colors.primary,
+            }}
+          />
+          <View
+            style={{
+              width: 10,
+              height: 4,
+              borderRadius: radius.full,
+              backgroundColor: colors.primary,
+              opacity: 0.35,
+            }}
+          />
+        </View>
         <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, ...type.hero }}>
           {title}
         </Text>
