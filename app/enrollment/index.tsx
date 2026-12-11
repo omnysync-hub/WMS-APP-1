@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,13 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { FaceCaptureCamera } from "@/components/face/FaceCaptureCamera";
 import { buildEnrollmentEmbedding, warmFaceModels } from "@/services/face/pipeline";
+import {
+  APP_DOWNLOAD_URL,
+  FACE_UNAVAILABLE_MESSAGE,
+  ModelsMissingError,
+  isFaceNativeAvailable,
+  plainFaceError,
+} from "@/services/face/onnxSessions";
 import {
   enrollFaceEmbedding,
   fetchEnrollmentStatus,
@@ -30,6 +37,11 @@ export default function EnrollmentScreen() {
   const [busyLabel, setBusyLabel] = useState("Building your face code…");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [justEnrolled, setJustEnrolled] = useState(false);
+  // Preflight: an install without the face native module must say so
+  // up front — never after the technician takes all 12 photos.
+  const [faceUnavailable, setFaceUnavailable] = useState(
+    () => !isFaceNativeAvailable()
+  );
 
   const status = useQuery({
     queryKey: ["enrollment", employee?.id],
@@ -38,7 +50,10 @@ export default function EnrollmentScreen() {
   });
 
   useEffect(() => {
-    void warmFaceModels().catch(() => {});
+    void warmFaceModels().catch((e: unknown) => {
+      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
+      else console.warn("[face] warm-up failed:", e);
+    });
   }, []);
 
   const submit = useMutation({
@@ -55,8 +70,9 @@ export default function EnrollmentScreen() {
       toast("You’re enrolled", "success");
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
-      setSaveError(e.message);
+      const msg = plainFaceError(e, "Could not save your face setup. Try again.");
+      toast(msg, "error");
+      setSaveError(msg);
     },
   });
 
@@ -73,7 +89,8 @@ export default function EnrollmentScreen() {
         setBusyLabel("Saving your face code…");
         await submit.mutateAsync(embedding);
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : "Could not build face code";
+        if (e instanceof ModelsMissingError) setFaceUnavailable(true);
+        const msg = plainFaceError(e, "Could not build face code. Try again.");
         setSaveError(msg);
         toast(msg, "error");
         setShots([]);
@@ -149,7 +166,22 @@ export default function EnrollmentScreen() {
         />
       )}
 
-      {!!saveError && (
+      {faceUnavailable && !justEnrolled && (
+        <>
+          <InlineBanner
+            title="Face setup unavailable"
+            detail={FACE_UNAVAILABLE_MESSAGE}
+            tone="error"
+          />
+          <Button
+            title="Download the latest app"
+            onPress={() => void Linking.openURL(APP_DOWNLOAD_URL)}
+            style={{ marginBottom: space.lg }}
+          />
+        </>
+      )}
+
+      {!!saveError && !faceUnavailable && (
         <InlineBanner title="Couldn’t save" detail={saveError} tone="error" />
       )}
 
@@ -201,7 +233,7 @@ export default function EnrollmentScreen() {
           <Button
             title={busy ? busyLabel : status.data?.faceEnrolled ? "Re-register face photos" : "Start photos"}
             loading={busy || submit.isPending}
-            disabled={busy || submit.isPending}
+            disabled={busy || submit.isPending || faceUnavailable}
             onPress={() => {
               setShots([]);
               setSaveError(null);

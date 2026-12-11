@@ -5,7 +5,13 @@ import {
   type FaceBox,
   type RgbImage,
 } from "@/services/face/imagePrep";
-import { runEmbedding, runLiveness, ensureFaceSessions } from "@/services/face/onnxSessions";
+import {
+  runEmbedding,
+  runLiveness,
+  ensureFaceSessions,
+  ModelsMissingError,
+  plainFaceError,
+} from "@/services/face/onnxSessions";
 import {
   FACE_THRESHOLDS,
   logFaceScores,
@@ -192,14 +198,15 @@ export async function evaluateCheckInFace(opts: {
       embedding,
     };
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Face pipeline error";
+    // Classify by type, not message text: the old substring checks
+    // ("onnx" lowercase / "Missing ONNX" / "models") never matched the
+    // real messages, so developer wording leaked into the banner.
+    const isModels = e instanceof ModelsMissingError;
     logFaceScores({ outcome: "error" });
     return {
       ok: false,
-      reason: msg.includes("onnx") || msg.includes("Missing ONNX") || msg.includes("models")
-        ? "models"
-        : "error",
-      message: msg,
+      reason: isModels ? "models" : "error",
+      message: plainFaceError(e, "Face check failed. Try again."),
     };
   }
 }

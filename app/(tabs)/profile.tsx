@@ -7,6 +7,7 @@ import { refreshProfile } from "@/services/authService";
 import { fetchEnrollmentStatus } from "@/services/face/enrollmentService";
 import { useAuthStore } from "@/store/authStore";
 import { colors, space } from "@/constants/theme";
+import { AppVersionLabel } from "@/components/ui/AppVersionLabel";
 
 function humanizeRole(role?: string | null) {
   if (!role) return "Team member";
@@ -83,6 +84,10 @@ export default function ProfileScreen() {
           />
         </View>
       </Card>
+
+      <View style={{ marginTop: space.xl }}>
+        <AppVersionLabel />
+      </View>
     </ScrollView>
   );
 }

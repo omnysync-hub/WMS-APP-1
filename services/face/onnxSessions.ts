@@ -23,6 +23,48 @@ export class ModelsMissingError extends Error {
   }
 }
 
+/**
+ * The one user-facing wording for "face can't run on this install".
+ * Technicians must never see native-module / rebuild instructions —
+ * the fix on their side is installing the latest app. Technical
+ * detail stays in console/log only.
+ */
+export const FACE_UNAVAILABLE_MESSAGE =
+  "Face setup isn't available in this app version. Please install the latest app and try again.";
+
+export const APP_DOWNLOAD_URL =
+  "https://softwareworkmanservices.com.pk/download/workman-mobile.apk";
+
+/**
+ * Preflight: is the ONNX native module present in this install?
+ * Checked when the enrollment / check-in screens open, BEFORE any
+ * photos are taken, so an incompatible install fails fast with the
+ * plain message above instead of after 12 shots.
+ */
+export function isFaceNativeAvailable(): boolean {
+  if (mockEnabled()) return true;
+  return Boolean(NativeModules.Onnxruntime);
+}
+
+/**
+ * Map any face-flow error to plain wording for banners/toasts.
+ * ModelsMissingError (missing native module or model files) becomes
+ * the install-the-latest-app message; other errors keep their
+ * message only when it is already user-safe plain text.
+ */
+export function plainFaceError(e: unknown, fallback: string): string {
+  if (e instanceof ModelsMissingError) {
+    console.warn("[face] models unavailable:", e.message);
+    return FACE_UNAVAILABLE_MESSAGE;
+  }
+  const msg = e instanceof Error ? e.message : "";
+  if (/onnx|native module|inferencesession|models?:fetch|rebuild|metro/i.test(msg)) {
+    console.warn("[face] technical error hidden from user:", msg);
+    return FACE_UNAVAILABLE_MESSAGE;
+  }
+  return msg || fallback;
+}
+
 /** Mock only in __DEV__ when explicitly enabled — never in release builds. */
 function mockEnabled() {
   if (!__DEV__) return false;
@@ -47,18 +89,16 @@ function loadOrt(): OrtNs {
   // Native module must be in the APK (config plugin + rebuild). Checking first
   // avoids a hard crash from binding.ts calling null.install().
   if (!NativeModules.Onnxruntime) {
-    throw new ModelsMissingError(
-      "ONNX native module missing from this install. Rebuild Android (npx expo run:android) — a Metro reload cannot add native code."
-    );
+    console.warn("[face] ONNX native module missing from this install");
+    throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const mod = require("onnxruntime-react-native") as OrtNs & { default?: OrtNs };
   const resolved = (mod.InferenceSession ? mod : mod.default) as OrtNs | undefined;
   if (!resolved?.InferenceSession) {
-    throw new ModelsMissingError(
-      "ONNX InferenceSession missing after load. Rebuild the Dev Client with onnxruntime-react-native linked."
-    );
+    console.warn("[face] ONNX InferenceSession missing after load");
+    throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
   }
   ort = resolved;
   return ort;
@@ -77,9 +117,8 @@ function mockEmbedding(seed: number): number[] {
 async function assertModelFile(path: string, label: string) {
   const info = await FileSystem.getInfoAsync(path);
   if (!info.exists || (info.size != null && info.size < 50_000)) {
-    throw new ModelsMissingError(
-      `${label} model missing or empty (${path}). Run: npm run models:fetch then rebuild the app.`
-    );
+    console.warn(`[face] ${label} model missing or empty (${path})`);
+    throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
   }
 }
 
@@ -126,7 +165,7 @@ export async function runEmbedding(inputNchw: Float32Array): Promise<number[]> {
 
   await ensureFaceSessions();
   const ORT = loadOrt();
-  if (!embedSession) throw new ModelsMissingError("Embedding session not ready");
+  if (!embedSession) throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
 
   const inputName = embedSession.inputNames[0];
   const tensor = new ORT.Tensor("float32", inputNchw, [1, 3, 112, 112]);
@@ -135,7 +174,7 @@ export async function runEmbedding(inputNchw: Float32Array): Promise<number[]> {
   const data = Array.from(first.data as Float32Array);
   if (data.length !== FACE_THRESHOLDS.embeddingDim) {
     throw new Error(
-      `Model output dim ${data.length} ≠ ${FACE_THRESHOLDS.embeddingDim}. Use a 512-d MobileFaceNet ONNX.`
+      "Face check could not run on this phone. Please install the latest app and try again."
     );
   }
   return l2Normalize(data);
@@ -152,7 +191,7 @@ export async function runLiveness(inputNchw: Float32Array): Promise<{
 
   await ensureFaceSessions();
   const ORT = loadOrt();
-  if (!livenessSession) throw new ModelsMissingError("Liveness session not ready");
+  if (!livenessSession) throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
 
   const inputName = livenessSession.inputNames[0];
   const n = inputNchw.length;

@@ -17,6 +17,8 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { loginWithPassword } from "@/services/authService";
 import { registerForPushNotifications } from "@/services/pushNotificationService";
 import { hydrateEnrollmentEmbedding } from "@/services/face/enrollmentService";
+import { plainFaceError } from "@/services/face/onnxSessions";
+import { AppVersionLabel } from "@/components/ui/AppVersionLabel";
 import { prepareTechnicianLocation } from "@/services/technicianLocationGate";
 import { LoginError } from "@/services/loginErrors";
 import { useAuthStore } from "@/store/authStore";
@@ -100,7 +102,7 @@ export default function LoginScreen() {
         useAuthStore
           .getState()
           .setFaceHydrationError(
-            e instanceof Error ? e.message : "Could not load your saved face data."
+            plainFaceError(e, "Could not load your saved face data.")
           )
       );
     if (emp.role === "technician") {
@@ -362,6 +364,10 @@ export default function LoginScreen() {
             </Text>
           </Pressable>
         ) : null}
+
+        <View style={{ marginTop: space.xl }}>
+          <AppVersionLabel />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );

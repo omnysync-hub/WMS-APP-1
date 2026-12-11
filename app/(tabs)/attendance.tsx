@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +20,13 @@ import {
   submitAttendancePunch,
 } from "@/services/attendanceService";
 import { evaluateCheckInFace, warmFaceModels } from "@/services/face/pipeline";
+import {
+  APP_DOWNLOAD_URL,
+  FACE_UNAVAILABLE_MESSAGE,
+  ModelsMissingError,
+  isFaceNativeAvailable,
+  plainFaceError,
+} from "@/services/face/onnxSessions";
 import { applyShiftState } from "@/services/telemetryService";
 import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
 import {
@@ -60,6 +67,11 @@ function AttendanceScreen() {
   const [showBackupVerification, setShowBackupVerification] = useState(false);
   const [backupPassword, setBackupPassword] = useState("");
   const [processingFace, setProcessingFace] = useState(false);
+  // Preflight: an install without the face native module must say so
+  // before the camera opens — never after the photo is taken.
+  const [faceUnavailable, setFaceUnavailable] = useState(
+    () => !isFaceNativeAvailable()
+  );
   const [showHistory, setShowHistory] = useState(false);
   // Punch correction (B3): a flagged REQUEST against an existing punch —
   // the original punch is never edited from here.
@@ -115,9 +127,13 @@ function AttendanceScreen() {
     // creation (two native InferenceSession.create calls) otherwise lands
     // inside the first punch's face evaluation, after the photo is taken.
     // ensureFaceSessions is single-flight + memoised, so this is a no-op
-    // once warm. Failures are swallowed here: the punch path surfaces the
-    // real "models missing" error if creation genuinely cannot succeed.
-    void warmFaceModels().catch(() => {});
+    // once warm. A models-missing failure is surfaced immediately as the
+    // plain "install the latest app" banner — never swallowed into a
+    // late failure after the photo is taken.
+    void warmFaceModels().catch((e: unknown) => {
+      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
+      else console.warn("[face] warm-up failed:", e);
+    });
     if (employee?.id) {
       void hydrateEnrollmentEmbedding(employee.id)
         .then((emb) => {
@@ -128,7 +144,7 @@ function AttendanceScreen() {
           // Record the failure — openCameraFlow retries against the server
           // enrolment record instead of assuming "not set up".
           setFaceHydrationError(
-            e instanceof Error ? e.message : "Could not load your saved face data."
+            plainFaceError(e, "Could not load your saved face data.")
           );
         });
     }
@@ -306,7 +322,7 @@ function AttendanceScreen() {
       setLastResultBanner({
         kind: "error",
         title: targetPunchType === "CHECK_OUT" ? "Check-out failed" : "Check-in failed",
-        detail: e.message,
+        detail: plainFaceError(e, "Please try again."),
       });
     },
   });
@@ -314,9 +330,19 @@ function AttendanceScreen() {
   async function openCameraFlow(pType: "CHECK_IN" | "CHECK_OUT" = "CHECK_IN") {
     setTargetPunchType(pType);
     setLastResultBanner(null);
+    // Preflight before anything else: no face module in this install
+    // means no camera, no photo, no late failure — plain message +
+    // download button (banner below) instead.
+    if (!isFaceNativeAvailable()) {
+      setFaceUnavailable(true);
+      return;
+    }
     // Second warm-up trigger: covers landing on this screen before the mount
     // effect's warm-up finished — blink + 550ms hold time hides the rest.
-    void warmFaceModels().catch(() => {});
+    void warmFaceModels().catch((e: unknown) => {
+      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
+      else console.warn("[face] warm-up failed:", e);
+    });
     if (!coords) {
       setLastResultBanner({
         kind: "error",
@@ -466,10 +492,15 @@ function AttendanceScreen() {
           return;
         }
         if (result.reason === "models") {
-          Alert.alert(
-            "Face models missing",
-            `${result.message}\n\nAsk IT to run npm run models:fetch and rebuild the app.`
-          );
+          setFaceUnavailable(true);
+          setShowCamera(false);
+          Alert.alert("Face check unavailable", FACE_UNAVAILABLE_MESSAGE, [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Download latest app",
+              onPress: () => void Linking.openURL(APP_DOWNLOAD_URL),
+            },
+          ]);
           return;
         }
         if (result.reason === "low_match") {
@@ -578,7 +609,7 @@ function AttendanceScreen() {
       setLastResultBanner({
         kind: "error",
         title: "Correction request failed",
-        detail: e instanceof Error ? e.message : "Try again.",
+        detail: plainFaceError(e, "Try again."),
       });
     } finally {
       setCorrectionBusy(false);
@@ -664,6 +695,21 @@ function AttendanceScreen() {
           detail={lastResultBanner.detail}
           tone={bannerTone}
         />
+      )}
+
+      {faceUnavailable && (
+        <>
+          <InlineBanner
+            title="Face check unavailable"
+            detail={FACE_UNAVAILABLE_MESSAGE}
+            tone="error"
+          />
+          <Button
+            title="Download the latest app"
+            onPress={() => void Linking.openURL(APP_DOWNLOAD_URL)}
+            style={{ marginBottom: space.lg }}
+          />
+        </>
       )}
 
       {lastResultBanner?.kind === "error" && !showCamera && !showBackupVerification && (
