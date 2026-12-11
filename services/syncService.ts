@@ -2,6 +2,12 @@ import { getDatabase } from "@/db/database";
 import { apiClient } from "@/services/api";
 import { getCachedEmployeeId, setCachedEmployeeId } from "@/services/sessionToken";
 import { useSyncStore } from "@/store/syncStore";
+import {
+  isTelemetryEndpoint,
+  telemetryRowsToDrop,
+  MAX_QUEUED_TELEMETRY_ROWS,
+  TELEMETRY_MAX_RETRIES,
+} from "@/services/telemetryQueuePolicy";
 import * as SecureStore from "expo-secure-store";
 import axios from "axios";
 
@@ -76,6 +82,35 @@ export async function enqueueMutation(input: {
     const state = useSyncStore.getState();
     state.setPendingCount(state.pendingCount + 1);
   }
+
+  // Offline-mapping fix (2026-12-11): queued telemetry is the offline
+  // route and is KEPT for backfill sync — but bounded. Beyond the cap
+  // the oldest rows drop so days offline cannot grow the queue (or the
+  // eventual upload) without limit on a cheap phone.
+  if (isTelemetryEndpoint(input.endpoint)) {
+    const countRow = await db.getFirstAsync<{ c: number }>(
+      `SELECT COUNT(*) as c FROM pending_mutations
+       WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
+         AND COALESCE(deadLetter, 0) = 0`,
+      [ownerId]
+    );
+    if ((countRow?.c ?? 0) > MAX_QUEUED_TELEMETRY_ROWS) {
+      const rows = await db.getAllAsync<{ id: string }>(
+        `SELECT id FROM pending_mutations
+         WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
+           AND COALESCE(deadLetter, 0) = 0
+         ORDER BY createdAt ASC, rowid ASC`,
+        [ownerId]
+      );
+      const dropIds = telemetryRowsToDrop(rows.map((r) => r.id));
+      for (const id of dropIds) {
+        await db.runAsync(`DELETE FROM pending_mutations WHERE id = ?`, [id]);
+      }
+      if (dropIds.length > 0) {
+        useSyncStore.getState().setPendingCount(await getPendingCount());
+      }
+    }
+  }
 }
 
 export async function getPendingCount() {
@@ -126,24 +161,14 @@ export async function processSyncQueue() {
     if (!ownerId) return;
     const db = await getDatabase();
 
-    // Telemetry compaction: the ERP stamps each ping with its RECEIPT time
-    // (it ignores the client timestamp), so replaying a backlog of queued
-    // pings would only write a burst of stale positions stamped "now".
-    // Only the newest queued ping per employee carries useful information —
-    // drop the superseded ones so a day offline doesn't turn into hundreds
-    // of sequential uploads blocking real work mutations behind them.
-    // Hardening C13: rowid tiebreak — rows enqueued in the same millisecond
-    // (bulk offline submits) must compact/replay in true insertion order.
-    await db.runAsync(
-      `DELETE FROM pending_mutations
-       WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
-         AND id NOT IN (
-           SELECT id FROM pending_mutations
-           WHERE ownerId = ? AND endpoint LIKE '%/api/mobile/telemetry%'
-           ORDER BY createdAt DESC, rowid DESC LIMIT 1
-         )`,
-      [ownerId, ownerId]
-    );
+    // Offline-mapping fix (2026-12-11): queued telemetry is NO LONGER
+    // compacted to the newest ping. The ERP now stores pings at their
+    // capture time and accepts batches, so the whole offline backlog
+    // replays as the route it actually was (client: "offline mapping
+    // nahi arhi — coordinates tu dee"). The queue stays bounded at
+    // enqueue time (MAX_QUEUED_TELEMETRY_ROWS, oldest-drop); drain
+    // order is FIFO by createdAt with rowid tiebreak (hardening C13),
+    // so backfill lands chronologically and the ERP dedupes replays.
 
     const landedAcceptJobIds: string[] = [];
     const landedAcceptRequestIds: string[] = [];
@@ -202,7 +227,7 @@ export async function processSyncQueue() {
       // transaction per pass instead of a separate write (and fsync) per
       // row. If the app is killed before the batch lands, the rows simply
       // replay on the next drain — safe because work replays carry their
-      // original Idempotency-Key (audit C1) and telemetry is disposable.
+      // original Idempotency-Key (audit C1) and telemetry replays dedupe server-side by capture time + coordinates.
       const succeededIds: string[] = [];
       const dropIds: string[] = [];
       const deadLetterIds: string[] = [];
@@ -224,7 +249,7 @@ export async function processSyncQueue() {
           // the FIFO, silently blocking every real action queued behind
           // it for the rest of the shift. Park it like a definitive
           // rejection: dead-letter for work (visible on the failed-sync
-          // surface), drop for disposable telemetry.
+          // surface), drop for telemetry (a corrupt ping row can never succeed).
           if (isTelemetry) dropIds.push(row.id);
           else deadLetterIds.push(row.id);
           progressed = true;
@@ -319,7 +344,7 @@ export async function processSyncQueue() {
             // retrying can never succeed. Audit F2 — work mutations are
             // NEVER silently deleted: they move to the dead-letter state
             // and are counted on the failed-sync surface so the technician
-            // and office can act. Telemetry pings are disposable and keep
+            // and office can act. Telemetry pings keep
             // the old drop behaviour.
             if (isTelemetry) {
               dropIds.push(row.id);
@@ -330,7 +355,7 @@ export async function processSyncQueue() {
             progressed = true;
             continue;
           }
-          if (isTelemetry && row.retryCount >= 4) {
+          if (isTelemetry && row.retryCount >= TELEMETRY_MAX_RETRIES) {
             dropIds.push(row.id);
             progressed = true;
             continue;
@@ -342,9 +367,11 @@ export async function processSyncQueue() {
           // deleted at a retry ceiling: they keep retrying on each drain
           // trigger with the backoff capped at 5 minutes.
           const nextRetryCount = row.retryCount + 1;
-          const backoffMs = isTelemetry
-            ? Math.min(2 ** nextRetryCount, 32) * 1000
-            : Math.min(2 ** nextRetryCount * 1000, 300_000);
+          // Telemetry backoff caps at 5 minutes like work mutations: the
+          // backlog is the offline route now, not disposable noise, so a
+          // flaky reconnect gets ~an hour of chances (TELEMETRY_MAX_RETRIES)
+          // instead of being dropped inside a minute.
+          const backoffMs = Math.min(2 ** nextRetryCount * 1000, 300_000);
           backoffUpdates.push({
             id: row.id,
             retryCount: nextRetryCount,

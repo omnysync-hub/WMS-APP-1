@@ -394,6 +394,34 @@ export const api = {
       offlineQueue: true,
     }),
 
+  /**
+   * Batch telemetry: a deferred background-location batch or an offline
+   * backlog chunk in ONE request/queue row. The ERP stores each point
+   * at its capture timestamp (offline-mapping fix 2026-12-11), so the
+   * whole offline route survives reconnect instead of only the newest
+   * point. Queued offline exactly like single pings.
+   */
+  sendTelemetryBatch: (data: {
+    employeeId: string;
+    pings: Array<{
+      lat: number;
+      lng: number;
+      accuracy: number | null;
+      mocked?: boolean;
+      batteryLevel?: number;
+      isMoving: boolean;
+      speed: number;
+      source?: string;
+      timestamp?: string;
+    }>;
+  }) =>
+    apiRequest({
+      method: "POST",
+      url: "/api/mobile/telemetry",
+      data,
+      offlineQueue: true,
+    }),
+
   getLocationConsent: (employeeId?: string) =>
     apiClient.get("/api/mobile/consent", {
       params: employeeId ? { employeeId } : undefined,

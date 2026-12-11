@@ -7,6 +7,7 @@ import * as Location from "expo-location";
 import * as SecureStore from "expo-secure-store";
 import * as Battery from "expo-battery";
 import { api } from "@/services/api";
+import { chunkTelemetryPoints } from "@/services/telemetryQueuePolicy";
 import {
   KEY_ON_SHIFT,
   KEY_TELEMETRY_EMPLOYEE,
@@ -63,16 +64,13 @@ export function setCachedTelemetryEmployee(id: string | null) {
   inMemoryEmployeeId = id;
 }
 
-export async function sendLocationPing(
-  employeeId: string,
+function buildPingPayload(
   loc: Location.LocationObject,
-  source = "mobile_gps"
+  source: string,
+  batteryLevel: number | null
 ) {
   const speed = loc.coords.speed ?? 0;
-  const isMoving = speed > TELEMETRY_MOVING_SPEED_MS;
-  const batteryLevel = await readBattery01();
-  const res = (await api.sendTelemetry({
-    employeeId,
+  return {
     lat: loc.coords.latitude,
     lng: loc.coords.longitude,
     // The fix's TRUE accuracy radius (null when the OS reported none —
@@ -81,10 +79,24 @@ export async function sendLocationPing(
     accuracy: loc.coords.accuracy ?? null,
     mocked: loc.mocked ?? false,
     ...(batteryLevel != null ? { batteryLevel } : {}),
-    isMoving,
+    isMoving: speed > TELEMETRY_MOVING_SPEED_MS,
     speed,
     source,
+    // Capture time — the ERP stores the ping at this instant, so an
+    // offline backlog replays as the route it actually was.
     timestamp: new Date(loc.timestamp || Date.now()).toISOString(),
+  };
+}
+
+export async function sendLocationPing(
+  employeeId: string,
+  loc: Location.LocationObject,
+  source = "mobile_gps"
+) {
+  const batteryLevel = await readBattery01();
+  const res = (await api.sendTelemetry({
+    employeeId,
+    ...buildPingPayload(loc, source, batteryLevel),
   })) as { isShiftActive?: boolean; queued?: boolean } | undefined;
 
   // Server says off shift (e.g. clock-out happened on another surface, or
@@ -97,6 +109,41 @@ export async function sendLocationPing(
       await stopTelemetry();
     } catch {
       /* stop is best-effort; the flag already blocks further pings */
+    }
+  }
+}
+
+/**
+ * Send EVERY point of a deferred background batch, chunked. Offline,
+ * each chunk queues as one durable row and replays on reconnect; the
+ * ERP stores points at capture time, so the offline route fills in
+ * after the fact instead of only the freshest point surviving.
+ */
+export async function sendLocationPings(
+  employeeId: string,
+  locations: Location.LocationObject[],
+  source = "mobile_gps_bg"
+) {
+  if (locations.length === 1) {
+    await sendLocationPing(employeeId, locations[0], source);
+    return;
+  }
+  const batteryLevel = await readBattery01();
+  const points = locations.map((loc) => buildPingPayload(loc, source, batteryLevel));
+  for (const chunk of chunkTelemetryPoints(points)) {
+    const res = (await api.sendTelemetryBatch({
+      employeeId,
+      pings: chunk,
+    })) as { isShiftActive?: boolean; queued?: boolean } | undefined;
+    if (res && !res.queued && res.isShiftActive === false) {
+      await setOnShiftFlag(false);
+      try {
+        const { stopTelemetry } = await import("@/services/telemetryService");
+        await stopTelemetry();
+      } catch {
+        /* flag already blocks further pings */
+      }
+      return;
     }
   }
 }
@@ -118,12 +165,12 @@ TaskManager.defineTask(TELEMETRY_TASK_NAME, async ({ data, error }) => {
     ?.locations;
   if (!locations?.length) return;
 
-  // Only the freshest point of a (possibly deferred) batch is sent: the ERP
-  // stamps pings with receipt time, so replaying older batch points would
-  // write them at the wrong time. The live position stays exact.
-  const loc = locations[locations.length - 1];
+  // Every point of a (possibly deferred) batch is sent: the ERP stores
+  // pings at capture time now, so older batch points land at their real
+  // times and the offline route survives (client complaint 2026-12-11).
+  // Offline, the batch queues durably and replays on reconnect.
   try {
-    await sendLocationPing(employeeId, loc, "mobile_gps_bg");
+    await sendLocationPings(employeeId, locations, "mobile_gps_bg");
   } catch {
     // offlineQueue / next update retries
   }
