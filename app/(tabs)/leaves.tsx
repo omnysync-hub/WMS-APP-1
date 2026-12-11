@@ -1,14 +1,21 @@
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { InlineBanner } from "@/components/ui/InlineBanner";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react-native";
+import { CalendarDays, Plus } from "lucide-react-native";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LeaveBalanceCard } from "@/components/leaves/LeaveBalanceCard";
 import { LeaveRequestCard } from "@/components/leaves/LeaveRequestCard";
 import { LeaveCalendar } from "@/components/leaves/LeaveCalendar";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
-import { colors, type } from "@/constants/theme";
+import { colors, type, layout, icon, space } from "@/constants/theme";
 import type { LeaveRequest } from "@/types";
 
 export default function LeavesScreen() {
@@ -29,22 +36,28 @@ export default function LeavesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+        contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: 104 }}
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching}
             onRefresh={() => query.refetch()}
-            tintColor={colors.primary}
+            tintColor={colors.focus} colors={[colors.focus]} progressBackgroundColor={colors.surfaceElevated}
           />
         }
       >
         <ScreenHeader title="Leave Portal" subtitle="Balances, applications & holidays" />
+        <SyncStatusBanner />
 
         {query.isLoading ? (
-          <ActivityIndicator color={colors.primary} />
+          <LoadingCards label="Loading leave balances…" count={2} />
+        ) : query.isError ? (
+          <>
+            <InlineBanner title="Couldn't load leave" detail="Your balances and requests are temporarily unavailable. Check your connection, then try again." tone="error" />
+            <Button title="Try again" onPress={() => void query.refetch()} />
+          </>
         ) : (
           <>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: layout.stack }}>
               <LeaveBalanceCard title="Annual" balance={balances.annual} />
               <LeaveBalanceCard title="Casual" balance={balances.casual} />
               <LeaveBalanceCard title="Sick" balance={balances.sick} />
@@ -62,11 +75,9 @@ export default function LeavesScreen() {
               />
             </View>
 
-            <Text style={{ color: colors.text, ...type.heading, marginTop: 24, marginBottom: 12 }}>
-              Requests
-            </Text>
+            <SectionHeader title="Requests" />
             {requests.length === 0 ? (
-              <Text style={{ color: colors.textDim }}>No leave requests yet.</Text>
+              <EmptyState icon={<CalendarDays size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No leave requests yet" message="Tap the + button to apply for leave." actionTitle="Apply for leave" onAction={() => router.push("/leaves/apply")} />
             ) : (
               requests.map((r) => (
                 <LeaveRequestCard
@@ -77,31 +88,31 @@ export default function LeavesScreen() {
               ))
             )}
 
-            <View style={{ marginTop: 16 }}>
+            <View style={{ marginTop: layout.section }}>
               <LeaveCalendar holidays={holidays} />
             </View>
           </>
         )}
       </ScrollView>
 
-      <Pressable
+      <PressableScale
         onPress={() => router.push("/leaves/apply")}
         style={{
           position: "absolute",
-          right: 20,
+          right: layout.screen,
           bottom: 28,
           backgroundColor: colors.primary,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
+          width: 60,
+          height: 60,
+          borderRadius: 30,
           alignItems: "center",
           justifyContent: "center",
           elevation: 4,
         }}
         accessibilityLabel="Apply for leave"
       >
-        <Plus color={colors.text} size={26} />
-      </Pressable>
+        <Plus color={colors.onPrimary} size={28} strokeWidth={2.6} />
+      </PressableScale>
     </View>
   );
 }

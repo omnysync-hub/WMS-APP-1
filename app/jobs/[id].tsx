@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Linking,
   ScrollView,
   Text,
   View,
-  Pressable,
 } from "react-native";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
@@ -38,7 +39,7 @@ import {
   silenceRingForAcceptAttempt,
 } from "@/services/jobAssignmentAlert";
 import { useAuthStore } from "@/store/authStore";
-import { colors } from "@/constants/theme";
+import { colors, layout, icon, radius, space, type } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import type { JobItem } from "@/types";
@@ -262,16 +263,23 @@ function JobDetailScreen() {
 
   if (query.isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: "center" }}>
-        <ActivityIndicator color={colors.primary} size="large" />
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: layout.screen, paddingTop: layout.screenTop }}>
+        <LoadingCards label="Loading job details…" count={3} />
       </View>
     );
   }
 
   if (!job) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
-        <Text style={{ color: colors.textDim }}>Job not found.</Text>
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: layout.screen, paddingTop: layout.screenTop }}>
+        {query.isError ? (
+          <>
+            <InlineBanner title="Couldn't load this job" detail="Check your connection, then try again." tone="error" />
+            <Button title="Try again" onPress={() => void query.refetch()} />
+          </>
+        ) : (
+          <EmptyState title="Job not found" message="It may have been reassigned or removed. Go back to your jobs list and pull down to refresh." />
+        )}
       </View>
     );
   }
@@ -314,10 +322,10 @@ function JobDetailScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontSize: 22, fontWeight: "900" }}>
+      <View style={{ paddingHorizontal: layout.screen, paddingTop: space.md, paddingBottom: space.sm }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" }}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text maxFontSizeMultiplier={1.3} style={{ color: colors.text, fontSize: 22, lineHeight: 28, fontWeight: "900" }}>
               {job.jobNumber}
             </Text>
             {statusView.label === "Done" ? (
@@ -334,9 +342,9 @@ function JobDetailScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 170 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: layout.screen, paddingBottom: 190 }}>
         {isReassigned ? (
-          <Card style={{ marginBottom: 14, borderRadius: 18, gap: 8, backgroundColor: colors.surfaceElevated }}>
+          <Card style={{ marginBottom: layout.stack, gap: space.sm, backgroundColor: colors.surfaceElevated }}>
             <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
               This job was reassigned
             </Text>
@@ -345,25 +353,25 @@ function JobDetailScreen() {
               {successor ? ` ${successor.jobNumber}` : ""}.
             </Text>
             {successor ? (
-              <Pressable
+              <PressableScale
                 onPress={() =>
                   router.push({ pathname: "/jobs/[id]", params: { id: successor.id } })
                 }
               >
-                <Text style={{ color: colors.primary, fontWeight: "800" }}>
+                <Text style={{ color: colors.focus, fontWeight: "800", fontSize: 15, lineHeight: 48 }}>
                   Open {successor.jobNumber}
                 </Text>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </Card>
         ) : null}
 
         {showTeam ? (
-          <Card style={{ marginBottom: 14, borderRadius: 18, gap: 6 }}>
+          <Card style={{ marginBottom: layout.stack, gap: space.sm }}>
             <Text
               style={{
                 color: colors.textDim,
-                fontSize: 12,
+                fontSize: 12.5, lineHeight: 17,
                 fontWeight: "800",
                 letterSpacing: 0.6,
               }}
@@ -383,7 +391,7 @@ function JobDetailScreen() {
         <JobOverviewCard job={job} />
 
         {feedbackGatePending ? (
-          <View style={{ marginTop: 14 }}>
+          <View style={{ marginTop: layout.stack }}>
             <InlineBanner
               title="Waiting for customer feedback — the office records the customer's feedback call before final billing."
               tone="info"
@@ -393,20 +401,21 @@ function JobDetailScreen() {
 
 
         {/* Services & Equipment Section */}
-        <Card style={{ marginTop: 18, borderRadius: 18, gap: 12 }}>
+        <Card style={{ marginTop: layout.section, gap: space.md }}>
           <View style={{ gap: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <View
                 style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
+                  width: 36,
+                  height: 36,
+                  borderRadius: radius.sm,
+                  flexShrink: 0,
                   backgroundColor: "#2563EB20",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Wrench size={16} color="#2563EB" />
+                <Wrench size={icon.control} strokeWidth={icon.stroke} color="#60A5FA" />
               </View>
               <Text
                 style={{
@@ -450,7 +459,7 @@ function JobDetailScreen() {
             <Button
               title="Add service"
               size="md"
-              icon={<Wrench size={18} color="#fff" />}
+              icon={<Wrench size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
               onPress={() =>
                 router.push({
                   pathname: "/jobs/add-services",
@@ -464,20 +473,21 @@ function JobDetailScreen() {
 
         {/* Inventory Section — hidden until the job has started */}
         {jobStarted && (
-        <Card style={{ marginTop: 18, borderRadius: 18, gap: 12 }}>
+        <Card style={{ marginTop: layout.section, gap: space.md }}>
           <View style={{ gap: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <View
                 style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
+                  width: 36,
+                  height: 36,
+                  borderRadius: radius.sm,
+                  flexShrink: 0,
                   backgroundColor: colors.primaryMuted,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Package size={16} color={colors.primary} />
+                <Package size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
               </View>
               <Text
                 style={{
@@ -506,14 +516,14 @@ function JobDetailScreen() {
             }}
           />
 
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm }}>
             {(job.status === "InProgress" || job.status === "Accepted") && (
-              <View style={{ flex: 1 }}>
+              <View style={{ flexGrow: 1, flexBasis: 150 }}>
                 <Button
-                  title="Save Inventory"
+                  title="Save inventory"
                   size="md"
                   loading={savingInventory}
-                  icon={<Check size={18} color="#fff" />}
+                  icon={<Check size={icon.control} strokeWidth={2.6} color="#fff" />}
                   onPress={handleSaveInventory}
                   style={{
                     backgroundColor: colors.success,
@@ -522,11 +532,11 @@ function JobDetailScreen() {
               </View>
             )}
             {(job.status === "InProgress" || job.status === "Paused") && (
-              <View style={{ flex: 1 }}>
+              <View style={{ flexGrow: 1, flexBasis: 150 }}>
                 <Button
                   title="Request inventory"
                   size="md"
-                  icon={<Package size={18} color="#fff" />}
+                  icon={<Package size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
                   onPress={() =>
                     router.push({
                       pathname: "/jobs/inventory-request",
@@ -548,14 +558,15 @@ function JobDetailScreen() {
         )}
 
         {/* Job Billing & Total Summary Card */}
-        <Card style={{ marginTop: 18, borderRadius: 18, gap: 12 }}>
+        <Card style={{ marginTop: layout.section, gap: space.md }}>
           {/* Header: Title + Big Net Amount */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
+                width: 44,
+                height: 44,
+                borderRadius: radius.md,
+                flexShrink: 0,
                 backgroundColor: "rgba(16, 185, 129, 0.15)",
                 alignItems: "center",
                 justifyContent: "center",
@@ -563,21 +574,21 @@ function JobDetailScreen() {
                 borderColor: "rgba(16, 185, 129, 0.3)",
               }}
             >
-              <Banknote size={20} color={colors.success} />
+              <Banknote size={icon.row} strokeWidth={icon.stroke} color={colors.success} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text
                 style={{
                   color: colors.textDim,
                   fontWeight: "800",
-                  fontSize: 12,
+                  fontSize: 12.5, lineHeight: 17,
                   letterSpacing: 0.8,
                   textTransform: "uppercase",
                 }}
               >
                 Job Billing & Total
               </Text>
-              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, marginTop: 2 }}>
+              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, lineHeight: 30, marginTop: 2, fontVariant: ["tabular-nums"] }}>
                 {formatMoney(billing.netTotal)}
               </Text>
             </View>
@@ -586,27 +597,27 @@ function JobDetailScreen() {
           <View
             style={{
               backgroundColor: colors.surface,
-              borderRadius: 12,
-              padding: 12,
-              gap: 8,
+              borderRadius: radius.md,
+              padding: space.md,
+              gap: space.sm,
               borderWidth: 1,
               borderColor: colors.border,
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14 }}>Services & Labor</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+              <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Services & Labor</Text>
+              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
                 {formatMoney(billing.servicesTotal)}
               </Text>
             </View>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14 }}>Parts & Materials</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+              <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Parts & Materials</Text>
+              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
                 {formatMoney(billing.materialsTotal)}
               </Text>
             </View>
             {billing.totalDiscount > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
                 <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "700" }}>Approved Discount</Text>
                 <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                   - {formatMoney(billing.totalDiscount)}
@@ -614,15 +625,15 @@ function JobDetailScreen() {
               </View>
             ) : null}
             {billing.taxAmount > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
                 <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "700" }}>{billing.taxLabel}</Text>
                 <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
                   {billing.taxInclusive ? "" : "+ "}{formatMoney(billing.taxAmount)}
                 </Text>
               </View>
             ) : null}
-            <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: space.xs }} />
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
               <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
                 {collects ? "Total to Collect" : "You collect"}
               </Text>
@@ -673,7 +684,7 @@ function JobDetailScreen() {
         </Card>
 
         {jobEnded && (
-          <View style={{ marginTop: 18 }}>
+          <View style={{ marginTop: layout.section }}>
             <JobInventorySections job={job} items={items} />
           </View>
         )}

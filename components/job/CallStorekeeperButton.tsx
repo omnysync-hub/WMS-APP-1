@@ -2,7 +2,7 @@ import { Linking, type StyleProp, type ViewStyle } from "react-native";
 import { Phone } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/store/authStore";
-import { colors } from "@/constants/theme";
+import { colors, icon } from "@/constants/theme";
 
 /**
  * "Call Storekeeper" — the number comes from the ERP via `appConfig`
@@ -22,7 +22,7 @@ export function CallStorekeeperButton({ style }: { style?: StyleProp<ViewStyle> 
       title="Call Storekeeper"
       size="md"
       variant="secondary"
-      icon={<Phone size={18} color={colors.text} />}
+      icon={<Phone size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
       onPress={() => {
         void Linking.openURL(`tel:${number}`);
       }}

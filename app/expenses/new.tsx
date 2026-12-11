@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import {
   Alert,
   Image,
-  Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { Card } from "@/components/ui/Card";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MeterReadingsApi } from "@/services/meterReadings";
@@ -21,7 +22,7 @@ import { isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService
 import { pktServerTodayKey } from "@/lib/pktTime";
 import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 import { useAuthStore } from "@/store/authStore";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 
@@ -384,7 +385,7 @@ export default function NewExpenseScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       keyboardShouldPersistTaps="handled"
     >
       <ScreenHeader
@@ -393,65 +394,60 @@ export default function NewExpenseScreen() {
       />
 
       {rows.map((row, index) => (
-        <View
+        <Card
           key={row.key}
-          style={{
-            backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: radius.lg,
-            padding: space.lg,
-            marginBottom: space.md,
-          }}
+          entranceDelay={Math.min(index, 5) * motion.stagger}
+          style={{ marginBottom: layout.stack }}
         >
           <View
             style={{
               flexDirection: "row",
               justifyContent: "space-between",
               alignItems: "center",
+              gap: space.md,
               marginBottom: space.md,
             }}
           >
-            <Text style={{ color: colors.text, fontWeight: "800" }}>
+            <Text style={{ color: colors.text, ...type.heading }}>
               Expense {index + 1}
             </Text>
             {rows.length > 1 ? (
-              <Pressable
+              <PressableScale
                 onPress={() => removeRow(row.key)}
-                style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: 4 }}
+                style={{ minHeight: tapMin, minWidth: tapMin, justifyContent: "center", alignItems: "center", paddingHorizontal: space.sm }}
               >
                 <Text style={{ color: colors.danger, fontWeight: "700" }}>Remove</Text>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </View>
 
           <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>
             Category
           </Text>
-          <Pressable
+          <PressableScale
             testID="expense-category"
             accessibilityRole="button"
             accessibilityLabel={`Expense category, ${categoryLabel(row.category)}`}
             onPress={() => setOpenCategoryKey((current) => current === row.key ? null : row.key)}
             style={[field, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: openCategoryKey === row.key ? 0 : space.md }]}
           >
-            <Text style={{ color: colors.text, fontSize: 16 }}>{categoryLabel(row.category)}</Text>
-            <ChevronDown size={19} color={colors.textMuted} />
-          </Pressable>
+            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, flex: 1 }}>{categoryLabel(row.category)}</Text>
+            <ChevronDown size={icon.control} strokeWidth={icon.stroke} color={colors.textMuted} />
+          </PressableScale>
           {openCategoryKey === row.key ? (
             <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: colors.border, borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md, overflow: "hidden", marginBottom: space.md }}>
               {CATEGORIES.map((category) => (
-                <Pressable
+                <PressableScale
                   key={category}
                   onPress={() => {
                     updateRow(row.key, { category });
                     setOpenCategoryKey(null);
                   }}
-                  style={{ minHeight: tapMin, paddingHorizontal: space.md, backgroundColor: row.category === category ? colors.primaryMuted : colors.surfaceElevated, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: category === CATEGORIES[0] ? 0 : 1, borderTopColor: colors.border }}
+                  style={{ minHeight: tapMin, paddingHorizontal: space.md, backgroundColor: row.category === category ? colors.primaryMuted : colors.surfaceElevated, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: category === CATEGORIES[0] ? 0 : 1, borderTopColor: colors.divider }}
                 >
                   <Text style={{ color: colors.text, fontWeight: row.category === category ? "800" : "600" }}>{categoryLabel(category)}</Text>
-                  {row.category === category ? <Check size={18} color={colors.primary} /> : null}
-                </Pressable>
+                  {row.category === category ? <Check size={icon.control} strokeWidth={2.6} color={colors.focus} /> : null}
+                </PressableScale>
               ))}
             </View>
           ) : null}
@@ -461,12 +457,14 @@ export default function NewExpenseScreen() {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 6,
+                gap: space.sm,
                 marginBottom: space.md,
                 paddingHorizontal: space.sm,
-                paddingVertical: space.xs,
+                paddingVertical: space.sm,
                 borderRadius: radius.md,
-                backgroundColor: colors.primaryMuted,
+                backgroundColor: colors.primarySoft,
+                borderWidth: 1,
+                borderColor: colors.primary,
               }}
             >
               <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
@@ -481,7 +479,7 @@ export default function NewExpenseScreen() {
           <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>
             Amount (PKR)
           </Text>
-          <TextInput
+          <TextField
             testID="expense-amount"
             value={row.amount}
             onChangeText={(t) => updateRow(row.key, { amount: t })}
@@ -501,7 +499,7 @@ export default function NewExpenseScreen() {
           >
             What for?
           </Text>
-          <TextInput
+          <TextField
             testID="expense-note"
             value={row.note}
             onChangeText={(t) => updateRow(row.key, { note: t })}
@@ -549,51 +547,51 @@ export default function NewExpenseScreen() {
                     style={{ width: "100%", height: "100%", backgroundColor: colors.surfaceElevated }}
                     resizeMode="cover"
                   />
-                  <Pressable
+                  <PressableScale
                     onPress={() => removeReceiptPhoto(row.key, pIdx)}
                     style={{
                       position: "absolute",
-                      top: 4,
-                      right: 4,
+                      top: 0,
+                      right: 0,
                       backgroundColor: "rgba(0,0,0,0.7)",
-                      borderRadius: 12,
-                      width: 24,
-                      height: 24,
+                      borderRadius: 24,
+                      width: tapMin,
+                      height: tapMin,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
-                    hitSlop={8}
+                    accessibilityLabel="Remove receipt photo"
                   >
-                    <X size={14} color="#ffffff" />
-                  </Pressable>
+                    <X size={icon.inline} strokeWidth={2.6} color="#ffffff" />
+                  </PressableScale>
                 </View>
               ))}
             </ScrollView>
           ) : null}
 
           {row.receiptPhotos.length < MAX_PHOTOS_PER_ROW ? (
-            <View style={{ flexDirection: "row", gap: space.sm }}>
-              <Pressable
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+              <PressableScale
                 onPress={() => void addReceiptFromCamera(row.key)}
-                style={[receiptButton, { flex: 1 }]}
+                style={[receiptButton, { flexGrow: 1, flexBasis: 120 }]}
               >
-                <Camera size={17} color={colors.primary} />
+                <Camera size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
                 <Text style={{ color: colors.text, fontWeight: "700" }}>
                   {row.receiptPhotos.length === 0 ? "Camera" : "+ Camera"}
                 </Text>
-              </Pressable>
-              <Pressable
+              </PressableScale>
+              <PressableScale
                 onPress={() => void addReceiptFromLibrary(row.key)}
-                style={[receiptButton, { flex: 1 }]}
+                style={[receiptButton, { flexGrow: 1, flexBasis: 120 }]}
               >
-                <ImagePlus size={17} color={colors.primary} />
+                <ImagePlus size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
                 <Text style={{ color: colors.text, fontWeight: "700" }}>
                   {row.receiptPhotos.length === 0 ? "Gallery" : "+ Gallery"}
                 </Text>
-              </Pressable>
+              </PressableScale>
             </View>
           ) : null}
-        </View>
+        </Card>
       ))}
 
       <Button title="Add another expense" variant="secondary" onPress={addRow} />
@@ -613,16 +611,7 @@ export default function NewExpenseScreen() {
   );
 }
 
-const field = {
-  backgroundColor: colors.surfaceElevated,
-  borderColor: colors.border,
-  borderWidth: 1,
-  borderRadius: radius.md,
-  color: colors.text,
-  padding: space.md,
-  minHeight: 48,
-  fontSize: 16,
-} as const;
+const field = inputToken;
 
 const receiptButton = {
   minHeight: tapMin,

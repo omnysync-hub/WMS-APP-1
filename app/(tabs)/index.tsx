@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
-  Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { Chip } from "@/components/ui/Chip";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Redirect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react-native";
@@ -23,7 +25,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useSyncStore } from "@/store/syncStore";
 import { formatPktTime } from "@/lib/pktTime";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon, motion } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import {
@@ -238,15 +240,15 @@ function JobsScreen() {
   // Audit P5: stable renderItem so memoised JobCards only re-render when
   // their own props change, not on every screen state change.
   const renderJobItem = useCallback(
-    ({ item }: { item: Job }) => (
+    ({ item, index }: { item: Job; index: number }) => (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         {selectMode && item.status === "Assigned" ? (
-          <Pressable
+          <PressableScale
             onPress={() => toggleSelect(item.id)}
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
+              width: tapMin,
+              height: tapMin,
+              borderRadius: radius.md,
               borderWidth: 2,
               borderColor: selectedIds.includes(item.id) ? colors.primary : colors.border,
               backgroundColor: selectedIds.includes(item.id) ? colors.primary : "transparent",
@@ -255,14 +257,15 @@ function JobsScreen() {
             }}
           >
             <Text style={{ color: "#fff", fontWeight: "900" }}>
-              {selectedIds.includes(item.id) ? "OK" : ""}
+              {selectedIds.includes(item.id) ? "✓" : ""}
             </Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <JobCard
             job={item}
             accepting={acceptingId === item.id}
+            entranceDelay={Math.min(index, 5) * motion.stagger}
             onAccept={handleAccept}
           />
         </View>
@@ -278,12 +281,12 @@ function JobsScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: space.lg }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: layout.screenTop }}>
       <ScreenHeader
         title={`Hi, ${firstName}`}
         subtitle="Your assigned jobs — tap one to open it"
         right={
-          <Pressable
+          <PressableScale
             accessibilityRole="button"
             accessibilityLabel={`Requests, ${unread} unread`}
             onPress={() => {
@@ -302,7 +305,7 @@ function JobsScreen() {
               gap: 6,
             }}
           >
-            <Bell size={18} color={unread > 0 ? "#fff" : colors.primary} />
+            <Bell size={icon.control} strokeWidth={icon.stroke} color={unread > 0 ? "#fff" : colors.primary} />
             <Text
               style={{
                 color: unread > 0 ? "#fff" : colors.text,
@@ -312,7 +315,7 @@ function JobsScreen() {
             >
               {unread}
             </Text>
-          </Pressable>
+          </PressableScale>
         }
       />
 
@@ -322,52 +325,33 @@ function JobsScreen() {
         contentContainerStyle={{
           gap: space.sm,
           paddingVertical: 8,
-          paddingHorizontal: space.lg,
+          paddingHorizontal: layout.screen,
           alignItems: "center",
         }}
         style={{
           flexGrow: 0,
           flexShrink: 0,
-          marginHorizontal: -space.lg,
+          marginHorizontal: -layout.screen,
           marginBottom: space.md,
         }}
       >
         {FILTERS.map((f) => {
           const active = filter === f.id;
           return (
-            <Pressable
+            <Chip
               key={f.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
+              label={f.label}
+              selected={active}
               onPress={() => {
                 void haptic.select();
                 setFilter(f.id);
               }}
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 8,
-                borderRadius: radius.full,
-                backgroundColor: active ? colors.primary : colors.surface,
-                borderWidth: 1.5,
-                borderColor: active ? colors.primary : colors.border,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  color: active ? "#FFFFFF" : colors.text,
-                  fontWeight: active ? "800" : "600",
-                  fontSize: 14,
-                }}
-              >
-                {f.label}
-              </Text>
-            </Pressable>
+            />
           );
         })}
       </ScrollView>
 
+      <SyncStatusBanner showOffline={false} />
       {jobsQuery.isError ? (
         <InlineBanner
           title="Couldn’t load jobs"
@@ -392,9 +376,10 @@ function JobsScreen() {
             justifyContent: "space-between",
             marginBottom: space.md,
             gap: space.sm,
+            flexWrap: "wrap",
           }}
         >
-          <Pressable
+          <PressableScale
             onPress={() => {
               void haptic.select();
               setSelectMode((v) => !v);
@@ -413,9 +398,9 @@ function JobsScreen() {
             <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
               {selectMode ? "Cancel select" : "Select jobs"}
             </Text>
-          </Pressable>
+          </PressableScale>
           {selectMode ? (
-            <Pressable
+            <PressableScale
               disabled={selectedIds.length === 0 || batchMutation.isPending}
               onPress={() => {
                 void haptic.tap();
@@ -435,7 +420,7 @@ function JobsScreen() {
                   ? "Accepting..."
                   : "Accept " + selectedIds.length}
               </Text>
-            </Pressable>
+            </PressableScale>
           ) : (
             <Text style={{ color: colors.textDim, fontSize: 13 }}>
               {assignedJobs.length} waiting to accept
@@ -445,7 +430,7 @@ function JobsScreen() {
       ) : null}
 
       {jobsQuery.isLoading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} size="large" />
+        <LoadingCards label="Loading your jobs…" count={3} />
       ) : (
         <FlatList
           data={jobs}
@@ -454,13 +439,18 @@ function JobsScreen() {
             <RefreshControl
               refreshing={jobsQuery.isRefetching}
               onRefresh={() => jobsQuery.refetch()}
-              tintColor={colors.primary}
+              tintColor={colors.focus}
+              colors={[colors.focus]}
+              progressBackgroundColor={colors.surfaceElevated}
             />
           }
+          contentContainerStyle={{ paddingBottom: layout.screenBottom }}
           ListEmptyComponent={
             <EmptyState
               title="No jobs right now"
               message="Pull down to refresh, or try another filter."
+              actionTitle="Refresh jobs"
+              onAction={() => void jobsQuery.refetch()}
             />
           }
           renderItem={renderJobItem}

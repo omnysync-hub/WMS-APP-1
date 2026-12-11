@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,7 +22,7 @@ import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/servi
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
-import { colors, radius, space } from "@/constants/theme";
+import { colors, radius, space, icon, layout } from "@/constants/theme";
 
 export function IncomingJobRingBanner() {
   const insets = useSafeAreaInsets();
@@ -137,13 +137,13 @@ export function IncomingJobRingBanner() {
       ]}
       pointerEvents="box-none"
     >
-      <View style={styles.card}>
+      <View style={styles.card} accessibilityLiveRegion="assertive">
         <View style={styles.topRow}>
           <View style={styles.badgeRow}>
             <View style={styles.iconCircle}>
-              <BellRing size={20} color="#fff" />
+              <BellRing size={icon.control} strokeWidth={icon.stroke} color="#fff" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.alertHeader}>NEW JOB ASSIGNED</Text>
               <Text style={styles.alertSubheader}>
                 Beeping & ringing until accepted
@@ -157,7 +157,7 @@ export function IncomingJobRingBanner() {
         </View>
 
         <View style={styles.bodyWrap}>
-          <Text style={styles.titleText} numberOfLines={1}>
+          <Text style={styles.titleText} numberOfLines={2}>
             {incoming.title || "Dispatch Assignment"}
           </Text>
           {incoming.body ? (
@@ -168,7 +168,7 @@ export function IncomingJobRingBanner() {
         </View>
 
         <View style={styles.actionsRow}>
-          <Pressable
+          <PressableScale
             accessibilityRole="button"
             accessibilityLabel="Accept job now"
             onPress={handleAccept}
@@ -179,21 +179,21 @@ export function IncomingJobRingBanner() {
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Check size={18} color="#fff" strokeWidth={3} />
+                <Check size={icon.control} color="#fff" strokeWidth={3} />
                 <Text style={styles.acceptBtnText}>ACCEPT JOB</Text>
               </>
             )}
-          </Pressable>
+          </PressableScale>
 
-          <Pressable
+          <PressableScale
             accessibilityRole="button"
             accessibilityLabel="View job details"
             onPress={handleOpenDetails}
             style={styles.detailsBtn}
           >
             <Text style={styles.detailsBtnText}>View</Text>
-            <ArrowRight size={14} color={colors.text} />
-          </Pressable>
+            <ArrowRight size={icon.inline} strokeWidth={icon.stroke} color={colors.text} />
+          </PressableScale>
         </View>
       </View>
     </View>
@@ -203,15 +203,15 @@ export function IncomingJobRingBanner() {
 const styles = StyleSheet.create({
   overlay: {
     position: "absolute",
-    left: 14,
-    right: 14,
+    left: layout.screen,
+    right: layout.screen,
     zIndex: 99999,
     elevation: 99999,
   },
   card: {
     backgroundColor: "#161D26",
     borderRadius: radius.lg,
-    padding: space.md,
+    padding: layout.rowPadding,
     borderWidth: 1.5,
     borderColor: "#E67E22",
     shadowColor: "#E67E22",
@@ -224,6 +224,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: space.sm,
     marginBottom: space.sm,
   },
   badgeRow: {
@@ -233,9 +235,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    flexShrink: 0,
     backgroundColor: "#E67E22",
     alignItems: "center",
     justifyContent: "center",
@@ -247,56 +250,62 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   alertSubheader: {
-    fontSize: 12,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: colors.textDim,
     fontWeight: "600",
   },
   alarmBadge: {
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    paddingVertical: space.xs,
+    paddingHorizontal: space.sm,
     borderRadius: radius.full,
     backgroundColor: "rgba(231, 76, 60, 0.2)",
     borderWidth: 1,
     borderColor: "#E74C3C",
   },
   alarmBadgeText: {
-    fontSize: 12,
-    color: "#E74C3C",
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: "#FCA5A5",
     fontWeight: "900",
     letterSpacing: 0.5,
   },
   bodyWrap: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    padding: space.sm,
+    padding: space.md,
     marginBottom: space.md,
   },
   titleText: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: 15,
+    lineHeight: 21,
     fontWeight: "800",
     marginBottom: 2,
   },
   bodyText: {
     color: colors.textMuted,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 20,
   },
   actionsRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
+    flexWrap: "wrap",
   },
   acceptBtn: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 150,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: space.sm,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
-    paddingVertical: 12,
-    minHeight: 44,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    minHeight: 54,
   },
   acceptBtnText: {
     color: "#fff",
@@ -308,12 +317,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: space.xs,
+    flexGrow: 1,
+    flexBasis: 96,
     backgroundColor: colors.surfaceElevated,
     borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    paddingVertical: 12,
-    minHeight: 44,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    minHeight: 54,
     borderWidth: 1,
     borderColor: colors.border,
   },

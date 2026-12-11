@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors, radius, space } from "@/constants/theme";
+import { colors, radius, space, layout, type } from "@/constants/theme";
 import { inventoryReqStatus, parseJobLine, formatMoney } from "@/lib/jobLineFormat";
 import type { Job, JobItem } from "@/types";
 
@@ -23,15 +23,14 @@ function SectionTitle({
       <Text
         style={{
           color: colors.textDim,
-          fontSize: 12,
-          fontWeight: "800",
-          letterSpacing: 0.6,
+          ...type.overline,
+          flex: 1,
         }}
       >
         {children}
       </Text>
       {typeof count === "number" ? (
-        <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>{count}</Text>
+        <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700" }}>{count}</Text>
       ) : null}
     </View>
   );
@@ -53,7 +52,7 @@ const InvLineCard = ({
   detail?: string;
 }) => (
   <View style={row}>
-    <View style={{ flex: 1, gap: 4 }}>
+    <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
       <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>{item}</Text>
       <Text style={{ color: colors.textDim, fontSize: 13 }}>
         Qty {qty ?? "—"}{unit ? ` ${unit}` : ""}
@@ -86,9 +85,9 @@ export function JobInventorySections({
   const services = parsed.filter((l) => l.isService);
 
   return (
-    <View style={{ gap: space.lg }}>
-      <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>Store & discounts</Text>
-      <Text style={{ color: colors.textDim, fontSize: 13, marginTop: -8, lineHeight: 18 }}>
+    <View style={{ gap: layout.section }}>
+      <Text style={{ color: colors.text, ...type.title }}>Store & discounts</Text>
+      <Text style={{ color: colors.textDim, marginTop: -space.lg, ...type.bodySmall }}>
         Parts requests, received parts, and discount updates for this job.
       </Text>
 
@@ -176,7 +175,7 @@ export function JobInventorySections({
           </SectionTitle>
           {discountPending.map((l) => (
             <View key={`dp-${l.id}`} style={row}>
-              <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                 <Text style={{ color: colors.text, fontWeight: "700" }}>{l.title}</Text>
                 <Text style={{ color: colors.high, fontSize: 13, fontWeight: "600" }}>
                   Pending · {l.discountRequested}
@@ -193,7 +192,7 @@ export function JobInventorySections({
           <SectionTitle count={services.length}>SERVICES ON JOB</SectionTitle>
           {services.map((l) => (
             <View key={`svc-${l.id}`} style={row}>
-              <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                 <Text style={{ color: colors.text, fontWeight: "700" }}>{l.title}</Text>
                 <Text style={{ color: colors.textDim, fontSize: 13 }}>
                   {formatMoney(l.unitRate)} · {formatMoney(l.lineTotal)}
@@ -214,11 +213,12 @@ export function JobInventorySections({
 const row = {
   flexDirection: "row" as const,
   alignItems: "center" as const,
-  gap: space.sm,
+  gap: space.md,
+  flexWrap: "wrap" as const,
   backgroundColor: colors.surfaceElevated,
-  borderRadius: radius.md,
+  borderRadius: radius.lg,
   borderWidth: 1,
   borderColor: colors.border,
-  padding: space.md,
-  marginBottom: space.sm,
+  padding: layout.rowPadding,
+  marginBottom: layout.stack,
 };

@@ -1,16 +1,17 @@
 import { Redirect } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { LoadingCards } from "@/components/ui/Skeleton";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
-import { colors } from "@/constants/theme";
+import { colors, layout } from "@/constants/theme";
 
 export default function Index() {
   const { isAuthenticated, isHydrated, employee } = useAuthStore();
 
   if (!isHydrated || (SKIP_LOGIN && !isAuthenticated)) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: "center" }}>
-        <ActivityIndicator color={colors.primary} size="large" />
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: layout.screen, paddingTop: layout.screenTop }}>
+        <LoadingCards label="Opening Workman…" count={2} />
       </View>
     );
   }

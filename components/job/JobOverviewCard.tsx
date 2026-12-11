@@ -1,7 +1,8 @@
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { MapPin, Phone, Wrench } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
-import { colors, space } from "@/constants/theme";
+import { colors, space, icon, layout, radius, type } from "@/constants/theme";
 import { humanizeLabel, parseJobRemarks } from "@/lib/jobLineFormat";
 import { haptic } from "@/lib/haptics";
 import type { Job } from "@/types";
@@ -13,7 +14,7 @@ function Field({ label, value }: { label: string; value?: string | null }) {
       <Text
         style={{
           color: colors.textDim,
-          fontSize: 12,
+          fontSize: 12.5, lineHeight: 17,
           fontWeight: "800",
           letterSpacing: 0.5,
         }}
@@ -40,24 +41,25 @@ export function JobOverviewCard({ job }: { job: Job }) {
   const remarkRows = parseJobRemarks(job.remarks || job.notes || null);
 
   return (
-    <Card style={{ marginBottom: 14, borderRadius: 18, gap: 14 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    <Card style={{ marginBottom: layout.stack, gap: space.md }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
         <View
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
+            width: 44,
+            height: 44,
+            borderRadius: radius.md,
+            flexShrink: 0,
             backgroundColor: colors.surfaceElevated,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Wrench size={18} color={colors.primary} />
+          <Wrench size={icon.row} strokeWidth={icon.stroke} color={colors.focus} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{customer}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: "800" }}>{customer}</Text>
           {type ? (
-            <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "700", marginTop: 2 }}>
+            <Text style={{ color: colors.focus, fontSize: 14, lineHeight: 20, fontWeight: "700", marginTop: 2 }}>
               {type}
             </Text>
           ) : null}
@@ -65,20 +67,20 @@ export function JobOverviewCard({ job }: { job: Job }) {
       </View>
 
       {phone ? (
-        <Pressable
+        <PressableScale
           onPress={() => {
             void haptic.press();
             void Linking.openURL(`tel:${phone}`);
           }}
-          style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+          style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48 }}
         >
-          <Phone size={16} color={colors.textDim} />
-          <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>{phone}</Text>
-        </Pressable>
+          <Phone size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+          <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: "700", flex: 1 }}>{phone}</Text>
+        </PressableScale>
       ) : null}
 
       {!!address && (
-        <Pressable
+        <PressableScale
           onPress={() => {
             void haptic.tap();
             const url =
@@ -87,14 +89,14 @@ export function JobOverviewCard({ job }: { job: Job }) {
                 : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
             void Linking.openURL(url);
           }}
-          style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}
+          style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start", minHeight: 48, paddingVertical: space.sm }}
         >
-          <MapPin size={16} color={colors.textDim} style={{ marginTop: 2 }} />
+          <MapPin size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} style={{ marginTop: 2 }} />
           <Text style={{ color: colors.textMuted, flex: 1, lineHeight: 20 }}>{address}</Text>
-        </Pressable>
+        </PressableScale>
       )}
 
-      <View style={{ gap: space.md, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
+      <View style={{ gap: space.md, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: space.md }}>
         <Field label="JOB TYPE" value={type} />
 
         {remarkRows.length > 0 ? (
@@ -102,7 +104,7 @@ export function JobOverviewCard({ job }: { job: Job }) {
             <Text
               style={{
                 color: colors.textDim,
-                fontSize: 12,
+                fontSize: 12.5, lineHeight: 17,
                 fontWeight: "800",
                 letterSpacing: 0.5,
               }}

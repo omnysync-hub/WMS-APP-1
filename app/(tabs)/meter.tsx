@@ -1,20 +1,23 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Modal,
-  Pressable,
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { Redirect, useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import {
+  Bike,
   Camera,
   CheckCircle2,
   Image as ImageIcon,
@@ -36,7 +39,7 @@ import {
   type MeterReading,
 } from "@/services/meterReadings";
 import { useAuthStore } from "@/store/authStore";
-import { colors, radius, space, type } from "@/constants/theme";
+import {  colors, radius, space, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { formatPktTime, pktServerTodayKey } from "@/lib/pktTime";
 import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 
@@ -231,10 +234,10 @@ export default function MeterScreen() {
     const Icon = isMorning ? Sun : Sunset;
 
     return (
-      <Card key={period} style={{ marginBottom: space.md }}>
+      <Card key={period} entranceDelay={isMorning ? 0 : motion.stagger} style={{ marginBottom: layout.stack }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm }}>
-          <Icon color={colors.high} size={19} />
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
+          <Icon color={colors.high} size={icon.row} strokeWidth={icon.stroke} />
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, lineHeight: 22, flex: 1 }}>
             {isMorning ? "Morning — Start of Day" : "Afternoon — Return"}
           </Text>
         </View>
@@ -242,16 +245,16 @@ export default function MeterScreen() {
         {submitted ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
             {submitted.photo ? (
-              <Pressable onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${period} meter photo full size`}>
+              <PressableScale onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${period} meter photo full size`}>
                 <Image
                   source={{ uri: submitted.photo }}
                   style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
                 />
-              </Pressable>
+              </PressableScale>
             ) : null}
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <CheckCircle2 color={colors.success} size={15} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <CheckCircle2 color={colors.success} size={icon.inline} strokeWidth={icon.stroke} />
                 <Text style={{ color: colors.success, ...type.caption }}>Submitted</Text>
               </View>
               <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
@@ -264,7 +267,7 @@ export default function MeterScreen() {
           </View>
         ) : (
           <>
-            <TextInput
+            <TextField
               placeholder="Odometer (km) *"
               placeholderTextColor={colors.textDim}
               value={draft.km}
@@ -285,12 +288,12 @@ export default function MeterScreen() {
                   source={{ uri: draft.photo }}
                   style={{ width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
                 />
-                <Pressable
+                <PressableScale
                   onPress={() => setDrafts((d) => ({ ...d, [period]: { ...d[period], photo: null } }))}
                   style={retakeButton}
                 >
                   <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>Retake</Text>
-                </Pressable>
+                </PressableScale>
               </View>
             ) : (
               <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
@@ -300,7 +303,7 @@ export default function MeterScreen() {
                     variant="secondary"
                     size="md"
                     loading={capturing === period}
-                    icon={<Camera color={colors.text} size={16} />}
+                    icon={<Camera color={colors.text} size={icon.control} strokeWidth={icon.stroke} />}
                     onPress={() => void takePhoto(period, true)}
                   />
                 </View>
@@ -310,7 +313,7 @@ export default function MeterScreen() {
                     variant="secondary"
                     size="md"
                     disabled={capturing === period}
-                    icon={<ImageIcon color={colors.text} size={16} />}
+                    icon={<ImageIcon color={colors.text} size={icon.control} strokeWidth={icon.stroke} />}
                     onPress={() => void takePhoto(period, false)}
                   />
                 </View>
@@ -332,9 +335,9 @@ export default function MeterScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       refreshControl={
-        <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.primary} />
+        <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.focus} colors={[colors.focus]} progressBackgroundColor={colors.surfaceElevated} />
       }
     >
       <ScreenHeader
@@ -344,7 +347,7 @@ export default function MeterScreen() {
 
       <Card style={{ marginBottom: space.md }}>
         <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Bike Registration No *</Text>
-        <TextInput
+        <TextField
           placeholder="e.g. LEA-1234"
           placeholderTextColor={colors.textDim}
           value={bikeRegNo}
@@ -379,7 +382,7 @@ export default function MeterScreen() {
       </Card>
 
       {query.isLoading ? (
-        <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 40 }} />
+        <LoadingCards label="Loading meter readings…" count={2} />
       ) : query.isError ? (
         <View>
           <InlineBanner
@@ -395,7 +398,7 @@ export default function MeterScreen() {
           {renderPeriodCard("afternoon")}
 
           {bikeDay && (bikeDay.distanceKm != null || bikeDay.petrolAmount != null) ? (
-            <Card style={{ marginBottom: space.md }}>
+            <Card style={{ marginBottom: layout.stack }}>
               <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Today — {bike}</Text>
               {bikeDay.distanceKm != null ? (
                 <Text style={{ color: colors.textMuted, ...type.subtitle }}>
@@ -414,44 +417,42 @@ export default function MeterScreen() {
             </Card>
           ) : null}
 
-          <Text style={{ color: colors.text, ...type.title, marginTop: space.lg, marginBottom: space.md }}>
-            Today&apos;s Readings
-          </Text>
+          <SectionHeader title="Today's readings" />
           {readings.length === 0 ? (
-            <EmptyState title="No readings yet today" message="Your submitted meter readings will appear here." />
+            <EmptyState icon={<Bike size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No readings yet today" message="Your submitted meter readings will appear here." />
           ) : (
-            readings.map((r) => (
-              <Card key={r.id} style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md }}>
+            readings.map((r, index) => (
+              <Card key={r.id} entranceDelay={Math.min(index, 5) * motion.stagger} style={{ marginBottom: layout.stack, flexDirection: "row", alignItems: "center", gap: space.md, padding: layout.rowPadding }}>
                 {r.photo ? (
-                  <Pressable onPress={() => setViewingPhoto(r.photo)} accessibilityLabel={`View ${r.period} meter photo full size`}>
+                  <PressableScale onPress={() => setViewingPhoto(r.photo)} accessibilityLabel={`View ${r.period} meter photo full size`}>
                     <Image
                       source={{ uri: r.photo }}
-                      style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
+                      style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
                       resizeMode="cover"
                     />
-                  </Pressable>
+                  </PressableScale>
                 ) : null}
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, lineHeight: 20 }}>
                     {r.bikeRegNo} · {r.period === "morning" ? "Morning" : "Afternoon"}
                   </Text>
                   <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
                 </View>
-                <Text style={{ color: colors.text, fontWeight: "900" }}>{Number(r.odometerKm ?? 0).toLocaleString()} km</Text>
+                <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", textAlign: "right", fontVariant: ["tabular-nums"] }}>{Number(r.odometerKm ?? 0).toLocaleString()} km</Text>
               </Card>
             ))
           )}
         </>
       )}
       <Modal visible={!!viewingPhoto} transparent animationType="fade" onRequestClose={() => setViewingPhoto(null)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: space.lg }}>
-          <Pressable
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: layout.screen }}>
+          <PressableScale
             onPress={() => setViewingPhoto(null)}
             accessibilityLabel="Close meter photo"
-            style={{ alignSelf: "flex-end", minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}
+            style={{ alignSelf: "flex-end", minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" }}
           >
-            <X size={26} color="#fff" />
-          </Pressable>
+            <X size={24} strokeWidth={2.4} color="#fff" />
+          </PressableScale>
           {viewingPhoto ? (
             <Image source={{ uri: viewingPhoto }} style={{ flex: 1 }} resizeMode="contain" />
           ) : null}
@@ -461,18 +462,11 @@ export default function MeterScreen() {
   );
 }
 
-const inputStyle = {
-  backgroundColor: colors.surfaceElevated,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: radius.md,
-  color: colors.text,
-  fontSize: 15,
-  paddingHorizontal: space.md,
-  paddingVertical: space.md,
-} as const;
+const inputStyle = inputToken;
 
 const retakeButton = {
+  minHeight: 48,
+  justifyContent: "center",
   backgroundColor: colors.surfaceElevated,
   borderWidth: 1,
   borderColor: colors.border,

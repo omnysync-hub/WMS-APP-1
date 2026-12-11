@@ -1,22 +1,24 @@
 import { memo, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
-  Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, Trash2, Wrench } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { addJobServices, fetchJob, fetchWarehouseProducts, isQueuedOfflineResult, isServiceProduct, newIdempotencyKey } from "@/services/jobsService";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { useAuthStore } from "@/store/authStore";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { formatMoney } from "@/lib/jobLineFormat";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
@@ -62,11 +64,15 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
   onToggle: (p: CatalogService) => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: isSelected }}
+      accessibilityLabel={`${p.name}${isSelected ? ", selected" : ""}`}
       onPress={() => onToggle(p)}
       style={{
-        padding: space.md,
-        borderRadius: radius.md,
+        padding: layout.rowPadding,
+        borderRadius: radius.lg,
+        gap: space.sm,
         borderWidth: 1.5,
         borderColor: isSelected ? colors.primary : colors.border,
         backgroundColor: isSelected ? "rgba(34, 197, 94, 0.08)" : colors.surface,
@@ -76,10 +82,10 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
         alignItems: "center",
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, marginRight: 8 }}>
-        <Wrench size={18} color={isSelected ? colors.primary : colors.textDim} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
+        <Wrench size={icon.row} strokeWidth={icon.stroke} color={isSelected ? colors.focus : colors.textDim} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, lineHeight: 21 }}>
             {p.name}
           </Text>
           <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
@@ -90,15 +96,18 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
       </View>
       <View
         style={{
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          borderRadius: 6,
+          minHeight: 36,
+          justifyContent: "center",
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
+          borderRadius: radius.full,
+          flexShrink: 0,
           backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
         }}
       >
         <Text
           style={{
-            color: isSelected ? "#FFFFFF" : colors.primary,
+            color: isSelected ? "#FFFFFF" : colors.focus,
             fontWeight: "700",
             fontSize: 13,
           }}
@@ -106,7 +115,7 @@ const CatalogServiceRow = memo(function CatalogServiceRow({
           {isSelected ? "Selected ✓" : "+ Add"}
         </Text>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 });
 
@@ -269,7 +278,7 @@ export default function AddServicesModal() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 48 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       keyboardShouldPersistTaps="handled"
     >
       <ScreenHeader
@@ -278,9 +287,9 @@ export default function AddServicesModal() {
       />
 
       {jobQuery.isLoading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: space.lg }} />
+        <LoadingCards label="Loading job…" count={2} />
       ) : jobQuery.data?.status !== "InProgress" ? (
-        <View style={{ gap: 12, marginTop: space.md }}>
+        <View style={{ gap: space.md, marginTop: space.md }}>
           <InlineBanner
             title="Job not started"
             detail="Services and labor can only be added after starting the job on site (In Progress)."
@@ -294,7 +303,7 @@ export default function AddServicesModal() {
           <Text style={{ color: colors.textDim, marginBottom: space.sm, ...type.label }}>
             SELECT SERVICES ({catalog.length} AVAILABLE)
           </Text>
-          <TextInput
+          <TextField
             value={search}
             onChangeText={setSearch}
             placeholder="Search service name (e.g. Jet Wash, Leak Test)..."
@@ -305,9 +314,9 @@ export default function AddServicesModal() {
 
           {/* Catalog Services Selection List */}
           {catalogQuery.isLoading ? (
-            <ActivityIndicator color={colors.primary} style={{ marginBottom: space.md }} />
+            <LoadingCards label="Loading services…" count={2} />
           ) : filteredCatalog.length > 0 ? (
-            <View style={{ gap: 8, marginBottom: space.lg }}>
+            <View style={{ gap: layout.stack, marginBottom: space.lg }}>
               {filteredCatalog.map((p) => (
                 <CatalogServiceRow
                   key={p.id}
@@ -320,10 +329,17 @@ export default function AddServicesModal() {
                 />
               ))}
             </View>
+          ) : catalogQuery.isError ? (
+            <>
+              <InlineBanner title="Couldn't load services" detail="Check your connection, then try again. You can still add a custom service below." tone="error" />
+              <Button title="Try again" variant="secondary" onPress={() => void catalogQuery.refetch()} style={{ marginBottom: space.lg }} />
+            </>
           ) : (
-            <Text style={{ color: colors.textMuted, marginBottom: space.lg, ...type.subtitle }}>
-              No services match &ldquo;{search}&rdquo;.
-            </Text>
+            <EmptyState
+              icon={<Wrench size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+              title="No services match"
+              message={search ? `Nothing matches “${search}”. Try a shorter search, or add a custom service below.` : "No services are available yet. Add a custom service below."}
+            />
           )}
 
           {/* Selected Services Section */}
@@ -349,43 +365,37 @@ export default function AddServicesModal() {
             </View>
           ) : (
             rows.map((row, idx) => (
-              <View
+              <Card
                 key={row.key}
-                style={{
-                  marginBottom: space.md,
-                  padding: space.md,
-                  borderRadius: radius.md,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  gap: space.sm,
-                }}
+                entranceDelay={Math.min(idx, 5) * motion.stagger}
+                style={{ marginBottom: layout.stack, gap: space.sm }}
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <Text style={{ color: colors.text, fontWeight: "800" }}>Service {idx + 1}</Text>
-                  <Pressable
+                  <PressableScale
                     onPress={() => {
                       void haptic.select();
                       setRows((prev) => prev.filter((r) => r.key !== row.key));
                     }}
-                    style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: 4 }}
+                    accessibilityLabel={`Remove service ${idx + 1}`}
+                    style={{ minHeight: tapMin, minWidth: tapMin, justifyContent: "center", alignItems: "center" }}
                   >
-                    <Trash2 size={18} color={colors.danger} />
-                  </Pressable>
+                    <Trash2 size={icon.control} strokeWidth={icon.stroke} color={colors.danger} />
+                  </PressableScale>
                 </View>
-                <TextInput
+                <TextField
                   value={row.description}
                   onChangeText={(t) => updateRow(row.key, { description: t })}
                   placeholder="Service name"
                   placeholderTextColor={colors.textDim}
                   style={field}
                 />
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
+                  <View style={{ flexGrow: 1, flexBasis: 130 }}>
+                    <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", marginBottom: 4 }}>
                       Price (PKR)
                     </Text>
-                    <TextInput
+                    <TextField
                       value={row.unitRate}
                       onChangeText={(t) => updateRow(row.key, { unitRate: t.replace(/[^\d.]/g, "") })}
                       keyboardType="decimal-pad"
@@ -395,8 +405,8 @@ export default function AddServicesModal() {
                     />
                   </View>
 
-                  <View style={{ width: 120 }}>
-                    <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
+                  <View style={{ flexGrow: 1, flexBasis: 150, maxWidth: 190 }}>
+                    <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", marginBottom: 4 }}>
                       Quantity
                     </Text>
                     <View
@@ -407,15 +417,15 @@ export default function AddServicesModal() {
                         borderRadius: radius.md,
                         borderWidth: 1,
                         borderColor: colors.border,
-                        height: 48,
+                        minHeight: 54,
                       }}
                     >
-                      <Pressable
+                      <PressableScale
                         onPress={() => updateQty(row.key, -1)}
-                        style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}
+                        style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
                       >
                         <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>-</Text>
-                      </Pressable>
+                      </PressableScale>
                       <Text
                         style={{
                           flex: 1,
@@ -427,12 +437,12 @@ export default function AddServicesModal() {
                       >
                         {row.quantity}
                       </Text>
-                      <Pressable
+                      <PressableScale
                         onPress={() => updateQty(row.key, 1)}
-                        style={{ width: 36, height: 48, alignItems: "center", justifyContent: "center" }}
+                        style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
                       >
                         <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>+</Text>
-                      </Pressable>
+                      </PressableScale>
                     </View>
                   </View>
                 </View>
@@ -444,15 +454,15 @@ export default function AddServicesModal() {
                       (Number(row.quantity) > 0 ? Number(row.quantity) : 0)
                   )}
                 </Text>
-              </View>
+              </Card>
             ))
           )}
 
           <Button
-            title="+ Custom Service"
+            title="Custom service"
             variant="secondary"
             size="md"
-            icon={<Plus size={18} color={colors.text} />}
+            icon={<Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
             onPress={() => {
               void haptic.press();
               setRows((prev) => [...prev, emptyRow()]);
@@ -476,14 +486,4 @@ export default function AddServicesModal() {
   );
 }
 
-const field = {
-  backgroundColor: colors.surfaceElevated,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: radius.md,
-  color: colors.text,
-  paddingHorizontal: space.md,
-  paddingVertical: 14,
-  fontSize: 16,
-  minHeight: 48,
-} as const;
+const field = inputToken;

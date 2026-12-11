@@ -4,7 +4,7 @@ import { Bell, Check, X } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors } from "@/constants/theme";
+import { colors, icon, layout, radius, space } from "@/constants/theme";
 import { friendlyDispatchCopy, friendlyPriority } from "@/lib/friendlyDispatch";
 import { formatPktDateTime } from "@/lib/pktTime";
 import type { DispatchRequest } from "@/types";
@@ -38,28 +38,29 @@ export const RequestCard = memo(function RequestCard({
   return (
     <Card
       style={{
-        marginBottom: 12,
-        borderRadius: 18,
+        marginBottom: layout.stack,
+        borderRadius: radius.lg,
         borderColor: urgent ? colors.urgent : colors.border,
         borderWidth: urgent ? 1.5 : 1,
       }}
     >
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+      <View style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
         <View
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
+            width: 44,
+            height: 44,
+            borderRadius: radius.md,
+            flexShrink: 0,
             backgroundColor: urgent ? colors.urgent : colors.surfaceElevated,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Bell size={18} color="#fff" />
+          <Bell size={icon.row} strokeWidth={icon.stroke} color="#fff" />
         </View>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-            <Text style={{ color: colors.text, fontWeight: "800", flex: 1, fontSize: 17, lineHeight: 22 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" }}>
+            <Text style={{ color: colors.text, fontWeight: "800", flex: 1, minWidth: 140, fontSize: 17, lineHeight: 22 }}>
               {copy.title}
             </Text>
             <StatusBadge label={friendlyPriority(request.priority)} tone={request.priority} />
@@ -74,7 +75,7 @@ export const RequestCard = memo(function RequestCard({
       </View>
 
       {pending && request.actionRequired && (
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
+        <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.lg }}>
           {request.type === "JOB_DISPATCH" ? (
             <>
               <View style={{ flex: 1 }}>
@@ -82,7 +83,7 @@ export const RequestCard = memo(function RequestCard({
                   title="Accept"
                   loading={busy}
                   onPress={onAccept}
-                  icon={<Check size={16} color="#fff" />}
+                  icon={<Check size={icon.inline} strokeWidth={2.6} color="#fff" />}
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -91,7 +92,7 @@ export const RequestCard = memo(function RequestCard({
                   variant="danger"
                   loading={busy}
                   onPress={onDecline}
-                  icon={<X size={16} color="#fff" />}
+                  icon={<X size={icon.inline} strokeWidth={2.6} color="#fff" />}
                 />
               </View>
             </>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/authStore";
 import {
@@ -8,7 +9,7 @@ import {
   wasLocationFlowCompleted,
 } from "@/services/locationPermissions";
 import { resumeTelemetryIfPossible, stopTelemetry } from "@/services/telemetryService";
-import { colors } from "@/constants/theme";
+import { colors, layout, radius, space, tapMin, type } from "@/constants/theme";
 
 /**
  * Shows when a technician previously finished permission flow but OS revoked location.
@@ -48,8 +49,8 @@ export function LocationRevokedBanner() {
     <View
       style={{
         position: "absolute",
-        left: 12,
-        right: 12,
+        left: layout.screen,
+        right: layout.screen,
         // Float 16px above the tab bar. The tab bar is now 62 +
         // max(insets.bottom, 10) tall, so this offset tracks it instead of
         // the old fixed 88 (= old 72px bar + 16), which inset phones would
@@ -59,30 +60,32 @@ export function LocationRevokedBanner() {
         backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.warning,
-        borderRadius: 14,
-        padding: 14,
+        borderRadius: radius.lg,
+        padding: layout.rowPadding,
       }}
     >
-      <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 14 }}>
+      <Text style={{ color: colors.warning, ...type.heading }}>
         Location tracking off
       </Text>
-      <Text style={{ color: colors.textMuted, marginTop: 6, lineHeight: 19, fontSize: 14 }}>
+      <Text style={{ color: colors.textMuted, marginTop: space.sm, ...type.bodySmall }}>
         Attendance geofencing and live dispatch need background location. Re-enable “Allow all the
         time” in Settings.
       </Text>
-      <Pressable
+      <PressableScale
         onPress={openAppLocationSettings}
         style={{
-          marginTop: 12,
+          marginTop: space.md,
           alignSelf: "flex-start",
+          minHeight: tapMin,
+          justifyContent: "center",
           backgroundColor: colors.primary,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          borderRadius: 10,
+          paddingHorizontal: space.lg,
+          paddingVertical: space.sm,
+          borderRadius: radius.md,
         }}
       >
-        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Open Settings</Text>
-      </Pressable>
+        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Open settings</Text>
+      </PressableScale>
     </View>
   );
 }

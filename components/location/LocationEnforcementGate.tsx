@@ -22,7 +22,7 @@ import {
   type LocationEnforcementState,
 } from "@/services/locationPermissions";
 import { resumeTelemetryIfPossible } from "@/services/telemetryService";
-import { colors, radius, space, tapMin } from "@/constants/theme";
+import { colors, radius, space, tapMin, icon, layout } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 import { Button } from "@/components/ui/Button";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -210,13 +210,13 @@ export function LocationEnforcementGate() {
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",
-            paddingHorizontal: space.xl,
+            paddingHorizontal: layout.screen,
             paddingTop: Math.max(insets.top, 36),
             paddingBottom: Math.max(insets.bottom, 36),
           }}
         >
           {/* Top Warning Shield & Company Branding */}
-          <View style={{ alignItems: "center", marginBottom: 24 }}>
+          <View style={{ alignItems: "center", marginBottom: space.xl }}>
             <View
               style={{
                 width: 64,
@@ -260,21 +260,25 @@ export function LocationEnforcementGate() {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 6,
+                gap: space.sm,
+                flexWrap: "wrap",
+                justifyContent: "center",
                 backgroundColor: "rgba(225, 29, 72, 0.2)",
-                paddingHorizontal: 12,
-                paddingVertical: 5,
-                borderRadius: 20,
-                marginBottom: 12,
+                paddingHorizontal: space.md,
+                paddingVertical: space.sm,
+                borderRadius: radius.full,
+                marginBottom: space.md,
               }}
             >
-              <ShieldAlert size={14} color={colors.danger} />
+              <ShieldAlert size={icon.inline} strokeWidth={icon.stroke} color={colors.danger} />
               <Text
                 style={{
                   color: colors.danger,
                   fontWeight: "900",
-                  fontSize: 12,
+                  fontSize: 12.5,
+                  lineHeight: 17,
                   letterSpacing: 0.8,
+                  textAlign: "center",
                 }}
               >
                 COMPANY POLICY ENFORCED
@@ -313,7 +317,7 @@ export function LocationEnforcementGate() {
           </View>
 
           {/* Status Cards */}
-          <View style={{ gap: 10, marginBottom: 24 }}>
+          <View style={{ gap: layout.stack, marginBottom: space.xl }}>
             {/* GPS Hardware Status */}
             <View
               style={{
@@ -325,9 +329,11 @@ export function LocationEnforcementGate() {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: space.md,
+                flexWrap: "wrap",
               }}
             >
-              <View style={{ flex: 1, marginRight: 10 }}>
+              <View style={{ flex: 1, minWidth: 150 }}>
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
                   Device GPS / Location
                 </Text>
@@ -343,24 +349,24 @@ export function LocationEnforcementGate() {
                   backgroundColor: state.servicesEnabled
                     ? "rgba(16, 185, 129, 0.15)"
                     : "rgba(225, 29, 72, 0.15)",
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: radius.sm,
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.sm,
+                  borderRadius: radius.full,
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 4,
+                  gap: space.xs,
                 }}
               >
                 {state.servicesEnabled ? (
                   <>
-                    <CheckCircle2 size={14} color={colors.success} />
+                    <CheckCircle2 size={icon.inline} strokeWidth={icon.stroke} color={colors.success} />
                     <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>
                       ON
                     </Text>
                   </>
                 ) : (
                   <>
-                    <AlertTriangle size={14} color={colors.danger} />
+                    <AlertTriangle size={icon.inline} strokeWidth={icon.stroke} color={colors.danger} />
                     <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 13 }}>
                       OFF
                     </Text>
@@ -380,9 +386,11 @@ export function LocationEnforcementGate() {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: space.md,
+                flexWrap: "wrap",
               }}
             >
-              <View style={{ flex: 1, marginRight: 10 }}>
+              <View style={{ flex: 1, minWidth: 150 }}>
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
                   Location Permission
                 </Text>
@@ -400,24 +408,24 @@ export function LocationEnforcementGate() {
                   backgroundColor: state.permissionGranted
                     ? "rgba(16, 185, 129, 0.15)"
                     : "rgba(225, 29, 72, 0.15)",
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: radius.sm,
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.sm,
+                  borderRadius: radius.full,
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 4,
+                  gap: space.xs,
                 }}
               >
                 {state.permissionGranted ? (
                   <>
-                    <CheckCircle2 size={14} color={colors.success} />
+                    <CheckCircle2 size={icon.inline} strokeWidth={icon.stroke} color={colors.success} />
                     <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>
                       ALL TIME
                     </Text>
                   </>
                 ) : (
                   <>
-                    <AlertTriangle size={14} color={colors.danger} />
+                    <AlertTriangle size={icon.inline} strokeWidth={icon.stroke} color={colors.danger} />
                     <Text style={{ color: colors.danger, fontWeight: "800", fontSize: 13 }}>
                       {state.foregroundGranted && !state.backgroundGranted ? "NEEDS 'ALL TIME'" : "DENIED"}
                     </Text>
@@ -439,10 +447,10 @@ export function LocationEnforcementGate() {
                 padding: space.md,
                 borderWidth: 1.5,
                 borderColor: colors.primary,
-                marginBottom: 24,
+                marginBottom: space.xl,
               }}
             >
-              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, marginBottom: 8 }}>
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, lineHeight: 21, marginBottom: space.sm }}>
                 {backgroundViaSettings
                   ? "Finish in Settings — 30 seconds"
                   : "Allow location in Settings"}
@@ -470,14 +478,14 @@ export function LocationEnforcementGate() {
           )}
 
           {/* Action Buttons */}
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: space.md }}>
             {!state.servicesEnabled && (
               <Button
                 title="Turn on device location (GPS)"
                 size="lg"
                 onPress={handleEnableGps}
                 style={{ backgroundColor: colors.danger }}
-                icon={<Settings size={20} color="#fff" />}
+                icon={<Settings size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
               />
             )}
 
@@ -495,7 +503,7 @@ export function LocationEnforcementGate() {
                 size="lg"
                 onPress={handleGrantPermission}
                 style={{ backgroundColor: colors.primary }}
-                icon={<MapPin size={20} color="#fff" />}
+                icon={<MapPin size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
               />
             )}
 
@@ -508,7 +516,7 @@ export function LocationEnforcementGate() {
                 void haptic.press();
                 void verify();
               }}
-              icon={<RefreshCw size={18} color={colors.text} />}
+              icon={<RefreshCw size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
             />
           </View>
         </ScrollView>

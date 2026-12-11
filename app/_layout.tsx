@@ -23,7 +23,7 @@ import { configureAudioForCriticalAlerts } from "@/services/jobAssignmentAlert";
 import { ensureDevSession } from "@/services/authService";
 import { resumeTechnicianLocationOnLaunch } from "@/services/technicianLocationGate";
 import { SKIP_LOGIN } from "@/constants/dev";
-import { colors } from "@/constants/theme";
+import { colors, motion, type } from "@/constants/theme";
 import { LocationEnforcementGate } from "@/components/location/LocationEnforcementGate";
 import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
 import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
@@ -160,27 +160,35 @@ export default function RootLayout() {
           <MinVersionGate>
           <Stack
             screenOptions={{
+              // Familiar platform motion (Jakob's law): push screens slide
+              // in from the right, sheets rise from the bottom, both in
+              // the 220ms band so navigation feels instant, not theatrical.
+              animation: "slide_from_right",
+              animationDuration: motion.base,
+              gestureEnabled: true,
               headerStyle: { backgroundColor: colors.surface },
               headerTintColor: colors.text,
+              headerTitleStyle: { ...type.heading },
+              headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.background },
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
-            <Stack.Screen name="(auth)/switch-tenant" options={{ title: "Server" }} />
-            <Stack.Screen name="leaves/apply" options={{ title: "Apply Leave", presentation: "modal" }} />
-            <Stack.Screen name="leaves/[id]" options={{ title: "Leave Detail" }} />
+            <Stack.Screen name="(auth)/switch-tenant" options={{ title: "Connection settings" }} />
+            <Stack.Screen name="leaves/apply" options={{ title: "Apply for leave", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="leaves/[id]" options={{ title: "Leave detail" }} />
             <Stack.Screen name="jobs/[id]" options={{ title: "Job details" }} />
             <Stack.Screen
               name="jobs/inventory-request"
-              options={{ title: "Need parts", presentation: "modal" }}
+              options={{ title: "Need parts", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }}
             />
-            <Stack.Screen name="jobs/pause-modal" options={{ title: "Pause for today", presentation: "modal" }} />
-            <Stack.Screen name="jobs/complete-modal" options={{ title: "Finish & payment", presentation: "modal" }} />
-            <Stack.Screen name="jobs/discount-modal" options={{ title: "Ask discount", presentation: "modal" }} />
-            <Stack.Screen name="jobs/add-services" options={{ title: "Add services", presentation: "modal" }} />
-            <Stack.Screen name="enrollment/index" options={{ title: "Face Enrollment" }} />
-            <Stack.Screen name="expenses/new" options={{ title: "Log expense", presentation: "modal" }} />
+            <Stack.Screen name="jobs/pause-modal" options={{ title: "Pause for today", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="jobs/complete-modal" options={{ title: "Finish & payment", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="jobs/discount-modal" options={{ title: "Ask for discount", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="jobs/add-services" options={{ title: "Add services", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="enrollment/index" options={{ title: "Face setup" }} />
+            <Stack.Screen name="expenses/new" options={{ title: "Log expense", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
           </Stack>
           <ToastHost />
           <LocationEnforcementGate />

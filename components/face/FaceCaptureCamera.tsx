@@ -18,7 +18,7 @@ import {
 } from "react-native-vision-camera";
 import { createFaceDetectorOutput, type Face } from "react-native-vision-camera-face-detector";
 import { Button } from "@/components/ui/Button";
-import { colors } from "@/constants/theme";
+import { colors, layout, radius, space, type } from "@/constants/theme";
 import type { DetectedFace } from "@/services/face/pipeline";
 import {
   verifyChallenge,
@@ -442,11 +442,11 @@ export function FaceCaptureCamera({
             title="Use work password instead"
             variant="secondary"
             onPress={onUsePassword}
-            style={{ marginTop: 8 }}
+            style={{ marginTop: space.sm }}
           />
         )}
         {!!onCancel && (
-          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: space.sm }} />
         )}
       </View>
     );
@@ -470,11 +470,11 @@ export function FaceCaptureCamera({
             title="Use work password instead"
             variant="secondary"
             onPress={onUsePassword}
-            style={{ marginTop: 8 }}
+            style={{ marginTop: space.sm }}
           />
         )}
         {!!onCancel && (
-          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: space.sm }} />
         )}
       </View>
     );
@@ -533,18 +533,18 @@ export function FaceCaptureCamera({
               setRetryNonce((n) => n + 1);
               armSession();
             }}
-            style={{ marginTop: 12 }}
+            style={{ marginTop: space.md }}
           />
           {!!onUsePassword && (
             <Button
               title="Use work password instead"
               variant="secondary"
               onPress={onUsePassword}
-              style={{ marginTop: 8 }}
+              style={{ marginTop: space.sm }}
             />
           )}
           {!!onCancel && (
-            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: space.sm }} />
           )}
         </View>
       )}
@@ -563,18 +563,18 @@ export function FaceCaptureCamera({
               setRetryNonce((n) => n + 1);
               armSession();
             }}
-            style={{ marginTop: 12 }}
+            style={{ marginTop: space.md }}
           />
           {!!onUsePassword && (
             <Button
               title="Use work password instead"
               variant="secondary"
               onPress={onUsePassword}
-              style={{ marginTop: 8 }}
+              style={{ marginTop: space.sm }}
             />
           )}
           {!!onCancel && (
-            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+            <Button title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: space.sm }} />
           )}
         </View>
       )}
@@ -598,7 +598,7 @@ export function FaceCaptureCamera({
           loading={capturing || busy || phase === "done"}
           disabled={busy || capturing || phase === "done" || !faceOk}
           onPress={() => void takePhoto()}
-          style={{ marginTop: 12 }}
+          style={{ marginTop: space.md }}
         />
         {blinkTimedOut && !blinkOk && (
           <>
@@ -607,7 +607,7 @@ export function FaceCaptureCamera({
                 title="Use work password instead"
                 variant="secondary"
                 onPress={onUsePassword}
-                style={{ marginTop: 8 }}
+                style={{ marginTop: space.sm }}
               />
             )}
             <Button
@@ -619,12 +619,12 @@ export function FaceCaptureCamera({
                 setBlinkAttempt((n) => n + 1);
                 setStatusSafe("Blink once, then hold still");
               }}
-              style={{ marginTop: 8 }}
+              style={{ marginTop: space.sm }}
             />
           </>
         )}
         {!!onCancel && (
-          <Button testID="face-cancel" title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+          <Button testID="face-cancel" title="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: space.sm }} />
         )}
       </View>
     </View>
@@ -633,8 +633,8 @@ export function FaceCaptureCamera({
 
 const styles = StyleSheet.create({
   wrap: {
-    height: 460,
-    borderRadius: 20,
+    minHeight: 460,
+    borderRadius: radius.xl,
     overflow: "hidden",
     backgroundColor: "#000",
   },
@@ -653,37 +653,41 @@ const styles = StyleSheet.create({
   },
   overlay: {
     position: "absolute",
-    left: 14,
-    right: 14,
-    bottom: 14,
+    left: space.md,
+    right: space.md,
+    bottom: space.md,
   },
   errorOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.82)",
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
+    padding: layout.screen,
   },
   hint: {
     color: "#fff",
     fontWeight: "800",
     textAlign: "center",
     fontSize: 16,
+    lineHeight: 22,
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowRadius: 4,
   },
   meta: {
     color: "rgba(255,255,255,0.75)",
     textAlign: "center",
-    marginTop: 4,
+    marginTop: space.xs,
     fontSize: 13,
+    lineHeight: 18,
   },
   fallback: {
-    minHeight: 200,
+    minHeight: 220,
     justifyContent: "center",
-    padding: 16,
+    padding: layout.cardPadding,
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
   },
-  text: { color: colors.text, marginBottom: 12, textAlign: "center" },
+  text: { color: colors.text, marginBottom: space.md, textAlign: "center", ...type.body },
 });

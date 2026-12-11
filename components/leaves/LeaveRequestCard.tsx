@@ -1,8 +1,9 @@
 import { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors } from "@/constants/theme";
+import { colors, layout, space, type } from "@/constants/theme";
 import { formatPktDate } from "@/lib/pktTime";
 import type { LeaveRequest } from "@/types";
 
@@ -30,24 +31,24 @@ export const LeaveRequestCard = memo(function LeaveRequestCard({
   const start = dayLabel(request.startDate);
   const end = dayLabel(request.endDate);
   return (
-    <Pressable onPress={onPress}>
-      <Card style={{ marginBottom: 10 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-          <Text style={{ color: colors.text, fontWeight: "800", flex: 1, fontSize: 16 }}>
+    <PressableScale onPress={onPress}>
+      <Card style={{ marginBottom: layout.stack }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+          <Text style={{ color: colors.text, fontWeight: "800", flex: 1, minWidth: 0, fontSize: 16, lineHeight: 22 }}>
             {typeName(request)}
           </Text>
           <StatusBadge label={request.status} />
         </View>
-        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 14 }}>
+        <Text style={{ color: colors.textMuted, marginTop: space.sm, ...type.bodySmall }}>
           {start} → {end}
           {request.daysCount != null ? ` · ${request.daysCount}d` : ""}
         </Text>
         {!!request.reason && (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }} numberOfLines={2}>
+          <Text style={{ color: colors.textDim, marginTop: space.sm, ...type.bodySmall }} numberOfLines={3}>
             {request.reason}
           </Text>
         )}
       </Card>
-    </Pressable>
+    </PressableScale>
   );
 });

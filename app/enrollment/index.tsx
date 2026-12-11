@@ -26,7 +26,7 @@ import {
 import { FACE_THRESHOLDS } from "@/services/face/thresholds";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
-import { colors, space, type } from "@/constants/theme";
+import { colors, space, type, layout, radius } from "@/constants/theme";
 import type { DetectedFace } from "@/services/face/pipeline";
 
 type Shot = { uri: string; face: DetectedFace };
@@ -193,7 +193,7 @@ export default function EnrollmentScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       scrollEnabled={!showCamera}
     >
       <ScreenHeader
@@ -257,8 +257,8 @@ export default function EnrollmentScreen() {
       )}
 
       {!justEnrolled && !isLocked && (
-        <Card style={{ marginBottom: space.lg }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16 }}>
+        <Card style={{ marginBottom: layout.stack }}>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, lineHeight: 22 }}>
             {busy ? busyLabel : showCamera ? photoLabel : "Ready when you are"}
           </Text>
           <Text style={{ color: colors.textMuted, marginTop: space.xs, ...type.subtitle }}>
@@ -353,10 +353,10 @@ const styles = {
     marginTop: space.md,
   },
   dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
-  dotOn: { backgroundColor: colors.primary },
+  dotOn: { backgroundColor: colors.focus },
   dotOff: { backgroundColor: colors.surfaceElevated },
 };

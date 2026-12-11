@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Alert, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { TextField } from "@/components/ui/TextField";
 import * as SecureStore from "expo-secure-store";
 import { Button } from "@/components/ui/Button";
 import { ERP_BASE_URL, normalizeSafeApiBaseUrl, setErpBaseUrl } from "@/services/api";
 import { getFailedCount, getPendingCount } from "@/services/syncService";
-import { colors } from "@/constants/theme";
+import { colors, layout, space, type } from "@/constants/theme";
 import { useAuthStore } from "@/store/authStore";
 
 const PRESETS = [
@@ -68,26 +70,19 @@ export default function SwitchTenantScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: 20 }}>
-      <Text style={{ color: colors.textMuted, marginBottom: 12 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title="Connection settings" subtitle="Point the companion at your ERP host." />
+      <Text style={{ color: colors.textMuted, marginBottom: space.md, ...type.bodySmall }}>
         Point the companion at your ERP host. Physical devices need your LAN IP (e.g. http://192.168.x.x:3001).
       </Text>
-      <TextInput
+      <TextField
         value={url}
         onChangeText={setUrl}
         autoCapitalize="none"
-        style={{
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          borderWidth: 1,
-          borderRadius: 12,
-          color: colors.text,
-          padding: 14,
-          marginBottom: 12,
-        }}
+style={{ marginBottom: space.md }}
       />
-      <Button title="Save Custom URL" onPress={() => save(url)} />
-      <View style={{ marginTop: 20, gap: 10 }}>
+      <Button title="Save custom URL" onPress={() => save(url)} />
+      <View style={{ marginTop: layout.section, gap: space.sm }}>
         {PRESETS.map((p) => (
           <Button
             key={p.url}
@@ -97,6 +92,6 @@ export default function SwitchTenantScreen() {
           />
         ))}
       </View>
-    </View>
+    </ScrollView>
   );
 }

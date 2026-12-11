@@ -4,11 +4,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Text,
-  TextInput,
-  Pressable,
   ScrollView,
   View,
 } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { Redirect, useRouter } from "expo-router";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
@@ -23,7 +23,7 @@ import { prepareTechnicianLocation } from "@/services/technicianLocationGate";
 import { LoginError } from "@/services/loginErrors";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
-import { colors, radius, space, type } from "@/constants/theme";
+import {  colors, radius, space, type, input as inputToken, layout } from "@/constants/theme";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -237,8 +237,9 @@ export default function LoginScreen() {
         contentContainerStyle={{
           flexGrow: 1,
           justifyContent: "center",
-          padding: space.xl,
-          paddingBottom: space.xxl,
+          paddingHorizontal: layout.screen,
+          paddingTop: layout.screenTop,
+          paddingBottom: layout.screenBottom,
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -269,8 +270,9 @@ export default function LoginScreen() {
           </View>
           <Text
             style={{
-              color: colors.primary,
+              color: colors.focus,
               fontSize: 14,
+              lineHeight: 20,
               fontWeight: "900",
               letterSpacing: 1.8,
               textAlign: "center",
@@ -329,7 +331,7 @@ export default function LoginScreen() {
         <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>
           Username
         </Text>
-        <TextInput
+        <TextField
           testID="login-username"
           value={identifier}
           onChangeText={setIdentifier}
@@ -338,6 +340,7 @@ export default function LoginScreen() {
           placeholder="username, phone, or email"
           placeholderTextColor={colors.textDim}
           editable={!lockedOut}
+          error={errorKind === "credentials" ? "Check the username and password, then try again." : undefined}
           accessibilityLabel="Username"
           style={inputStyle}
         />
@@ -352,7 +355,7 @@ export default function LoginScreen() {
         >
           Password
         </Text>
-        <TextInput
+        <TextField
           testID="login-password"
           value={password}
           onChangeText={setPassword}
@@ -386,14 +389,14 @@ export default function LoginScreen() {
         )}
 
         {__DEV__ ? (
-          <Pressable
+          <PressableScale
             onPress={() => router.push("/(auth)/switch-tenant")}
-            style={{ marginTop: space.xl, minHeight: 44, justifyContent: "center" }}
+            style={{ marginTop: space.xl, minHeight: 48, justifyContent: "center" }}
           >
             <Text style={{ color: colors.textDim, textAlign: "center", ...type.caption }}>
               Connection settings
             </Text>
-          </Pressable>
+          </PressableScale>
         ) : null}
 
         <View style={{ marginTop: space.xl }}>
@@ -411,14 +414,4 @@ function formatCountdown(totalSec: number): string {
   return `${m}m ${s.toString().padStart(2, "0")}s`;
 }
 
-const inputStyle = {
-  backgroundColor: colors.surface,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: radius.md,
-  color: colors.text,
-  paddingHorizontal: space.lg,
-  paddingVertical: 16,
-  fontSize: 17,
-  minHeight: 52,
-} as const;
+const inputStyle = { ...inputToken, fontSize: 17, minHeight: 56 };

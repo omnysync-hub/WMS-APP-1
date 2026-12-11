@@ -1,8 +1,10 @@
 import { memo } from "react";
 import { Text, View } from "react-native";
+import { Clock3 } from "lucide-react-native";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors } from "@/constants/theme";
+import { colors, icon, layout, radius, space, type } from "@/constants/theme";
 import { asStr } from "@/lib/coerce";
 import { formatPktDate, formatPktTime } from "@/lib/pktTime";
 import { isCheckOutLog } from "@/services/attendanceService";
@@ -32,14 +34,14 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
     : null;
 
   return (
-    <Card style={{ marginBottom: 8 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+    <Card style={{ marginBottom: layout.stack, padding: layout.rowPadding }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap", flexShrink: 1 }}>
           <View
             style={{
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-              borderRadius: 6,
+              paddingHorizontal: space.sm,
+              paddingVertical: space.xs,
+              borderRadius: radius.full,
               backgroundColor: checkOut ? "rgba(245, 158, 11, 0.15)" : "rgba(34, 197, 94, 0.15)",
               borderWidth: 1,
               borderColor: checkOut ? "rgba(245, 158, 11, 0.4)" : "rgba(34, 197, 94, 0.4)",
@@ -48,7 +50,7 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
             <Text
               style={{
                 color: checkOut ? "#F59E0B" : "#22C55E",
-                fontSize: 12,
+                fontSize: 12.5, lineHeight: 17,
                 fontWeight: "700",
                 letterSpacing: 0.5,
               }}
@@ -71,7 +73,7 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
         </Text>
       )}
       {!!displayNotes && !item.flagReason && (
-        <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }} numberOfLines={2}>
+        <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }} numberOfLines={3}>
           {displayNotes}
         </Text>
       )}
@@ -82,9 +84,11 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
 export function PunchLogList({ logs }: { logs: AttendanceLog[] }) {
   if (!logs.length) {
     return (
-      <Card>
-        <Text style={{ color: colors.textDim }}>No punch history yet.</Text>
-      </Card>
+      <EmptyState
+        icon={<Clock3 size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+        title="No punch history yet"
+        message="Your check-ins and check-outs will appear here."
+      />
     );
   }
 

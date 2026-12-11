@@ -1,6 +1,8 @@
 /** Workman Services brand tokens — mirrors ERP emerald/zinc palette */
 export const colors = {
   primary: "#0D7A5F",
+  primaryPressed: "#0A644E",
+  primarySoft: "#0C2A22",
   primaryMuted: "#0A5F49",
   background: "#09090B",
   surface: "#1E1E22",
@@ -9,27 +11,97 @@ export const colors = {
    *  feedback 2026-12-11: boards/headings/fonts too weak/small). */
   surfaceCard: "#1E1E22",
   surfaceElevated: "#27272A",
+  surfacePressed: "#303036",
+  input: "#17171B",
   border: "#4B4B54",
   /** Card/board outline — stronger than the hairline `border`. */
   borderCard: "#4B4B54",
+  divider: "#34343B",
+  focus: "#34D399",
   text: "#FAFAFA",
   textMuted: "#B4B4BC",
-  textDim: "#8E8E97",
+  textDim: "#9A9AA3",
+  onPrimary: "#FFFFFF",
   urgent: "#E11D48",
   high: "#F59E0B",
   success: "#10B981",
+  successBg: "#0C2A22",
   warning: "#FBBF24",
+  warningBg: "#3F2E12",
   danger: "#F43F5E",
+  dangerPressed: "#BE123C",
+  dangerBg: "#3F1D24",
+  infoBg: "#1F2937",
 } as const;
 
 /** Field-friendly spacing (multiples of 4). */
 export const space = {
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,
   lg: 16,
   xl: 24,
   xxl: 32,
+  xxxl: 40,
+} as const;
+
+/**
+ * One layout rhythm for every screen. Screens use `screen` horizontally,
+ * sections are separated by `section`, cards/rows by `stack`, and tightly
+ * related label/value pairs by `inline`. This is the Gestalt proximity
+ * system: related things sit close, unrelated groups get clear air.
+ */
+export const layout = {
+  screen: 20,
+  screenTop: 20,
+  screenBottom: 44,
+  section: 28,
+  stack: 12,
+  inline: 8,
+  cardPadding: 20,
+  rowPadding: 16,
+  headerGap: 24,
+} as const;
+
+/** Shared control geometry — Fitts's law sizes for gloved/outdoor use. */
+export const control = {
+  buttonLg: 58,
+  buttonMd: 52,
+  input: 54,
+  chip: 48,
+  iconButton: 48,
+  radius: 16,
+  inputRadius: 14,
+  chipRadius: 999,
+} as const;
+
+/** One icon scale per role, so the same job never gets mixed sizes. */
+export const icon = {
+  inline: 18,
+  control: 20,
+  row: 22,
+  tab: 25,
+  empty: 36,
+  stroke: 2.2,
+} as const;
+
+/**
+ * Motion tokens. Entrances ease out, exits ease in, and every duration
+ * stays inside the 150–300ms band: long enough to read as intentional,
+ * short enough to feel instant (Doherty threshold) on cheap phones.
+ * Animations built from these tokens use opacity/transform only.
+ */
+export const motion = {
+  pressIn: 110,
+  pressOut: 180,
+  fast: 160,
+  base: 220,
+  slow: 300,
+  entranceOffset: 8,
+  pressedScale: 0.985,
+  pressedOpacity: 0.94,
+  stagger: 35,
 } as const;
 
 /**
@@ -77,7 +149,21 @@ export const card = {
   borderRadius: radius.lg,
   borderWidth: 1,
   borderColor: colors.borderCard,
-  padding: 18,
+  padding: layout.cardPadding,
+} as const;
+
+/** Shared text-field treatment; focus/error borders layer on top. */
+export const input = {
+  backgroundColor: colors.input,
+  borderWidth: 1,
+  borderColor: colors.border,
+  borderRadius: control.inputRadius,
+  color: colors.text,
+  fontSize: 16,
+  lineHeight: 22,
+  minHeight: control.input,
+  paddingHorizontal: space.lg,
+  paddingVertical: 14,
 } as const;
 
 /** Minimum comfortable tap target for technicians. */

@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import {
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
+  Text,
   View,
-  type TouchableOpacityProps,
+  type GestureResponderEvent,
+  type PressableProps,
 } from "react-native";
-import { colors, radius, tapMin } from "@/constants/theme";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { colors, control, space } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 
-type Props = TouchableOpacityProps & {
+type Props = Omit<PressableProps, "children"> & {
   title: string;
   variant?: "primary" | "secondary" | "danger" | "ghost";
   loading?: boolean;
@@ -18,6 +19,13 @@ type Props = TouchableOpacityProps & {
   size?: "md" | "lg";
 };
 
+/**
+ * The one button: 58/52dp tall (Fitts), instant press scale + colour
+ * shift, a loading state that keeps its label (so the technician knows
+ * WHAT is happening), and a disabled state that reads as unavailable
+ * rather than merely faded. One primary per screen stands out;
+ * secondary/ghost stay quiet (Von Restorff).
+ */
 export function Button({
   title,
   variant = "primary",
@@ -27,68 +35,62 @@ export function Button({
   icon,
   size = "lg",
   onPress,
+  accessibilityLabel,
   ...rest
 }: Props) {
-  const bg =
-    variant === "primary"
-      ? colors.primary
-      : variant === "danger"
-        ? colors.danger
-        : variant === "secondary"
-          ? colors.surfaceElevated
-          : "transparent";
-
-  const border =
-    variant === "ghost" || variant === "secondary" ? colors.border : "transparent";
-
   const isLg = size === "lg";
+  const unavailable = !!disabled && !loading;
+
+  const backgroundFor = (pressed: boolean) => {
+    if (unavailable) return colors.surfaceElevated;
+    if (variant === "primary") return pressed ? colors.primaryPressed : colors.primary;
+    if (variant === "danger") return pressed ? colors.dangerPressed : colors.danger;
+    if (variant === "secondary") return pressed ? colors.surfacePressed : colors.surfaceElevated;
+    return pressed ? colors.surfaceElevated : "transparent";
+  };
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
+    <PressableScale
+      {...rest}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       disabled={disabled || loading}
-      activeOpacity={0.85}
-      onPress={(e) => {
+      onPress={(event: GestureResponderEvent) => {
         if (disabled || loading) return;
         void haptic.press();
-        onPress?.(e);
+        onPress?.(event);
       }}
-      style={[
+      style={({ pressed }) => [
         {
-          backgroundColor: bg,
-          borderColor: border,
+          backgroundColor: backgroundFor(pressed),
+          borderColor: variant === "ghost" || variant === "secondary" ? colors.border : "transparent",
           borderWidth: variant === "ghost" || variant === "secondary" ? 1 : 0,
-          paddingVertical: isLg ? 18 : 14,
-          paddingHorizontal: 18,
-          borderRadius: radius.lg,
+          paddingVertical: isLg ? 16 : 13,
+          paddingHorizontal: space.lg,
+          borderRadius: control.radius,
           alignItems: "center",
           justifyContent: "center",
           flexDirection: "row",
-          gap: 10,
-          minHeight: isLg ? 56 : tapMin,
-          opacity: disabled || loading ? 0.55 : 1,
+          gap: space.sm,
+          minHeight: isLg ? control.buttonLg : control.buttonMd,
         },
-        style,
+        typeof style === "function" ? style({ pressed } as never) : style,
       ]}
-      {...rest}
     >
-      {loading ? (
-        <ActivityIndicator color={colors.text} />
-      ) : (
-        <>
-          {icon ? <View>{icon}</View> : null}
-          <Text
-            style={{
-              color: colors.text,
-              fontWeight: "800",
-              fontSize: isLg ? 18 : 16,
-            }}
-          >
-            {title}
-          </Text>
-        </>
-      )}
-    </TouchableOpacity>
+      {loading ? <ActivityIndicator color={colors.onPrimary} size="small" /> : icon ? <View>{icon}</View> : null}
+      <Text
+        maxFontSizeMultiplier={1.3}
+        style={{
+          color: unavailable ? colors.textDim : colors.onPrimary,
+          fontWeight: "800",
+          fontSize: isLg ? 18 : 16,
+          lineHeight: isLg ? 24 : 22,
+          textAlign: "center",
+          flexShrink: 1,
+        }}
+      >
+        {title}
+      </Text>
+    </PressableScale>
   );
 }

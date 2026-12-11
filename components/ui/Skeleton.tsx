@@ -1,0 +1,86 @@
+import { useEffect } from "react";
+import { Text, View, type DimensionValue, type ViewStyle } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import { card, colors, layout, radius, space, type } from "@/constants/theme";
+
+/** One pulsing placeholder block. Opacity only — cheap on weak GPUs. */
+export function SkeletonBlock({
+  width = "100%",
+  height = 16,
+  style,
+}: {
+  width?: DimensionValue;
+  height?: number;
+  style?: ViewStyle;
+}) {
+  const opacity = useSharedValue(0.45);
+
+  useEffect(() => {
+    opacity.value = withRepeat(
+      withTiming(0.9, {
+        duration: 750,
+        easing: Easing.inOut(Easing.quad),
+        reduceMotion: ReduceMotion.System,
+      }),
+      -1,
+      true,
+      undefined,
+      ReduceMotion.System,
+    );
+    return () => cancelAnimation(opacity);
+  }, [opacity]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        {
+          width,
+          height,
+          borderRadius: radius.sm,
+          backgroundColor: colors.surfaceElevated,
+        },
+        style,
+        animatedStyle,
+      ]}
+    />
+  );
+}
+
+/**
+ * Loading state shaped like the content that is coming (boards with a
+ * title line and two detail lines), so the screen never looks dead or
+ * jumps when data lands. The label says what is loading and stays
+ * available to screen readers while the blocks are hidden from them.
+ */
+export function LoadingCards({
+  label = "Loading…",
+  count = 3,
+}: {
+  label?: string;
+  count?: number;
+}) {
+  return (
+    <View accessibilityLabel={label} accessibilityState={{ busy: true }} style={{ gap: layout.stack }}>
+      <Text style={{ color: colors.textMuted, ...type.bodySmall }}>{label}</Text>
+      {Array.from({ length: count }, (_, index) => (
+        <View key={index} style={[card, { gap: space.md }]}>
+          <SkeletonBlock width="46%" height={20} />
+          <SkeletonBlock width="82%" height={15} />
+          <SkeletonBlock width="64%" height={15} />
+        </View>
+      ))}
+    </View>
+  );
+}

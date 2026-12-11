@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAuthStore } from "@/store/authStore";
 import { AppVersionLabel } from "@/components/ui/AppVersionLabel";
 import { APP_DOWNLOAD_URL, currentMinVersionVerdict } from "@/lib/minVersion";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout } from "@/constants/theme";
 
 /**
  * Minimum-version gate (audit fix 1, 2026-12-11). When the ERP's
@@ -35,7 +36,7 @@ export function MinVersionGate({ children }: { children: ReactNode }) {
             Required: {verdict.requiredLabel} or newer
           </Text>
         ) : null}
-        <Pressable
+        <PressableScale
           testID="min-version-download"
           accessibilityRole="button"
           onPress={() => {
@@ -47,7 +48,7 @@ export function MinVersionGate({ children }: { children: ReactNode }) {
           ]}
         >
           <Text style={styles.buttonText}>Download the latest app</Text>
-        </Pressable>
+        </PressableScale>
         <Text style={styles.hint}>
           If the new app does not install over this one, uninstall this app
           first, then install the downloaded file. Your login stays the same.
@@ -63,7 +64,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
     justifyContent: "center",
-    paddingHorizontal: space.xl,
+    paddingHorizontal: layout.screen,
+    paddingVertical: layout.screenBottom,
   },
   center: {
     alignItems: "center",
@@ -85,7 +87,9 @@ const styles = StyleSheet.create({
     ...type.label,
   },
   button: {
-    minHeight: tapMin,
+    minHeight: 58,
+    alignSelf: "stretch",
+    alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: space.xl,
     paddingVertical: space.md,
@@ -94,7 +98,7 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   buttonPressed: {
-    backgroundColor: colors.primaryMuted,
+    backgroundColor: colors.primaryPressed,
   },
   buttonText: {
     color: colors.text,

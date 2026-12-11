@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, AppState, Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { AppState, Image, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Briefcase, ChevronRight, Package, Receipt } from "lucide-react-native";
@@ -22,7 +25,7 @@ import {
   retryPendingTelemetryStop,
   stopTelemetry,
 } from "@/services/telemetryService";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon, motion } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
@@ -151,8 +154,8 @@ function DashboardScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={jobsQuery.isRefetching} onRefresh={() => jobsQuery.refetch()} tintColor={colors.primary} />}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
+      refreshControl={<RefreshControl refreshing={jobsQuery.isRefetching} onRefresh={() => jobsQuery.refetch()} tintColor={colors.focus} colors={[colors.focus]} progressBackgroundColor={colors.surfaceElevated} />}
     >
       {/* Brand Bar */}
       <View
@@ -161,17 +164,19 @@ function DashboardScreen() {
           alignItems: "center",
           justifyContent: "space-between",
           marginBottom: space.lg,
-          paddingBottom: space.sm,
+          paddingBottom: space.md,
+          gap: space.md,
           borderBottomWidth: 1,
           borderBottomColor: colors.border,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
           <View
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 10,
+              width: 44,
+              height: 44,
+              borderRadius: radius.md,
+              flexShrink: 0,
               backgroundColor: "#FFFFFF",
               alignItems: "center",
               justifyContent: "center",
@@ -188,26 +193,26 @@ function DashboardScreen() {
               style={{ width: "100%", height: "100%", resizeMode: "contain" }}
             />
           </View>
-          <View>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 15, letterSpacing: 0.5 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", fontSize: 15, lineHeight: 20, letterSpacing: 0.5 }}>
               WORKMAN SERVICES
             </Text>
-            <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600" }}>
+            <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600" }}>
               Field Operations
             </Text>
           </View>
         </View>
 
-        <Pressable
+        <PressableScale
           onPress={() => router.push("/(tabs)/requests")}
           style={alertButton}
           accessibilityLabel={`${unread} unread requests`}
         >
-          <Bell size={18} color="#fff" />
+          <Bell size={icon.control} color="#fff" strokeWidth={icon.stroke} />
           {unread > 0 ? (
             <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>{unread}</Text>
           ) : null}
-        </Pressable>
+        </PressableScale>
       </View>
 
       <ScreenHeader
@@ -261,7 +266,7 @@ function DashboardScreen() {
             detail="You are off shift, but this phone couldn't confirm that location tracking stopped. Tap below to try again — if this message stays, please tell the office."
             tone="error"
           />
-          <Pressable
+          <PressableScale
             style={bannerAction}
             disabled={telemetryBusy}
             accessibilityLabel="Try stopping location tracking again"
@@ -273,7 +278,7 @@ function DashboardScreen() {
             <Text style={bannerActionText}>
               {telemetryBusy ? "Trying…" : "Try stopping tracking again"}
             </Text>
-          </Pressable>
+          </PressableScale>
         </>
       ) : null}
       {telemetryState === "start-failed" ? (
@@ -283,7 +288,7 @@ function DashboardScreen() {
             detail="If you are on shift, your location isn't being recorded — please tell the office. Tap below to try again."
             tone="error"
           />
-          <Pressable
+          <PressableScale
             style={bannerAction}
             disabled={telemetryBusy || !employee?.id}
             accessibilityLabel="Try starting location tracking again"
@@ -300,7 +305,7 @@ function DashboardScreen() {
             <Text style={bannerActionText}>
               {telemetryBusy ? "Trying…" : "Try again"}
             </Text>
-          </Pressable>
+          </PressableScale>
         </>
       ) : null}
       {pushProblem != null ? (
@@ -311,15 +316,15 @@ function DashboardScreen() {
             tone="warn"
           />
           {pushProblem === "permission" ? (
-            <Pressable
+            <PressableScale
               style={bannerAction}
               accessibilityLabel="Open phone settings to turn on job alerts"
               onPress={() => void Linking.openSettings().catch(() => {})}
             >
               <Text style={bannerActionText}>Open phone settings</Text>
-            </Pressable>
+            </PressableScale>
           ) : (
-            <Pressable
+            <PressableScale
               style={bannerAction}
               disabled={pushBusy || !employee?.id}
               accessibilityLabel="Try connecting job alerts again"
@@ -335,11 +340,11 @@ function DashboardScreen() {
               <Text style={bannerActionText}>
                 {pushBusy ? "Trying…" : "Try connecting alerts again"}
               </Text>
-            </Pressable>
+            </PressableScale>
           )}
         </>
       ) : null}
-      {jobsQuery.isLoading ? <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 48 }} /> : (
+      {jobsQuery.isLoading ? <LoadingCards label="Loading your field work…" count={3} /> : (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
             {[
@@ -347,43 +352,43 @@ function DashboardScreen() {
               ["Accepted", summary.accepted, colors.primary],
               ["Today", summary.today, colors.high],
               ["This week", summary.week, colors.success],
-            ].map(([label, value, tone]) => (
-              <Card key={String(label)} style={{ width: "47%", minHeight: 104, borderTopWidth: 3, borderTopColor: String(tone) }}>
+            ].map(([label, value, tone], index) => (
+              <Card key={String(label)} entranceDelay={index * motion.stagger} style={{ flexGrow: 1, flexBasis: "46%", minWidth: 132, minHeight: 112, borderTopWidth: 3, borderTopColor: String(tone) }}>
                 <Text style={{ color: colors.textDim, ...type.label }}>{label}</Text>
-                <Text style={{ color: colors.text, fontSize: 30, fontWeight: "900", marginTop: 8 }}>{value}</Text>
+                <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 30, lineHeight: 36, fontWeight: "900", marginTop: space.sm, fontVariant: ["tabular-nums"] }}>{value}</Text>
               </Card>
             ))}
           </View>
 
-          <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.md }}>{"Money & materials"}</Text>
+          <SectionHeader title="Money & materials" />
           <View style={{ flexDirection: "row", gap: space.md }}>
             <View style={{ flex: 1 }}>
-              <Card style={{ minHeight: 122 }}>
-                <Package size={22} color={colors.high} />
+              <Card entranceDelay={motion.stagger} style={{ minHeight: 128 }}>
+                <Package size={icon.row} color={colors.high} />
                 <Text style={{ color: colors.textDim, ...type.caption, marginTop: 10 }}>Issued job value</Text>
-                <Text style={{ color: colors.text, fontSize: 18, fontWeight: "900", marginTop: 4 }}>{money(summary.inventoryValue)}</Text>
+                <Text style={{ color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "900", marginTop: space.xs, fontVariant: ["tabular-nums"] }}>{money(summary.inventoryValue)}</Text>
               </Card>
             </View>
             <View style={{ flex: 1 }}>
-              <Card style={{ minHeight: 122 }}>
-                <Receipt size={22} color={colors.success} />
+              <Card entranceDelay={motion.stagger * 2} style={{ minHeight: 128 }}>
+                <Receipt size={icon.row} color={colors.success} />
                 <Text style={{ color: colors.textDim, ...type.caption, marginTop: 10 }}>Payment target</Text>
-                <Text style={{ color: colors.text, fontSize: 18, fontWeight: "900", marginTop: 4 }}>{money(summary.paymentTarget)}</Text>
+                <Text style={{ color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "900", marginTop: space.xs, fontVariant: ["tabular-nums"] }}>{money(summary.paymentTarget)}</Text>
               </Card>
             </View>
           </View>
-          <Text style={{ color: colors.textDim, fontSize: 12, lineHeight: 16, marginTop: 8 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
+          <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 16, marginTop: 8 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
 
-          <Pressable onPress={() => router.push("/(tabs)")} style={primaryLink}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Briefcase size={22} color="#fff" />
+          <PressableScale onPress={() => router.push("/(tabs)")} style={primaryLink}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
+              <Briefcase size={icon.row} color="#fff" strokeWidth={icon.stroke} />
               <View>
                 <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>Open all jobs</Text>
                 <Text style={{ color: "#D1FAE5", fontSize: 13, marginTop: 2 }}>{summary.active.length} active jobs</Text>
               </View>
             </View>
-            <ChevronRight size={22} color="#fff" />
-          </Pressable>
+            <ChevronRight size={icon.row} color="#fff" strokeWidth={icon.stroke} />
+          </PressableScale>
         </>
       )}
     </ScrollView>
@@ -394,7 +399,7 @@ const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.
 // Action button sitting directly under an InlineBanner (which already
 // carries marginBottom) — pulled up so banner + action read as one unit.
 const bannerAction = { marginTop: -space.sm, marginBottom: space.lg, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: space.lg };
-const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15 };
-const primaryLink = { marginTop: space.xl, minHeight: 76, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
+const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15, lineHeight: 20, textAlign: "center" as const, flexShrink: 1 };
+const primaryLink = { marginTop: space.xl, minHeight: 80, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
 
 export default withErrorBoundary(DashboardScreen, "the home screen");

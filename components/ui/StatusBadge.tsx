@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { colors } from "@/constants/theme";
+import { colors, radius, space } from "@/constants/theme";
 
 const MAP: Record<string, string> = {
   Assigned: colors.high,
@@ -44,6 +44,10 @@ const FRIENDLY: Record<string, string> = {
   acknowledged: "Seen",
 };
 
+/**
+ * Status pill: dot + label, one geometry everywhere. The dot keeps the
+ * state readable at a glance outdoors; the label keeps it unambiguous.
+ */
 export function StatusBadge({
   label,
   tone,
@@ -58,17 +62,30 @@ export function StatusBadge({
   const text = friendly ? FRIENDLY[label] ?? String(label ?? "") : String(label ?? "");
   return (
     <View
+      accessibilityLabel={`Status: ${text || "unknown"}`}
       style={{
-        backgroundColor: `${bg}33`,
+        backgroundColor: `${bg}2E`,
         borderColor: bg,
         borderWidth: 1,
-        paddingHorizontal: 11,
+        paddingHorizontal: space.md,
         paddingVertical: 6,
-        borderRadius: 999,
+        minHeight: 30,
+        borderRadius: radius.full,
         alignSelf: "flex-start",
+        maxWidth: "100%",
+        flexShrink: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
       }}
     >
-      <Text style={{ color: bg, fontSize: 12, fontWeight: "800" }}>{text || "—"}</Text>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: bg }} />
+      <Text
+        maxFontSizeMultiplier={1.3}
+        style={{ color: bg, fontSize: 12.5, lineHeight: 17, fontWeight: "800", flexShrink: 1 }}
+      >
+        {text || "—"}
+      </Text>
     </View>
   );
 }

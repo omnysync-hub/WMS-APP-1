@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
-  Pressable,
   ScrollView,
   Text,
-  TextInput,
   Modal,
   View,
 } from "react-native";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Chip } from "@/components/ui/Chip";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
@@ -28,7 +31,7 @@ import {
   type FinishDraft,
 } from "@/services/finishState";
 import { useAuthStore } from "@/store/authStore";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import { formatMoney, parseJobLine, calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
@@ -642,7 +645,7 @@ export default function CompleteModal() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       keyboardShouldPersistTaps="handled"
     >
       <ScreenHeader
@@ -651,7 +654,7 @@ export default function CompleteModal() {
       />
 
       {jobQuery.isLoading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginBottom: space.lg }} />
+        <LoadingCards label="Loading latest job…" count={2} />
       ) : jobQuery.isError ? (
         <View style={{ marginBottom: space.lg }}>
           <InlineBanner
@@ -682,7 +685,7 @@ export default function CompleteModal() {
                 backgroundColor: colors.surface,
               }}
             />
-            <Pressable
+            <PressableScale
               onPress={() => {
                 void haptic.select();
                 setPhotoUris((prev) => prev.filter((u) => u !== uri));
@@ -695,51 +698,46 @@ export default function CompleteModal() {
               }}
               style={{
                 position: "absolute",
-                top: 4,
-                right: 4,
-                width: 28,
-                height: 28,
-                borderRadius: 14,
+                top: 0,
+                right: 0,
+                width: tapMin,
+                height: tapMin,
+                borderRadius: 24,
                 backgroundColor: "rgba(0,0,0,0.7)",
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <X size={14} color="#fff" />
-            </Pressable>
+              <X size={icon.inline} strokeWidth={2.6} color="#fff" />
+            </PressableScale>
           </View>
         ))}
       </View>
 
-      <View style={{ flexDirection: "row", gap: space.sm, marginBottom: space.xl }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.xl }}>
         <Button
           title="Take photo"
           variant="secondary"
           size="md"
-          icon={<Camera size={18} color={colors.text} />}
+          icon={<Camera size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
           onPress={() => void addFromCamera()}
-          style={{ flex: 1 }}
+          style={{ flexGrow: 1, flexBasis: 130 }}
         />
         <Button
           title="From gallery"
           variant="secondary"
           size="md"
-          icon={<ImagePlus size={18} color={colors.text} />}
+          icon={<ImagePlus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
           onPress={() => void addFromLibrary()}
           style={{ flex: 1 }}
         />
       </View>
 
       {/* Services Performed Section */}
-      <View testID="finish-services" style={{ marginBottom: 20 }}>
-        <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 4 }}>
-          Services performed
-        </Text>
-        <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: 12 }}>
-          Verify quantities, or add services before finishing. Rates are set by the office and cannot be changed in the field.
-        </Text>
+      <View testID="finish-services" style={{ marginBottom: layout.section }}>
+        <SectionHeader first title="Services performed" subtitle="Verify quantities, or add services before finishing. Rates are set by the office and cannot be changed in the field." />
 
-        <Pressable
+        <PressableScale
           accessibilityRole="button"
           accessibilityLabel="Add service from ERP"
           onPress={() => {
@@ -750,36 +748,29 @@ export default function CompleteModal() {
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
+            gap: space.sm,
             backgroundColor: "#2563EB",
             borderWidth: 1.5,
             borderColor: "#3B82F6",
             borderRadius: radius.md,
-            paddingVertical: 12,
-            paddingHorizontal: 16,
-            minHeight: 46,
-            marginBottom: 14,
+            paddingVertical: space.md,
+            paddingHorizontal: space.lg,
+            minHeight: 54,
+            marginBottom: layout.stack,
           }}
         >
-          <Plus size={18} color="#FFFFFF" />
+          <Plus size={icon.control} strokeWidth={2.6} color="#FFFFFF" />
           <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>
-            + Add service from ERP
+            Add service from ERP
           </Text>
-        </Pressable>
+        </PressableScale>
 
         {items.filter((it) => parseJobLine(it).isService && !parseJobLine(it).isEquipment).length === 0 ? (
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderRadius: 12,
-              padding: 14,
-              alignItems: "center",
-              borderWidth: 1,
-              borderColor: colors.border,
-            }}
-          >
-            <Text style={{ color: colors.textDim, fontSize: 14 }}>No billable services on this job.</Text>
-          </View>
+          <EmptyState
+            icon={<Wrench size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+            title="No billable services yet"
+            message="Tap Add service from ERP above to include the work done."
+          />
         ) : (
           items
             .filter((it) => parseJobLine(it).isService && !parseJobLine(it).isEquipment)
@@ -798,10 +789,10 @@ export default function CompleteModal() {
                     backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    borderRadius: 12,
-                    padding: 12,
-                    marginBottom: 8,
-                    gap: 8,
+                    borderRadius: radius.lg,
+                    padding: layout.rowPadding,
+                    marginBottom: layout.stack,
+                    gap: space.sm,
                   }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
@@ -811,7 +802,7 @@ export default function CompleteModal() {
 
                   </View>
 
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: space.md }}>
                     {/* Rate is READ-ONLY: it is the ERP tariff rate snapshotted
                         onto the job line. The ERP ignores any rate sent with
                         completion (completeJob accepts quantities only), so an
@@ -828,7 +819,7 @@ export default function CompleteModal() {
                     {/* Quantity controls */}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <Text style={{ color: colors.textDim, fontSize: 13 }}>Qty:</Text>
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Decrease service quantity"
                         onPress={() => {
@@ -839,8 +830,8 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          width: 30,
-                          height: 30,
+                          width: tapMin,
+                          height: tapMin,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surfaceElevated,
                           borderWidth: 1,
@@ -849,14 +840,14 @@ export default function CompleteModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Minus size={13} color={colors.text} />
-                      </Pressable>
+                        <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
 
-                      <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, minWidth: 20, textAlign: "center" }}>
+                      <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }}>
                         {qty}
                       </Text>
 
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Increase service quantity"
                         onPress={() => {
@@ -867,8 +858,8 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          width: 30,
-                          height: 30,
+                          width: tapMin,
+                          height: tapMin,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surfaceElevated,
                           borderWidth: 1,
@@ -877,12 +868,12 @@ export default function CompleteModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Plus size={13} color={colors.text} />
-                      </Pressable>
+                        <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
                     </View>
 
                     {/* Line total */}
-                    <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>
+                    <Text maxFontSizeMultiplier={1.25} style={{ color: colors.focus, fontWeight: "800", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
                       {formatMoney(rate * qty)}
                     </Text>
                   </View>
@@ -901,7 +892,7 @@ export default function CompleteModal() {
                         borderColor: colors.primary,
                       }}
                     >
-                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
+                      <Text style={{ color: colors.focus, fontSize: 12.5, lineHeight: 17, fontWeight: "800" }}>
                         Rate change requested: {formatMoney(pendingRateChange.proposedRate)} — waiting for office
                       </Text>
                     </View>
@@ -910,36 +901,34 @@ export default function CompleteModal() {
                       <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "600" }}>
                         Proposed rate (PKR)
                       </Text>
-                      <TextInput
+                      <TextField
                         value={rateChangeRate}
                         onChangeText={setRateChangeRate}
                         keyboardType="decimal-pad"
                         placeholder="0"
                         placeholderTextColor={colors.textDim}
-                        style={[field, { minHeight: 40, paddingVertical: 6 }]}
+                        style={[field, { minHeight: 54 }]}
+                        error={rateChangeError || undefined}
                       />
-                      <TextInput
+                      <TextField
                         value={rateChangeNote}
                         onChangeText={setRateChangeNote}
                         placeholder="Why should the rate change? (required)"
                         placeholderTextColor={colors.textDim}
-                        style={[field, { minHeight: 40, paddingVertical: 6 }]}
+                        style={[field, { minHeight: 52 }]}
                       />
-                      {rateChangeError ? (
-                        <Text style={{ color: colors.high, fontSize: 13, fontWeight: "600" }}>
-                          {rateChangeError}
-                        </Text>
-                      ) : null}
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Pressable
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+                        <PressableScale
                           accessibilityRole="button"
                           accessibilityLabel="Submit rate change request"
                           disabled={rateChangeSubmitting}
                           onPress={() => void submitRateChange(it.id, rate)}
                           style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 8,
-                            borderRadius: radius.sm,
+                            minHeight: tapMin,
+                            justifyContent: "center",
+                            paddingHorizontal: space.lg,
+                            paddingVertical: space.sm,
+                            borderRadius: radius.md,
                             backgroundColor: colors.primary,
                             opacity: rateChangeSubmitting ? 0.6 : 1,
                           }}
@@ -947,8 +936,8 @@ export default function CompleteModal() {
                           <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800" }}>
                             {rateChangeSubmitting ? "Sending…" : "Submit"}
                           </Text>
-                        </Pressable>
-                        <Pressable
+                        </PressableScale>
+                        <PressableScale
                           accessibilityRole="button"
                           accessibilityLabel="Cancel rate change request"
                           disabled={rateChangeSubmitting}
@@ -958,9 +947,11 @@ export default function CompleteModal() {
                             setRateChangeError("");
                           }}
                           style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 8,
-                            borderRadius: radius.sm,
+                            minHeight: tapMin,
+                            justifyContent: "center",
+                            paddingHorizontal: space.lg,
+                            paddingVertical: space.sm,
+                            borderRadius: radius.md,
                             backgroundColor: colors.surfaceElevated,
                             borderWidth: 1,
                             borderColor: colors.border,
@@ -969,20 +960,20 @@ export default function CompleteModal() {
                           <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>
                             Cancel
                           </Text>
-                        </Pressable>
+                        </PressableScale>
                       </View>
                     </View>
                   ) : (
-                    <Pressable
+                    <PressableScale
                       accessibilityRole="button"
                       accessibilityLabel="Request rate change"
                       onPress={() => openRateChangeForm(it.id, rate)}
-                      style={{ alignSelf: "flex-start", paddingVertical: 2 }}
+                      style={{ alignSelf: "flex-start", minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.sm }}
                     >
-                      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "700" }}>
+                      <Text style={{ color: colors.focus, fontSize: 14, fontWeight: "800" }}>
                         Request rate change
                       </Text>
-                    </Pressable>
+                    </PressableScale>
                   )}
                 </View>
               );
@@ -991,13 +982,8 @@ export default function CompleteModal() {
       </View>
 
       {items.filter((it) => !parseJobLine(it).isService).length > 0 && (
-        <View testID="finish-parts" style={{ marginBottom: 20 }}>
-          <Text style={{ color: colors.text, marginBottom: 4, fontWeight: "800", fontSize: 16 }}>
-            Parts used
-          </Text>
-          <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: 12 }}>
-            Confirm actual quantity of materials used on this job.
-          </Text>
+        <View testID="finish-parts" style={{ marginBottom: layout.section }}>
+          <SectionHeader first title="Parts used" subtitle="Confirm actual quantity of materials used on this job." />
           {items
             .filter((it) => !parseJobLine(it).isService)
             .map((it) => {
@@ -1009,23 +995,23 @@ export default function CompleteModal() {
                     backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    borderRadius: 12,
-                    padding: 12,
-                    marginBottom: 8,
+                    borderRadius: radius.lg,
+                    padding: layout.rowPadding,
+                    marginBottom: layout.stack,
                   }}
                 >
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ color: colors.text, fontWeight: "700", flex: 1 }}>{line.title}</Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md, flexWrap: "wrap" }}>
+                    <Text style={{ color: colors.text, fontWeight: "700", flex: 1, minWidth: 140, fontSize: 15, lineHeight: 21 }}>{line.title}</Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       {line.unitRate != null ? (
-                        <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>
+                        <Text style={{ color: colors.focus, fontWeight: "800", fontSize: 14, lineHeight: 20, fontVariant: ["tabular-nums"] }}>
                           {formatMoney(line.unitRate)} / unit
                         </Text>
                       ) : null}
                     </View>
                   </View>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-                    <View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space.sm, flexWrap: "wrap", gap: space.md }}>
+                    <View style={{ minWidth: 120 }}>
                       <Text style={{ color: colors.textMuted, fontSize: 13 }}>
                         Planned: {it.quantityPlanned ?? 0}
                       </Text>
@@ -1036,7 +1022,7 @@ export default function CompleteModal() {
 
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <Text style={{ color: colors.textDim, fontSize: 13 }}>Used:</Text>
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Decrease used quantity"
                         onPress={() => {
@@ -1049,8 +1035,8 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 48,
+                          height: 48,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surfaceElevated,
                           borderWidth: 1,
@@ -1059,10 +1045,10 @@ export default function CompleteModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Minus size={14} color={colors.text} />
-                      </Pressable>
+                        <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
 
-                      <TextInput
+                      <TextField
                         keyboardType="decimal-pad"
                         value={String(it.quantityActual ?? 0)}
                         onChangeText={(t) => {
@@ -1073,10 +1059,10 @@ export default function CompleteModal() {
                             prev.map((row) => (row.id === it.id ? { ...row, quantityActual: next } : row))
                           );
                         }}
-                        style={[field, { width: 56, minHeight: 36, paddingVertical: 4, textAlign: "center", fontWeight: "700" }]}
+                        style={[field, { width: 64, minHeight: 48, paddingVertical: 8, textAlign: "center", fontWeight: "700" }]}
                       />
 
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Increase used quantity"
                         onPress={() => {
@@ -1089,8 +1075,8 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 48,
+                          height: 48,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surfaceElevated,
                           borderWidth: 1,
@@ -1099,15 +1085,15 @@ export default function CompleteModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Plus size={14} color={colors.text} />
-                      </Pressable>
+                        <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
                     </View>
                   </View>
 
                   {/* Quick buttons None / All */}
                   {Number(it.quantityPlanned ?? 0) > 0 && (
-                    <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-                      <Pressable
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, justifyContent: "flex-end", marginTop: space.sm }}>
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Set used to 0"
                         onPress={() => {
@@ -1117,20 +1103,22 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
+                          minHeight: tapMin,
+                          justifyContent: "center",
+                          paddingHorizontal: space.md,
+                          paddingVertical: space.sm,
                           borderRadius: radius.sm,
                           backgroundColor: (it.quantityActual ?? 0) === 0 ? colors.primaryMuted : colors.surfaceElevated,
                           borderWidth: 1,
                           borderColor: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.border,
                         }}
                       >
-                        <Text style={{ color: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.textDim, fontSize: 12, fontWeight: "700" }}>
+                        <Text style={{ color: (it.quantityActual ?? 0) === 0 ? colors.primary : colors.textDim, fontSize: 13, lineHeight: 18, fontWeight: "800" }}>
                           None (0)
                         </Text>
-                      </Pressable>
+                      </PressableScale>
 
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel={`Set used to all ${it.quantityPlanned}`}
                         onPress={() => {
@@ -1140,18 +1128,20 @@ export default function CompleteModal() {
                           );
                         }}
                         style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
+                          minHeight: tapMin,
+                          justifyContent: "center",
+                          paddingHorizontal: space.md,
+                          paddingVertical: space.sm,
                           borderRadius: radius.sm,
                           backgroundColor: it.quantityActual === it.quantityPlanned ? colors.primaryMuted : colors.surfaceElevated,
                           borderWidth: 1,
                           borderColor: it.quantityActual === it.quantityPlanned ? colors.primary : colors.border,
                         }}
                       >
-                        <Text style={{ color: it.quantityActual === it.quantityPlanned ? colors.primary : colors.textDim, fontSize: 12, fontWeight: "700" }}>
+                        <Text style={{ color: it.quantityActual === it.quantityPlanned ? colors.primary : colors.textDim, fontSize: 13, lineHeight: 18, fontWeight: "800" }}>
                           All ({it.quantityPlanned})
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     </View>
                   )}
                 </View>
@@ -1182,7 +1172,7 @@ export default function CompleteModal() {
               ? "* (Required)"
               : "(if any)"}
           </Text>
-          <TextInput
+          <TextField
             value={unusedReason}
             onChangeText={setUnusedReason}
             placeholder="Returned to store / not needed"
@@ -1197,21 +1187,22 @@ export default function CompleteModal() {
         testID="finish-money"
         style={{
           backgroundColor: colors.surfaceElevated,
-          borderRadius: 16,
+          borderRadius: radius.lg,
           borderWidth: 1.5,
           borderColor: colors.primary,
-          padding: 16,
-          marginBottom: 20,
-          gap: 12,
+          padding: layout.cardPadding,
+          marginBottom: layout.section,
+          gap: space.md,
         }}
       >
         {/* Header: Title + Big Net Amount */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View
             style={{
-              width: 38,
-              height: 38,
-              borderRadius: 10,
+              width: 44,
+              height: 44,
+              borderRadius: radius.md,
+              flexShrink: 0,
               backgroundColor: "rgba(16, 185, 129, 0.15)",
               alignItems: "center",
               justifyContent: "center",
@@ -1219,13 +1210,13 @@ export default function CompleteModal() {
               borderColor: "rgba(16, 185, 129, 0.3)",
             }}
           >
-            <Banknote size={20} color={colors.success} />
+            <Banknote size={icon.row} strokeWidth={icon.stroke} color={colors.success} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.textDim, fontWeight: "800", fontSize: 12, letterSpacing: 0.8, textTransform: "uppercase" }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: colors.textDim, fontWeight: "800", fontSize: 12.5, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase" }}>
               {collects ? "Money to Collect" : "Money to Collect (none)"}
             </Text>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, marginTop: 2 }}>
+            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, lineHeight: 30, marginTop: 2, fontVariant: ["tabular-nums"] }}>
               {formatMoney(collects ? billingSummary.netTotal : 0)}
             </Text>
           </View>
@@ -1235,27 +1226,27 @@ export default function CompleteModal() {
         <View
           style={{
             backgroundColor: colors.surface,
-            borderRadius: 12,
-            padding: 12,
-            gap: 8,
+            borderRadius: radius.md,
+            padding: space.md,
+            gap: space.sm,
             borderWidth: 1,
             borderColor: colors.border,
           }}
         >
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ color: colors.textMuted, fontSize: 14 }}>Materials (Parts used)</Text>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Materials (Parts used)</Text>
+            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
               {formatMoney(billingSummary.materialsTotal)}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ color: colors.textMuted, fontSize: 14 }}>Services & Labor</Text>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Services & Labor</Text>
+            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
               {formatMoney(billingSummary.servicesTotal)}
             </Text>
           </View>
           {billingSummary.discountsTotal > 0 && (
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
               <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "600" }}>Approved Discount</Text>
               <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 14 }}>
                 - {formatMoney(billingSummary.discountsTotal)}
@@ -1265,7 +1256,7 @@ export default function CompleteModal() {
           {/* B5: discount lives at the finish stage — request it here, while
               finishing, not from the job screen during the work. */}
           {!jobQuery.data?.isFoc ? (
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Ask for discount"
               onPress={() => {
@@ -1277,8 +1268,10 @@ export default function CompleteModal() {
               }}
               style={{
                 alignSelf: "flex-start",
-                paddingHorizontal: 12,
-                paddingVertical: 8,
+                minHeight: tapMin,
+                justifyContent: "center",
+                paddingHorizontal: space.lg,
+                paddingVertical: space.sm,
                 borderRadius: radius.sm,
                 backgroundColor: "rgba(251, 191, 36, 0.12)",
                 borderWidth: 1,
@@ -1288,17 +1281,17 @@ export default function CompleteModal() {
               <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                 Ask for discount
               </Text>
-            </Pressable>
+            </PressableScale>
           ) : null}
           {billingSummary.taxAmount > 0 && (
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
               <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "600" }}>{billingSummary.taxLabel}</Text>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
                 {billingSummary.taxInclusive ? "" : "+ "}{formatMoney(billingSummary.taxAmount)}
               </Text>
             </View>
           )}
-          <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
+          <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: space.xs }} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>Total Expected Bill</Text>
             <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>
@@ -1317,7 +1310,7 @@ export default function CompleteModal() {
         <>
         {/* Quick Fill Button */}
         {billingSummary.netTotal > 0 && (
-          <Pressable
+          <PressableScale
             accessibilityRole="button"
             accessibilityLabel={`Collect full ${formatMoney(billingSummary.netTotal)}`}
             onPress={() => {
@@ -1332,49 +1325,30 @@ export default function CompleteModal() {
               borderRadius: radius.md,
               alignItems: "center",
               justifyContent: "center",
-              minHeight: 46,
+              minHeight: 52,
             }}
           >
             <Text style={{ color: "#fff", fontWeight: "800", fontSize: 14 }}>
               Collect Full {formatMoney(billingSummary.netTotal)}
             </Text>
-          </Pressable>
+          </PressableScale>
         )}
 
         <Text style={{ color: colors.textDim, marginTop: 4, fontWeight: "700", fontSize: 14 }}>
           Payment method
         </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           {PAYMENTS.map((p) => (
-            <Pressable
-              key={p.id}
-              onPress={() => {
-                void haptic.select();
-                setPaymentMeans(p.id);
-              }}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                borderRadius: 10,
-                backgroundColor: paymentMeans === p.id ? colors.primary : colors.surface,
-                borderWidth: 1,
-                borderColor: paymentMeans === p.id ? colors.primary : colors.border,
-                minWidth: "46%",
-                flex: 1,
-                alignItems: "center",
-                minHeight: tapMin,
-                justifyContent: "center",
-              }}
-            >
-              <Text
-                style={{
-                  color: paymentMeans === p.id ? "#fff" : colors.text,
-                  fontWeight: "700",
+            <View key={p.id} style={{ flexGrow: 1, flexBasis: "46%" }}>
+              <Chip
+                label={p.label}
+                selected={paymentMeans === p.id}
+                onPress={() => {
+                  void haptic.select();
+                  setPaymentMeans(p.id);
                 }}
-              >
-                {p.label}
-              </Text>
-            </Pressable>
+              />
+            </View>
           ))}
         </View>
 
@@ -1383,7 +1357,7 @@ export default function CompleteModal() {
             <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "600", fontSize: 14 }}>
               Amount received (PKR)
             </Text>
-            <TextInput
+            <TextField
               value={paymentAmount}
               onChangeText={setPaymentAmount}
               keyboardType="decimal-pad"
@@ -1447,7 +1421,7 @@ export default function CompleteModal() {
       <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "700" }}>
         What did you do?
       </Text>
-      <TextInput
+      <TextField
         value={remarks}
         onChangeText={setRemarks}
         multiline
@@ -1516,26 +1490,27 @@ export default function CompleteModal() {
         transparent={false}
         onRequestClose={() => setShowServicePicker(false)}
       >
-        <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: 16, paddingTop: 50, paddingBottom: 24 }}>
+        <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: 50, paddingBottom: space.xl }}>
           {/* Header */}
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <View>
-              <Text style={{ color: colors.text, fontSize: 20, fontWeight: "900" }}>Select Services</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: space.lg, gap: space.md }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ color: colors.text, fontSize: 20, lineHeight: 26, fontWeight: "900" }}>Select services</Text>
               <Text style={{ color: colors.textDim, fontSize: 14, marginTop: 2 }}>From Workman ERP Catalog</Text>
             </View>
-            <Pressable
+            <PressableScale
               onPress={() => setShowServicePicker(false)}
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
+                width: 48,
+                height: 48,
+                borderRadius: radius.full,
                 backgroundColor: colors.surfaceElevated,
+                flexShrink: 0,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <X size={18} color={colors.text} />
-            </Pressable>
+              <X size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+            </PressableScale>
           </View>
 
           {/* Search bar */}
@@ -1543,18 +1518,19 @@ export default function CompleteModal() {
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 10,
-              backgroundColor: colors.surface,
+              gap: space.sm,
+              backgroundColor: colors.input,
               borderRadius: radius.md,
               borderWidth: 1,
               borderColor: colors.border,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              marginBottom: 16,
+              paddingHorizontal: space.md,
+              paddingVertical: space.xs,
+              marginBottom: space.lg,
+              minHeight: 54,
             }}
           >
-            <Search size={18} color={colors.textDim} />
-            <TextInput
+            <Search size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+            <TextField
               value={serviceSearch}
               onChangeText={setServiceSearch}
               placeholder="Search labor / service..."
@@ -1562,17 +1538,16 @@ export default function CompleteModal() {
               style={{ flex: 1, color: colors.text, fontSize: 15 }}
             />
             {serviceSearch.length > 0 && (
-              <Pressable onPress={() => setServiceSearch("")}>
-                <X size={16} color={colors.textDim} />
-              </Pressable>
+              <PressableScale accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")} style={{ width: tapMin, height: tapMin, alignItems: "center", justifyContent: "center" }}>
+                <X size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+              </PressableScale>
             )}
           </View>
 
           {/* List */}
           {catalogQuery.isLoading ? (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 14 }}>Loading ERP services...</Text>
+            <View style={{ flex: 1, paddingTop: space.md }}>
+              <LoadingCards label="Loading ERP services…" count={3} />
             </View>
           ) : (
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
@@ -1581,10 +1556,20 @@ export default function CompleteModal() {
                 if (!q) return true;
                 return (svc.name || "").toLowerCase().includes(q) || (svc.sku || "").toLowerCase().includes(q);
               })).length === 0 ? (
-                <View style={{ padding: 32, alignItems: "center" }}>
-                  <Wrench size={36} color={colors.textDim} />
-                  <Text style={{ color: colors.textDim, marginTop: 12, fontSize: 14 }}>No services found in ERP.</Text>
-                </View>
+                catalogQuery.isError ? (
+                  <>
+                    <InlineBanner title="Couldn't load ERP services" detail="Check your connection, then try again." tone="error" />
+                    <Button title="Try again" variant="secondary" onPress={() => void catalogQuery.refetch()} />
+                  </>
+                ) : (
+                  <EmptyState
+                    icon={<Wrench size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+                    title="No services found"
+                    message={serviceSearch ? `Nothing matches “${serviceSearch}”. Try a shorter search.` : "No services are available in the ERP catalog yet."}
+                    actionTitle={serviceSearch ? "Clear search" : undefined}
+                    onAction={serviceSearch ? () => setServiceSearch("") : undefined}
+                  />
+                )
               ) : (
                 (catalogQuery.data ?? [])
                   .filter((svc) => {
@@ -1595,7 +1580,7 @@ export default function CompleteModal() {
                   .map((svc) => {
                     const selected = selectedServices.find((s) => s.id === svc.id);
                     return (
-                      <Pressable
+                      <PressableScale
                         key={svc.id}
                         onPress={() => toggleSelectCatalogService(svc)}
                         style={{
@@ -1603,78 +1588,83 @@ export default function CompleteModal() {
                           borderWidth: 1.5,
                           borderColor: selected ? colors.primary : colors.border,
                           borderRadius: radius.md,
-                          padding: 14,
-                          marginBottom: 10,
+                          padding: layout.rowPadding,
+                          marginBottom: layout.stack,
+                          gap: space.md,
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "space-between",
                         }}
                       >
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>{svc.name}</Text>
-                          <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "800", marginTop: 4 }}>
+                        <View style={{ flex: 1, minWidth: 120 }}>
+                          <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: "700" }}>{svc.name}</Text>
+                          <Text style={{ color: colors.focus, fontSize: 14, lineHeight: 20, fontWeight: "800", marginTop: space.xs, fontVariant: ["tabular-nums"] }}>
                             {formatMoney(Number(svc.unitPrice) || 0)}
                           </Text>
                         </View>
 
                         {selected ? (
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap", justifyContent: "flex-end" }}>
                             {/* Qty +/- */}
-                            <Pressable
+                            <PressableScale
                               onPress={() => updateSelectedServiceQty(svc.id, -1)}
                               style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 6,
+                                width: tapMin,
+                                height: tapMin,
+                                borderRadius: radius.md,
                                 backgroundColor: colors.surfaceElevated,
+                                borderWidth: 1,
+                                borderColor: colors.border,
                                 alignItems: "center",
                                 justifyContent: "center",
                               }}
                             >
-                              <Minus size={13} color={colors.text} />
-                            </Pressable>
-                            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 14, minWidth: 18, textAlign: "center" }}>
+                              <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                            </PressableScale>
+                            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 14, minWidth: 28, textAlign: "center", fontVariant: ["tabular-nums"] }}>
                               {selected.qty}
                             </Text>
-                            <Pressable
+                            <PressableScale
                               onPress={() => updateSelectedServiceQty(svc.id, 1)}
                               style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 6,
+                                width: tapMin,
+                                height: tapMin,
+                                borderRadius: radius.md,
                                 backgroundColor: colors.surfaceElevated,
+                                borderWidth: 1,
+                                borderColor: colors.border,
                                 alignItems: "center",
                                 justifyContent: "center",
                               }}
                             >
-                              <Plus size={13} color={colors.text} />
-                            </Pressable>
+                              <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                            </PressableScale>
                             <View
                               style={{
-                                width: 24,
-                                height: 24,
-                                borderRadius: 12,
+                                width: 28,
+                                height: 28,
+                                borderRadius: 14,
                                 backgroundColor: colors.primary,
                                 alignItems: "center",
                                 justifyContent: "center",
                                 marginLeft: 4,
                               }}
                             >
-                              <Check size={14} color="#FFFFFF" />
+                              <Check size={icon.inline} strokeWidth={2.6} color="#FFFFFF" />
                             </View>
                           </View>
                         ) : (
                           <View
                             style={{
-                              width: 24,
-                              height: 24,
-                              borderRadius: 12,
+                              width: 28,
+                              height: 28,
+                              borderRadius: 14,
                               borderWidth: 2,
                               borderColor: colors.border,
                             }}
                           />
                         )}
-                      </Pressable>
+                      </PressableScale>
                     );
                   })
               )}
@@ -1682,7 +1672,7 @@ export default function CompleteModal() {
           )}
 
           {/* Bottom Confirmation Bar */}
-          <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border, gap: 8 }}>
+          <View style={{ paddingTop: space.md, borderTopWidth: 1, borderTopColor: colors.divider, gap: space.sm }}>
             <Button
               title={
                 selectedServices.length > 0
@@ -1700,12 +1690,4 @@ export default function CompleteModal() {
   );
 }
 
-const field = {
-  backgroundColor: colors.surface,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: 12,
-  color: colors.text,
-  padding: 12,
-  minHeight: 48,
-} as const;
+const field = inputToken;

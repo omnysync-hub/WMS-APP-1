@@ -1,4 +1,6 @@
-import { ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { InlineBanner } from "@/components/ui/InlineBanner";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
@@ -7,7 +9,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { refreshProfile } from "@/services/authService";
 import { fetchEnrollmentStatus } from "@/services/face/enrollmentService";
 import { useAuthStore } from "@/store/authStore";
-import { colors, space } from "@/constants/theme";
+import { colors, space, layout, type } from "@/constants/theme";
 import { AppVersionLabel } from "@/components/ui/AppVersionLabel";
 
 function humanizeRole(role?: string | null) {
@@ -38,23 +40,29 @@ export default function ProfileScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
+      refreshControl={<RefreshControl refreshing={profile.isRefetching || enrollment.isRefetching} onRefresh={() => { void profile.refetch(); void enrollment.refetch(); }} tintColor={colors.focus} colors={[colors.focus]} progressBackgroundColor={colors.surfaceElevated} />}
     >
       <ScreenHeader title="Profile" subtitle="Your details and face setup." />
+      <SyncStatusBanner />
+      {profile.isError ? <InlineBanner title="Showing saved profile" detail="We couldn't refresh your details. Pull down to try again." tone="warn" /> : null}
 
-      <Card>
-        <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{emp?.name}</Text>
-        <Text style={{ color: colors.primary, marginTop: 4, fontWeight: "600" }}>{humanizeRole(emp?.role)}</Text>
-        <Text style={{ color: colors.textMuted, marginTop: 8 }}>
+      <Card style={{ marginBottom: layout.stack }}>
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary, alignItems: "center", justifyContent: "center", marginBottom: space.md }}>
+          <Text style={{ color: colors.focus, fontSize: 20, lineHeight: 26, fontWeight: "900" }}>{(emp?.name ?? "?").trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("") || "?"}</Text>
+        </View>
+        <Text style={{ color: colors.text, ...type.heading }}>{emp?.name}</Text>
+        <Text style={{ color: colors.focus, marginTop: space.xs, ...type.label }}>{humanizeRole(emp?.role)}</Text>
+        <Text style={{ color: colors.textMuted, marginTop: space.sm, ...type.bodySmall }}>
           {emp?.designation ?? "—"} · {emp?.department ?? "—"}
         </Text>
         {emp?.phone || emp?.email ? (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }}>
+          <Text style={{ color: colors.textDim, marginTop: space.sm, ...type.bodySmall }}>
             {[emp.phone, emp.email].filter(Boolean).join(" · ")}
           </Text>
         ) : null}
         {emp?.employmentType ? (
-          <Text style={{ color: colors.textDim, marginTop: 6, fontSize: 13 }}>
+          <Text style={{ color: colors.textDim, marginTop: space.sm, ...type.bodySmall }}>
             {humanizeRole(emp.employmentType)}
           </Text>
         ) : null}
@@ -67,8 +75,8 @@ export default function ProfileScreen() {
           it requires this logged-in session (the enrollment API is
           self-scoped to the Bearer token's employee). */}
       <Card>
-        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>Face for attendance</Text>
-        <Text style={{ color: colors.textMuted, marginTop: 6, fontSize: 15, lineHeight: 22 }}>
+        <Text style={{ color: colors.text, ...type.heading }}>Face for attendance</Text>
+        <Text style={{ color: colors.textMuted, marginTop: space.sm, ...type.body }}>
           {enrollment.isLoading
             ? "Checking your face setup…"
             : !enrollment.data?.faceEnrolled
@@ -79,7 +87,8 @@ export default function ProfileScreen() {
         </Text>
         <View style={{ marginTop: space.md }}>
           <Button
-            title={enrollment.data?.faceEnrolled ? "Re-setup face" : "Set up face"}
+            title={enrollment.isLoading ? "Checking face setup…" : enrollment.data?.faceEnrolled ? "Re-setup face" : "Set up face"}
+            loading={enrollment.isLoading}
             variant="secondary"
             onPress={() => router.push("/enrollment")}
           />

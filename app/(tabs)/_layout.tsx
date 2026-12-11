@@ -1,11 +1,68 @@
 import { Redirect, Tabs } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect, type ComponentType } from "react";
+import { View } from "react-native";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, User } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
-import { colors } from "@/constants/theme";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { colors, icon, layout, motion, radius } from "@/constants/theme";
 import { useLiveRequestsStream } from "@/hooks/useLiveRequestsStream";
+
+/**
+ * Tab icon with an animated active pill. The selected tab is never
+ * colour-only: it gains a soft emerald disc and a slightly larger,
+ * heavier icon, scaling in over 180ms on the UI thread.
+ */
+function TabIcon({
+  Icon,
+  color,
+  focused,
+}: {
+  Icon: ComponentType<{ color: string; size: number; strokeWidth?: number }>;
+  color: string;
+  focused: boolean;
+}) {
+  const progress = useSharedValue(focused ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withTiming(focused ? 1 : 0, {
+      duration: motion.fast + 20,
+      easing: Easing.out(Easing.cubic),
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [focused, progress]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: 0.55 + progress.value * 0.45,
+    transform: [{ scale: 0.94 + progress.value * 0.06 }],
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width: 42,
+          height: 30,
+          borderRadius: radius.full,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: focused ? colors.primarySoft : "transparent",
+        },
+        animatedStyle,
+      ]}
+    >
+      <Icon color={color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
+    </Animated.View>
+  );
+}
 
 export default function TabLayout() {
   const { employee, isAuthenticated, isHydrated } = useAuthStore();
@@ -25,8 +82,15 @@ export default function TabLayout() {
 
   if (!isHydrated || (SKIP_LOGIN && !isAuthenticated)) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: "center" }}>
-        <ActivityIndicator color={colors.primary} />
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          padding: layout.screen,
+          paddingTop: layout.screenTop,
+        }}
+      >
+        <LoadingCards label="Opening your workspace…" count={3} />
       </View>
     );
   }
@@ -43,17 +107,28 @@ export default function TabLayout() {
         // re-renders) for the whole session on a 2 GB phone. Freeze is
         // visual only; queries keep their cache and refresh on focus.
         freezeOnBlur: true,
-        tabBarActiveTintColor: colors.primary,
+        // Familiar tab motion: scenes shift/fade in 220ms (Jakob's law),
+        // never a hard cut and never slow enough to feel like waiting.
+        animation: "shift",
+        transitionSpec: {
+          animation: "timing",
+          config: { duration: motion.base },
+        },
+        tabBarActiveTintColor: colors.focus,
         tabBarInactiveTintColor: colors.textDim,
         tabBarStyle: {
           backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 66 + tabBarBottomPad,
+          borderTopColor: colors.divider,
+          borderTopWidth: 1,
+          height: 68 + tabBarBottomPad,
           paddingBottom: tabBarBottomPad,
-          paddingTop: 8,
+          paddingTop: 6,
+          elevation: 8,
         },
-        tabBarLabelStyle: { fontSize: 13, fontWeight: "800" },
-        tabBarIconStyle: { marginBottom: -2 },
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: "800", letterSpacing: -0.2 },
+        tabBarAllowFontScaling: true,
+        tabBarIconStyle: { marginBottom: 1 },
+        tabBarItemStyle: { paddingHorizontal: 0 },
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
         sceneStyle: { backgroundColor: colors.background },
@@ -64,7 +139,9 @@ export default function TabLayout() {
         options={{
           title: "Home",
           tabBarButtonTestID: "tab-home",
-          tabBarIcon: ({ color }) => <LayoutDashboard color={color} size={25} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={LayoutDashboard} color={String(color)} focused={focused} />
+          ),
           href: isTechnician ? ("/dashboard" as never) : null,
         }}
       />
@@ -73,7 +150,9 @@ export default function TabLayout() {
         options={{
           title: "Jobs",
           tabBarButtonTestID: "tab-jobs",
-          tabBarIcon: ({ color }) => <Briefcase color={color} size={26} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Briefcase} color={String(color)} focused={focused} />
+          ),
           href: isTechnician ? "/" : null,
         }}
       />
@@ -82,7 +161,9 @@ export default function TabLayout() {
         options={{
           title: "Expenses",
           tabBarButtonTestID: "tab-expenses",
-          tabBarIcon: ({ color }) => <Receipt color={color} size={25} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Receipt} color={String(color)} focused={focused} />
+          ),
           href: isTechnician ? ("/expenses" as never) : null,
         }}
       />
@@ -90,7 +171,9 @@ export default function TabLayout() {
         name="meter"
         options={{
           title: "Meter",
-          tabBarIcon: ({ color }) => <Gauge color={color} size={25} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Gauge} color={String(color)} focused={focused} />
+          ),
           href: isTechnician ? ("/meter" as never) : null,
         }}
       />
@@ -106,21 +189,27 @@ export default function TabLayout() {
         options={{
           title: "Attendance",
           tabBarButtonTestID: "tab-attendance",
-          tabBarIcon: ({ color }) => <Clock color={color} size={26} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={Clock} color={String(color)} focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="leaves"
         options={{
           title: "Leaves",
-          tabBarIcon: ({ color }) => <CalendarDays color={color} size={25} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={CalendarDays} color={String(color)} focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <User color={color} size={26} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={User} color={String(color)} focused={focused} />
+          ),
         }}
       />
     </Tabs>

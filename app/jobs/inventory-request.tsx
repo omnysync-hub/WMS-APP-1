@@ -1,15 +1,17 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Modal,
-  Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { InlineBanner } from "@/components/ui/InlineBanner";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Minus, Package, Plus, Search, Trash2, X } from "lucide-react-native";
@@ -24,7 +26,7 @@ import {
   requestJobInventory,
 } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { formatMoney } from "@/lib/jobLineFormat";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
@@ -63,7 +65,7 @@ const CatalogRow = memo(function CatalogRow({
   onToggle: (id: string) => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={`${p.name}${p.sku ? `, SKU ${p.sku}` : ""}`}
@@ -71,22 +73,23 @@ const CatalogRow = memo(function CatalogRow({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 12,
-        paddingVertical: 14,
-        paddingHorizontal: 14,
+        gap: space.md,
+        paddingVertical: space.md,
+        paddingHorizontal: layout.rowPadding,
         borderRadius: radius.md,
         backgroundColor: on ? colors.primaryMuted : colors.surface,
         borderWidth: 1,
         borderColor: on ? colors.primary : colors.border,
-        marginBottom: 8,
-        minHeight: 56,
+        marginBottom: layout.stack,
+        minHeight: 60,
       }}
     >
       <View
         style={{
-          width: 24,
-          height: 24,
-          borderRadius: 6,
+          width: 28,
+          height: 28,
+          borderRadius: radius.sm,
+          flexShrink: 0,
           borderWidth: 2,
           borderColor: on ? colors.text : colors.border,
           backgroundColor: on ? colors.primary : "transparent",
@@ -94,21 +97,21 @@ const CatalogRow = memo(function CatalogRow({
           justifyContent: "center",
         }}
       >
-        {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+        {on ? <Check size={icon.inline} color="#fff" strokeWidth={3} /> : null}
       </View>
 
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, lineHeight: 21 }}>
           {p.name}
         </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.xs, flexWrap: "wrap" }}>
           {p.sku ? (
             <Text style={{ color: colors.textDim, fontSize: 13 }}>
               SKU: {p.sku}
             </Text>
           ) : null}
           {p.unitPrice != null ? (
-            <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>
+            <Text style={{ color: colors.focus, fontSize: 13, fontWeight: "700" }}>
               {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
             </Text>
           ) : null}
@@ -119,7 +122,7 @@ const CatalogRow = memo(function CatalogRow({
           ) : null}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 });
 
@@ -323,19 +326,19 @@ export default function InventoryRequestModal() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator color={colors.primary} size="large" />
+        <LoadingCards label="Loading parts…" count={3} />
       </View>
     );
   }
 
   if (!jobStarted) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, padding: space.lg }}>
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: layout.screenTop }}>
         <ScreenHeader
           title="Request inventory"
           subtitle={`Job ${jobNumber || jobId} — request stock from warehouse`}
         />
-        <View style={{ gap: 10, marginTop: space.md }}>
+        <View style={{ gap: space.md, marginTop: space.md }}>
           <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", lineHeight: 21 }}>
             {jobQuery.data
               ? "Materials open once the job starts"
@@ -363,7 +366,7 @@ export default function InventoryRequestModal() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+        contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
         keyboardShouldPersistTaps="handled"
       >
         <ScreenHeader
@@ -378,7 +381,7 @@ export default function InventoryRequestModal() {
           WAREHOUSE CATALOG
         </Text>
 
-        <Pressable
+        <PressableScale
           accessibilityRole="button"
           accessibilityLabel="Open searchable inventory catalog dropdown"
           onPress={() => {
@@ -395,12 +398,13 @@ export default function InventoryRequestModal() {
             borderRadius: radius.md,
             paddingHorizontal: space.md,
             paddingVertical: 14,
-            minHeight: tapMin,
+            minHeight: 54,
             marginBottom: space.lg,
+            gap: space.md,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
-            <Package size={20} color={colors.primary} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
+            <Package size={icon.row} strokeWidth={icon.stroke} color={colors.focus} />
             <Text
               style={{
                 color: selectedProducts.length > 0 ? colors.text : colors.textDim,
@@ -408,7 +412,7 @@ export default function InventoryRequestModal() {
                 fontWeight: selectedProducts.length > 0 ? "700" : "500",
                 flex: 1,
               }}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {selectedProducts.length > 0
                 ? `${selectedProducts.length} part${selectedProducts.length === 1 ? "" : "s"} selected from store`
@@ -417,8 +421,8 @@ export default function InventoryRequestModal() {
                   : "Loading warehouse parts..."}
             </Text>
           </View>
-          <ChevronDown size={20} color={colors.textDim} />
-        </Pressable>
+          <ChevronDown size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+        </PressableScale>
 
         {/* Selected Catalog Parts */}
         {selectedProducts.length > 0 && (
@@ -427,14 +431,14 @@ export default function InventoryRequestModal() {
               <Text style={{ color: colors.textDim, ...type.label }}>
                 PARTS TO REQUEST ({selectedProducts.length})
               </Text>
-              <Pressable
+              <PressableScale
                 onPress={() => setIsDropdownOpen(true)}
-                style={{ paddingVertical: 4, paddingHorizontal: 8 }}
+                style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.sm }}
               >
-                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>
+                <Text style={{ color: colors.focus, fontWeight: "800", fontSize: 14 }}>
                   + Add more parts
                 </Text>
-              </Pressable>
+              </PressableScale>
             </View>
 
             {selectedProducts.map((p) => {
@@ -452,12 +456,12 @@ export default function InventoryRequestModal() {
                     borderRadius: radius.md,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    padding: space.md,
-                    gap: 10,
+                    padding: layout.rowPadding,
+                    gap: space.sm,
                   }}
                 >
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-                    <View style={{ flex: 1, marginRight: 8 }}>
+                    <View style={{ flex: 1, minWidth: 0, marginRight: space.sm }}>
                       <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
                         {p.name}
                       </Text>
@@ -467,7 +471,7 @@ export default function InventoryRequestModal() {
                         </Text>
                       ) : null}
                       {p.unitPrice != null ? (
-                        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 2 }}>
+                        <Text style={{ color: colors.focus, fontSize: 13, fontWeight: "700", marginTop: 2 }}>
                           {formatMoney(p.unitPrice)}{p.unit ? ` / ${p.unit}` : ""}
                         </Text>
                       ) : null}
@@ -478,14 +482,14 @@ export default function InventoryRequestModal() {
                       ) : null}
                     </View>
 
-                    <Pressable
+                    <PressableScale
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${p.name}`}
                       onPress={() => removeProduct(p.id)}
-                      style={{ padding: 6 }}
+                      style={{ width: tapMin, height: tapMin, alignItems: "center", justifyContent: "center" }}
                     >
-                      <Trash2 size={18} color={colors.danger} />
-                    </Pressable>
+                      <Trash2 size={icon.control} strokeWidth={icon.stroke} color={colors.danger} />
+                    </PressableScale>
                   </View>
 
                   <View
@@ -493,23 +497,25 @@ export default function InventoryRequestModal() {
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: space.sm,
                       backgroundColor: colors.surfaceElevated,
-                      borderRadius: radius.sm,
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
+                      borderRadius: radius.md,
+                      paddingHorizontal: space.md,
+                      paddingVertical: space.sm,
                     }}
                   >
                     <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "600" }}>
                       Requested Quantity {p.unit ? `(${p.unit})` : ""}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Decrease quantity"
                         onPress={() => updateQty(p.id, -1)}
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 48,
+                          height: 48,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surface,
                           borderWidth: 1,
@@ -518,10 +524,10 @@ export default function InventoryRequestModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Minus size={14} color={colors.text} />
-                      </Pressable>
+                        <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
 
-                      <TextInput
+                      <TextField
                         value={qtyVal}
                         placeholder="Qty"
                         placeholderTextColor={colors.textDim}
@@ -533,8 +539,8 @@ export default function InventoryRequestModal() {
                         }}
                         keyboardType="decimal-pad"
                         style={{
-                          minWidth: 54,
-                          height: 32,
+                          width: 64,
+                          minHeight: tapMin,
                           backgroundColor: colors.surface,
                           color: colors.text,
                           borderRadius: radius.sm,
@@ -548,13 +554,13 @@ export default function InventoryRequestModal() {
                         }}
                       />
 
-                      <Pressable
+                      <PressableScale
                         accessibilityRole="button"
                         accessibilityLabel="Increase quantity"
                         onPress={() => updateQty(p.id, 1)}
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 48,
+                          height: 48,
                           borderRadius: radius.sm,
                           backgroundColor: colors.surface,
                           borderWidth: 1,
@@ -563,8 +569,8 @@ export default function InventoryRequestModal() {
                           justifyContent: "center",
                         }}
                       >
-                        <Plus size={14} color={colors.text} />
-                      </Pressable>
+                        <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                      </PressableScale>
                     </View>
                   </View>
                 </View>
@@ -621,18 +627,19 @@ export default function InventoryRequestModal() {
           {/* Modal Header */}
           <View
             style={{
-              paddingHorizontal: space.lg,
+              paddingHorizontal: layout.screen,
               paddingTop: Math.max(insets.top, space.lg),
+              gap: space.md,
               paddingBottom: space.md,
               borderBottomWidth: 1,
-              borderBottomColor: colors.border,
+              borderBottomColor: colors.divider,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
             }}
           >
-            <View>
-              <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "800" }}>
                 Select warehouse parts
               </Text>
               <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
@@ -640,25 +647,26 @@ export default function InventoryRequestModal() {
               </Text>
             </View>
 
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Close parts selector"
               onPress={() => setIsDropdownOpen(false)}
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
+                width: 48,
+                height: 48,
+                borderRadius: radius.full,
                 backgroundColor: colors.surfaceElevated,
+                flexShrink: 0,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <X size={20} color={colors.text} />
-            </Pressable>
+              <X size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+            </PressableScale>
           </View>
 
           {/* Search Box */}
-          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
+          <View style={{ paddingHorizontal: layout.screen, paddingTop: space.md, paddingBottom: space.sm }}>
             <View
               style={{
                 flexDirection: "row",
@@ -667,11 +675,12 @@ export default function InventoryRequestModal() {
                 borderRadius: radius.md,
                 borderWidth: 1,
                 borderColor: colors.border,
-                paddingHorizontal: 12,
+                paddingHorizontal: space.md,
+                gap: space.sm,
               }}
             >
-              <Search size={18} color={colors.textDim} />
-              <TextInput
+              <Search size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+              <TextField
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search by part name or SKU…"
@@ -684,37 +693,43 @@ export default function InventoryRequestModal() {
                   paddingHorizontal: 10,
                   paddingVertical: 12,
                   fontSize: 15,
-                  minHeight: 46,
+                  minHeight: 52,
                 }}
               />
               {search ? (
-                <Pressable onPress={() => setSearch("")} style={{ padding: 4 }}>
-                  <X size={16} color={colors.textDim} />
-                </Pressable>
+                <PressableScale onPress={() => setSearch("")} accessibilityLabel="Clear search"
+                  style={{ width: tapMin, height: tapMin, alignItems: "center", justifyContent: "center" }}>
+                  <X size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+                </PressableScale>
               ) : null}
             </View>
           </View>
 
           {/* Catalog List */}
           {productsQuery.isLoading ? (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} size="large" />
-              <Text style={{ color: colors.textDim, marginTop: 10 }}>Loading warehouse catalog…</Text>
+            <View style={{ flex: 1, paddingHorizontal: layout.screen, paddingTop: space.md }}>
+              <LoadingCards label="Loading warehouse parts…" count={3} />
+            </View>
+          ) : productsQuery.isError ? (
+            <View style={{ flex: 1, paddingHorizontal: layout.screen, paddingTop: space.md }}>
+              <InlineBanner title="Couldn't load warehouse parts" detail="Check your connection, then try again." tone="error" />
+              <Button title="Try again" onPress={() => void productsQuery.refetch()} />
             </View>
           ) : filteredProducts.length === 0 ? (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: space.xl }}>
-              <Text style={{ color: colors.textMuted, fontSize: 15, textAlign: "center" }}>
-                No parts match “{search.trim()}”.
-              </Text>
-              <Text style={{ color: colors.textDim, fontSize: 14, marginTop: 6, textAlign: "center" }}>
-                Try searching with a different keyword or SKU.
-              </Text>
+            <View style={{ flex: 1, paddingHorizontal: layout.screen }}>
+              <EmptyState
+                icon={<Package size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+                title="No parts match"
+                message={search.trim() ? `Nothing matches “${search.trim()}”. Try a different name or SKU.` : "No warehouse parts are available yet."}
+                actionTitle={search ? "Clear search" : undefined}
+                onAction={search ? () => setSearch("") : undefined}
+              />
             </View>
           ) : (
             <FlatList
               data={filteredProducts}
               keyExtractor={(item) => item.id}
-              contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 110 + insets.bottom }}
+              contentContainerStyle={{ paddingHorizontal: layout.screen, paddingBottom: 110 + insets.bottom }}
               keyboardShouldPersistTaps="handled"
               renderItem={renderCatalogItem}
               initialNumToRender={10}
@@ -734,13 +749,14 @@ export default function InventoryRequestModal() {
               backgroundColor: colors.surfaceElevated,
               borderTopWidth: 1,
               borderTopColor: colors.border,
-              paddingHorizontal: space.md,
+              paddingHorizontal: layout.screen,
               paddingTop: space.md,
               paddingBottom: Math.max(insets.bottom, space.md),
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 12,
+              gap: space.md,
+              flexWrap: "wrap",
             }}
           >
             <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
@@ -759,14 +775,4 @@ export default function InventoryRequestModal() {
   );
 }
 
-const field = {
-  backgroundColor: colors.surface,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: radius.md,
-  color: colors.text,
-  paddingHorizontal: space.md,
-  paddingVertical: 14,
-  fontSize: 16,
-  minHeight: 48,
-} as const;
+const field = inputToken;

@@ -1,6 +1,8 @@
 import { Component, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import { colors, space } from "@/constants/theme";
+import { Text, View } from "react-native";
+import { TriangleAlert } from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
+import { colors, icon, layout, space, type } from "@/constants/theme";
 
 /**
  * Hardening A1: the app had NO React error boundary anywhere — a single
@@ -47,29 +49,33 @@ export class AppErrorBoundary extends Component<Props, State> {
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
-          padding: space.lg,
+          padding: layout.screen,
           backgroundColor: colors.background,
           gap: space.md,
         }}
       >
-        <Text style={{ color: colors.text, fontSize: 17, fontWeight: "700", textAlign: "center" }}>
+        <View
+          style={{
+            width: 72,
+            height: 72,
+            borderRadius: 36,
+            backgroundColor: colors.dangerBg,
+            borderWidth: 1,
+            borderColor: colors.danger,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <TriangleAlert size={icon.empty} color={colors.danger} strokeWidth={1.8} />
+        </View>
+        <Text style={{ color: colors.text, textAlign: "center", ...type.title }}>
           Something went wrong on {this.props.label ?? "this screen"}
         </Text>
-        <Text style={{ color: colors.textMuted, fontSize: 14, textAlign: "center" }}>
+        <Text style={{ color: colors.textMuted, textAlign: "center", maxWidth: 360, ...type.subtitle }}>
           Your saved work and offline actions are safe on this phone. Try again — if it keeps
           happening, tell the office what you were doing.
         </Text>
-        <Pressable
-          onPress={this.handleReset}
-          style={{
-            backgroundColor: colors.primary,
-            paddingHorizontal: space.lg,
-            paddingVertical: space.sm,
-            borderRadius: 10,
-          }}
-        >
-          <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>Try again</Text>
-        </Pressable>
+        <Button title="Try again" onPress={this.handleReset} style={{ alignSelf: "stretch" }} />
       </View>
     );
   }

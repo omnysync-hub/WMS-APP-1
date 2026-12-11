@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { Alert, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +48,7 @@ import {
 import { useAuthStore } from "@/store/authStore";
 import { deviceClockSkewMs, formatPktTime, pktDateKey, pktTodayKey, serverNow } from "@/lib/pktTime";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
-import { colors, space, type } from "@/constants/theme";
+import { colors, space, type, layout, icon, radius } from "@/constants/theme";
 import type { AttendanceLog, GeofenceZone } from "@/types";
 import type { DetectedFace } from "@/services/face/pipeline";
 
@@ -725,7 +728,7 @@ function AttendanceScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       refreshControl={
         <RefreshControl
           refreshing={history.isRefetching || enrollmentStatus.isRefetching}
@@ -734,7 +737,9 @@ function AttendanceScreen() {
             void history.refetch();
             void enrollmentStatus.refetch();
           }}
-          tintColor={colors.primary}
+          tintColor={colors.focus}
+          colors={[colors.focus]}
+          progressBackgroundColor={colors.surfaceElevated}
         />
       }
     >
@@ -743,6 +748,7 @@ function AttendanceScreen() {
         subtitle="Check in to start shift & get assigned jobs. Check out at day's end."
       />
 
+      <SyncStatusBanner showOffline={false} />
       {!isOnline && (
         <InlineBanner
           title="You’re offline"
@@ -820,15 +826,15 @@ function AttendanceScreen() {
       {/* Duty Status Hero Card */}
       <Card
         style={{
-          marginBottom: space.lg,
+          marginBottom: layout.stack,
           borderWidth: 1.5,
           borderColor: isCheckedIn ? "rgba(34, 197, 94, 0.4)" : "rgba(100, 116, 139, 0.3)",
           backgroundColor: isCheckedIn ? "rgba(34, 197, 94, 0.05)" : colors.surface,
         }}
       >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.xs }}>
               <View
                 style={{
                   width: 10,
@@ -840,6 +846,8 @@ function AttendanceScreen() {
               <Text
                 style={{
                   fontSize: 16,
+                  lineHeight: 22,
+                  flex: 1,
                   fontWeight: "800",
                   color: isCheckedIn ? "#22C55E" : latestTodayPunch ? "#F59E0B" : colors.text,
                 }}
@@ -868,14 +876,16 @@ function AttendanceScreen() {
             style={{
               flexDirection: "row",
               justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: space.md,
               backgroundColor: colors.surfaceElevated,
               padding: space.md,
-              borderRadius: 8,
+              borderRadius: radius.md,
               marginTop: space.md,
             }}
           >
             <View>
-              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
+              <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600", textTransform: "uppercase" }}>
                 Latest Punch
               </Text>
               <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
@@ -885,7 +895,7 @@ function AttendanceScreen() {
 
             {dutyHoursText && (
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>
+                <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600", textTransform: "uppercase" }}>
                   Hours on Duty
                 </Text>
                 <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
@@ -932,7 +942,7 @@ function AttendanceScreen() {
           <Text style={{ color: colors.textMuted, marginBottom: space.md, ...type.subtitle }}>
             Enter your work password. The office may review this punch.
           </Text>
-          <TextInput
+          <TextField
             value={backupPassword}
             onChangeText={setBackupPassword}
             secureTextEntry
@@ -941,15 +951,7 @@ function AttendanceScreen() {
             placeholder="Work password"
             placeholderTextColor={colors.textDim}
             accessibilityLabel="Work password for backup verification"
-            style={{
-              backgroundColor: colors.surfaceElevated,
-              color: colors.text,
-              borderRadius: 10,
-              padding: space.md,
-              marginBottom: space.md,
-              minHeight: 52,
-              fontSize: 17,
-            }}
+            style={{ marginBottom: space.md, fontSize: 17 }}
           />
           <Button
             title={targetPunchType === "CHECK_OUT" ? "Verify & Check Out" : "Verify & Check In"}
@@ -1049,7 +1051,7 @@ function AttendanceScreen() {
       {/* Punch correction: request-only. The original punch is never
           overwritten — the office reviews the flagged request. */}
       {todayLogs.length > 0 ? (
-        <View style={{ marginTop: space.xl }}>
+        <View style={{ marginTop: layout.section }}>
           <Button
             title={showCorrection ? "Hide correction request" : "Wrong punch? Request a correction"}
             variant="ghost"
@@ -1060,7 +1062,7 @@ function AttendanceScreen() {
             }}
           />
           {showCorrection ? (
-            <Card style={{ marginTop: space.md }}>
+            <Card layoutAnimation style={{ marginTop: space.md }}>
               <Text style={{ color: colors.text, fontWeight: "800", marginBottom: space.sm }}>
                 Which punch is wrong?
               </Text>
@@ -1068,14 +1070,16 @@ function AttendanceScreen() {
                 const selected = (correctionLogId ?? latestTodayPunch?.id) === log.id;
                 const isOut = isCheckOutLog(log);
                 return (
-                  <Pressable
+                  <PressableScale
                     key={log.id}
                     onPress={() => setCorrectionLogId(log.id)}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                     style={{
+                      minHeight: 52,
+                      justifyContent: "center",
                       padding: space.md,
-                      borderRadius: 8,
+                      borderRadius: radius.md,
                       borderWidth: 1,
                       borderColor: selected ? colors.primary : colors.border,
                       backgroundColor: selected ? colors.primaryMuted : colors.surfaceElevated,
@@ -1083,15 +1087,15 @@ function AttendanceScreen() {
                     }}
                   >
                     <Text style={{ color: colors.text, fontWeight: "700" }}>
-                      {isOut ? "Check out" : "Check in"} · {formatPktTime(log.timestamp)}
+                      {selected ? "✓ " : ""}{isOut ? "Check out" : "Check in"} · {formatPktTime(log.timestamp)}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 );
               })}
               <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.sm, marginBottom: space.sm }}>
                 Why is it wrong? *
               </Text>
-              <TextInput
+              <TextField
                 value={correctionReason}
                 onChangeText={setCorrectionReason}
                 placeholder="e.g. I checked in at the site but the punch was recorded late"
@@ -1099,15 +1103,7 @@ function AttendanceScreen() {
                 multiline
                 maxLength={300}
                 accessibilityLabel="Reason for the correction request"
-                style={{
-                  backgroundColor: colors.surfaceElevated,
-                  color: colors.text,
-                  borderRadius: 10,
-                  padding: space.md,
-                  minHeight: 72,
-                  fontSize: 15,
-                  marginBottom: space.md,
-                }}
+                style={{ minHeight: 88, marginBottom: space.md }}
               />
               <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.md }}>
                 This sends a request for the office to review — it does not change your original punch.
@@ -1130,7 +1126,7 @@ function AttendanceScreen() {
         variant="ghost"
         size="md"
         onPress={() => setShowHistory((v) => !v)}
-        style={{ marginTop: space.xl }}
+        style={{ marginTop: layout.section }}
       />
       {showHistory ? (
         <>

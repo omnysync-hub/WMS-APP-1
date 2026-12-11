@@ -1,12 +1,14 @@
 ﻿import { useRef, useState } from "react";
-import { Alert, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { TextField } from "@/components/ui/TextField";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
-import { colors } from "@/constants/theme";
+import {  colors, input as inputToken, layout, space, type } from "@/constants/theme";
 
 export default function PauseModal() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
@@ -45,9 +47,10 @@ export default function PauseModal() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
-      <Text style={{ color: colors.textDim, marginBottom: 6 }}>Units fitted today</Text>
-      <TextInput
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title="Pause job" subtitle="Note what is done, what remains, and when you will resume." />
+      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Units fitted today</Text>
+      <TextField
         value={doneToday}
         onChangeText={setDoneToday}
         keyboardType="number-pad"
@@ -56,10 +59,10 @@ export default function PauseModal() {
         style={field}
       />
 
-      <Text style={{ color: colors.textDim, marginTop: 12, marginBottom: 6 }}>
+      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
         Units remaining tomorrow
       </Text>
-      <TextInput
+      <TextField
         value={remaining}
         onChangeText={setRemaining}
         keyboardType="number-pad"
@@ -68,10 +71,10 @@ export default function PauseModal() {
         style={field}
       />
 
-      <Text style={{ color: colors.textDim, marginTop: 12, marginBottom: 6 }}>
+      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
         Reason & scheduled resume
       </Text>
-      <TextInput
+      <TextField
         value={reason}
         onChangeText={setReason}
         multiline
@@ -80,16 +83,16 @@ export default function PauseModal() {
         style={[field, { minHeight: 100, textAlignVertical: "top" }]}
       />
 
-      <Text style={{ color: colors.textDim, marginTop: 14, fontSize: 13, lineHeight: 18 }}>
+      <Text style={{ color: colors.textDim, marginTop: space.lg, ...type.bodySmall }}>
         Optional tips · not required to resume later: stock usually stays with you on site.
         Returning parts to the storekeeper is rare. You may visit the accountant for partial
         hisaab if useful — Resume will still work without it.
       </Text>
 
       <Button
-        title="Pause Job"
+        title="Pause job"
         loading={mutation.isPending}
-        style={{ marginTop: 16 }}
+        style={{ marginTop: space.xl }}
         onPress={() => {
           if (!reason.trim()) {
             Alert.alert("Reason required");
@@ -98,16 +101,8 @@ export default function PauseModal() {
           mutation.mutate();
         }}
       />
-    </View>
+    </ScrollView>
   );
 }
 
-const field = {
-  backgroundColor: colors.surface,
-  borderColor: colors.border,
-  borderWidth: 1,
-  borderRadius: 12,
-  color: colors.text,
-  padding: 12,
-  minHeight: 48,
-} as const;
+const field = inputToken;

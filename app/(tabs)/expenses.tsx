@@ -1,8 +1,12 @@
 import { memo, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Image, Modal, RefreshControl, ScrollView, Text, View } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { LoadingCards } from "@/components/ui/Skeleton";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Redirect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Receipt, X } from "lucide-react-native";
+import { Coins, Plus, Receipt, X } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineBanner } from "@/components/ui/InlineBanner";
@@ -12,7 +16,7 @@ import { fetchExpenseOverview } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { asStr } from "@/lib/coerce";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon, motion } from "@/constants/theme";
 
 function money(value: number) {
   return `PKR ${Number(value || 0).toLocaleString()}`;
@@ -47,25 +51,25 @@ const ClaimRow = memo(function ClaimRow({
   onViewReceipts: (urls: string[]) => void;
 }) {
   return (
-    <Card style={{ marginBottom: space.sm, flexDirection: "row", alignItems: "center", gap: space.md }}>
+    <Card style={{ marginBottom: layout.stack, flexDirection: "row", alignItems: "center", gap: space.md, padding: layout.rowPadding }}>
       {expense.receiptUrl ? (
-        <Pressable
+        <PressableScale
           onPress={() => onViewReceipts(expense.receiptUrls.length ? expense.receiptUrls : [expense.receiptUrl!])}
           accessibilityLabel={`View ${expense.receiptUrls.length} receipt photo${expense.receiptUrls.length === 1 ? "" : "s"}`}
           style={{ position: "relative" }}
         >
-          <Image source={{ uri: expense.receiptUrl }} style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
+          <Image source={{ uri: expense.receiptUrl }} style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} resizeMode="cover" />
           {expense.receiptUrls.length > 1 ? (
             <View style={{ position: "absolute", right: -4, bottom: -4, backgroundColor: colors.primary, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
+              <Text style={{ color: "#fff", fontSize: 12.5, lineHeight: 17, fontWeight: "900" }}>{expense.receiptUrls.length}</Text>
             </View>
           ) : null}
-        </Pressable>
+        </PressableScale>
       ) : (
-        <View style={{ width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={20} color={colors.primary} /></View>
+        <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center" }}><Receipt size={icon.row} strokeWidth={icon.stroke} color={colors.primary} /></View>
       )}
-      <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontWeight: "800" }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 13, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
-      <Text style={{ color: colors.text, fontWeight: "900" }}>{money(expense.amount)}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, lineHeight: 20 }}>{expense.category} · {expense.note}</Text><Text style={{ color: colors.textDim, fontSize: 13, marginTop: 3 }}>{expense.jobNumbers.length > 0 ? `${expense.jobNumbers.length} ${expense.jobNumbers.length === 1 ? "job" : "jobs"}` : "no job"} · {expense.partiallyPaid ? `partially paid · ${money(expense.paidToDate)} paid · ${money(Math.max(0, expense.amount - expense.paidToDate))} remaining` : expense.pending ? "pending" : "paid"}</Text></View>
+      <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", fontSize: 15, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>{money(expense.amount)}</Text>
     </Card>
   );
 });
@@ -209,11 +213,12 @@ function ExpensesScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: space.lg, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} tintColor={colors.primary} />}
     >
       <ScreenHeader title="Expenses" subtitle="Record field costs separately from your jobs." />
-      {query.isLoading ? <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: 40 }} /> : query.isError ? (
+      <SyncStatusBanner />
+      {query.isLoading ? <LoadingCards label="Loading expenses…" count={3} /> : query.isError ? (
         <View style={{ marginTop: space.lg }}>
           <InlineBanner
             title="Couldn't load expenses"
@@ -225,55 +230,49 @@ function ExpensesScreen() {
       ) : (
         <>
           <View style={{ flexDirection: "row", gap: space.md }}>
-            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses submitted</Text><Text style={{ color: colors.text, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.total)}</Text></Card>
-            <Card style={{ flex: 1 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses pending</Text><Text style={{ color: colors.high, fontWeight: "900", fontSize: 19, marginTop: 6 }}>{money(data.pending)}</Text></Card>
+            <Card style={{ flex: 1, minWidth: 0 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses submitted</Text><Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", fontSize: 19, lineHeight: 25, marginTop: 6, fontVariant: ["tabular-nums"] }}>{money(data.total)}</Text></Card>
+            <Card entranceDelay={motion.stagger} style={{ flex: 1, minWidth: 0 }}><Text style={{ color: colors.textDim, ...type.caption }}>Expenses pending</Text><Text maxFontSizeMultiplier={1.25} style={{ color: colors.high, fontWeight: "900", fontSize: 19, lineHeight: 25, marginTop: 6, fontVariant: ["tabular-nums"] }}>{money(data.pending)}</Text></Card>
           </View>
 
-          <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.sm }}>Record an expense</Text>
-          <Text style={{ color: colors.textMuted, ...type.subtitle, marginBottom: space.md }}>Enter it once. The app divides it equally across the jobs you handled that day.</Text>
-          <Pressable onPress={() => router.push("/expenses/new")} style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1 })}>
-            <View style={addButton}><Plus size={20} color="#fff" /><Text style={{ color: "#fff", fontWeight: "900", fontSize: 15 }}>Add expense</Text></View>
-          </Pressable>
+          <SectionHeader title="Record an expense" subtitle="Enter it once. The app divides it equally across the jobs you handled that day." />
+          <Button title="Add expense" icon={<Plus size={icon.control} color={colors.onPrimary} strokeWidth={2.6} />} onPress={() => router.push("/expenses/new")} />
 
-          <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.md }}>Recent expenses</Text>
-          {data.expenses.length === 0 ? <EmptyState title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map(renderClaimRow)}
+          <SectionHeader title="Recent expenses" />
+          {data.expenses.length === 0 ? <EmptyState icon={<Receipt size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No expenses yet" message="Your submitted field costs will appear here." /> : data.expenses.slice(0, 20).map(renderClaimRow)}
 
-          <Text style={{ color: colors.text, ...type.title, marginTop: space.xl, marginBottom: space.sm }}>Commission</Text>
-          <Text style={{ color: colors.textMuted, ...type.subtitle, marginBottom: space.md }}>
-            Earned per completed job — separate from expenses. Total {money(data.commissionTotal)} · Pending {money(data.commissionPending)}
-          </Text>
-          {data.commissions.length === 0 ? <EmptyState title="No commission yet" message="Commission you earn on completed jobs will appear here." /> : data.commissions.slice(0, 20).map(renderClaimRow)}
+          <SectionHeader title="Commission" subtitle={`Earned per completed job — separate from expenses. Total ${money(data.commissionTotal)} · Pending ${money(data.commissionPending)}`} />
+          {data.commissions.length === 0 ? <EmptyState icon={<Coins size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No commission yet" message="Commission you earn on completed jobs will appear here." /> : data.commissions.slice(0, 20).map(renderClaimRow)}
         </>
       )}
       <Modal visible={!!viewingReceipt} transparent animationType="fade" onRequestClose={() => setViewingReceipts(null)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: space.lg }}>
-          <Pressable
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", padding: layout.screen }}>
+          <PressableScale
             onPress={() => setViewingReceipts(null)}
             accessibilityLabel="Close receipt photo"
             style={{ alignSelf: "flex-end", minHeight: tapMin, minWidth: tapMin, alignItems: "center", justifyContent: "center" }}
           >
-            <X size={26} color="#fff" />
-          </Pressable>
+            <X size={24} strokeWidth={2.4} color="#fff" />
+          </PressableScale>
           {viewingReceipt ? (
             <Image source={{ uri: viewingReceipt }} style={{ flex: 1 }} resizeMode="contain" />
           ) : null}
           {viewingReceipts && viewingReceipts.length > 1 ? (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.md }}>
-              <Pressable
+              <PressableScale
                 onPress={() => setViewingIndex((i) => (i - 1 + viewingReceipts.length) % viewingReceipts.length)}
                 accessibilityLabel="Previous receipt photo"
                 style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.md }}
               >
                 <Text style={{ color: "#fff", fontWeight: "800" }}>‹ Prev</Text>
-              </Pressable>
+              </PressableScale>
               <Text style={{ color: "#fff", fontWeight: "700" }}>{viewingIndex + 1} / {viewingReceipts.length}</Text>
-              <Pressable
+              <PressableScale
                 onPress={() => setViewingIndex((i) => (i + 1) % viewingReceipts.length)}
                 accessibilityLabel="Next receipt photo"
                 style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.md }}
               >
                 <Text style={{ color: "#fff", fontWeight: "800" }}>Next ›</Text>
-              </Pressable>
+              </PressableScale>
             </View>
           ) : null}
         </View>
@@ -282,6 +281,5 @@ function ExpensesScreen() {
   );
 }
 
-const addButton = { minHeight: tapMin + 6, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: colors.primary, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8 };
 
 export default withErrorBoundary(ExpensesScreen, "the expenses list");

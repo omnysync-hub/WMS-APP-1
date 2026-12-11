@@ -1,14 +1,19 @@
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   RefreshControl,
   Text,
   View,
 } from "react-native";
+import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
+import { InlineBanner } from "@/components/ui/InlineBanner";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { LoadingCards } from "@/components/ui/Skeleton";
 import { Redirect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react-native";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { fetchRequests } from "@/services/requestsService";
@@ -20,7 +25,7 @@ import {
   silenceRingForAcceptAttempt,
 } from "@/services/jobAssignmentAlert";
 import { toast } from "@/store/toastStore";
-import { colors } from "@/constants/theme";
+import { colors, icon, layout } from "@/constants/theme";
 import type { DispatchRequest } from "@/types";
 
 export default function RequestsScreen() {
@@ -126,11 +131,17 @@ export default function RequestsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: layout.screenTop }}>
       <ScreenHeader title="Alerts" subtitle="New jobs, parts ready, and discount updates" />
+      <SyncStatusBanner />
 
       {query.isLoading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <LoadingCards label="Loading alerts…" count={3} />
+      ) : query.isError ? (
+        <>
+          <InlineBanner title="Couldn't load alerts" detail="Check your connection, then try again. New job alerts will also arrive by notification." tone="error" />
+          <Button title="Try again" onPress={() => void query.refetch()} />
+        </>
       ) : (
         <FlatList
           data={query.data?.requests ?? []}
@@ -139,14 +150,21 @@ export default function RequestsScreen() {
             <RefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => query.refetch()}
-              tintColor={colors.primary}
+              tintColor={colors.focus}
+              colors={[colors.focus]}
+              progressBackgroundColor={colors.surfaceElevated}
             />
           }
           ListEmptyComponent={
-            <Text style={{ color: colors.textDim, textAlign: "center", marginTop: 40 }}>
-              No pending requests.
-            </Text>
+            <EmptyState
+              icon={<Bell size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+              title="No pending alerts"
+              message="New jobs, parts-ready notes, and discount updates will appear here."
+              actionTitle="Refresh alerts"
+              onAction={() => void query.refetch()}
+            />
           }
+          contentContainerStyle={{ paddingBottom: layout.screenBottom }}
           renderItem={renderRequest}
           initialNumToRender={8}
           maxToRenderPerBatch={8}

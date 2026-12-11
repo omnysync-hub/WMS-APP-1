@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
+import { Chip } from "@/components/ui/Chip";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { applyLeave, fetchLeaves } from "@/services/leavesService";
 import { pktTodayKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
-import { colors } from "@/constants/theme";
+import {  colors, input as inputToken, layout, space, type, radius, tapMin } from "@/constants/theme";
 
 const TYPES = [
   { key: "annual", label: "Annual" },
@@ -81,29 +85,17 @@ export default function ApplyLeaveScreen() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: 16 }}>
-      <Text style={{ color: colors.textDim, marginBottom: 8 }}>Leave type</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }} keyboardShouldPersistTaps="handled">
+      <ScreenHeader title="Apply for leave" subtitle="Choose the type and dates. Your manager approves the request." />
+      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Leave type</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.lg }}>
         {TYPES.map((t) => (
-          <Pressable
-            key={t.key}
-            onPress={() => setLeaveType(t.key)}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: 999,
-              backgroundColor: leaveType === t.key ? colors.primary : colors.surface,
-              borderWidth: 1,
-              borderColor: leaveType === t.key ? colors.primary : colors.border,
-            }}
-          >
-            <Text style={{ color: colors.text, fontWeight: "600" }}>{t.label}</Text>
-          </Pressable>
+          <Chip key={t.key} label={t.label} selected={leaveType === t.key} onPress={() => setLeaveType(t.key)} />
         ))}
       </View>
 
-      <Text style={{ color: colors.textDim, marginBottom: 6 }}>Start date (YYYY-MM-DD)</Text>
-      <TextInput
+      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Start date (YYYY-MM-DD)</Text>
+      <TextField
         value={startDate}
         onChangeText={(value) => setStartDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
         keyboardType="numbers-and-punctuation"
@@ -112,16 +104,17 @@ export default function ApplyLeaveScreen() {
         style={field}
       />
 
-      <Text style={{ color: colors.textDim, marginTop: 12, marginBottom: 6 }}>
+      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
         End date (YYYY-MM-DD)
       </Text>
-      <TextInput
+      <TextField
         value={endDate}
         onChangeText={(value) => setEndDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
         keyboardType="numbers-and-punctuation"
         placeholder="YYYY-MM-DD"
         placeholderTextColor={colors.textDim}
         style={field}
+        valid={!!dateRange}
       />
 
       {dateRange ? (
@@ -130,8 +123,8 @@ export default function ApplyLeaveScreen() {
         </Text>
       ) : null}
 
-      <Text style={{ color: colors.textDim, marginTop: 12, marginBottom: 6 }}>Reason</Text>
-      <TextInput
+      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>Reason</Text>
+      <TextField
         value={reason}
         onChangeText={setReason}
         multiline
@@ -140,27 +133,31 @@ export default function ApplyLeaveScreen() {
         style={[field, { minHeight: 90, textAlignVertical: "top" }]}
       />
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md }}>
         {CHIPS.map((c) => (
-          <Pressable
+          <PressableScale
             key={c}
             onPress={() => setReason(c)}
             style={{
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
+              minHeight: tapMin,
+              justifyContent: "center",
+              paddingHorizontal: space.md,
+              paddingVertical: space.sm,
+              borderRadius: radius.full,
+              borderWidth: 1,
+              borderColor: colors.border,
               backgroundColor: colors.surfaceElevated,
             }}
           >
             <Text style={{ color: colors.textMuted, fontSize: 13 }}>{c}</Text>
-          </Pressable>
+          </PressableScale>
         ))}
       </View>
 
       <Button
-        title="Submit Leave Request"
+        title="Submit leave request"
         loading={mutation.isPending}
-        style={{ marginTop: 20 }}
+        style={{ marginTop: space.xl }}
         onPress={() => {
           if (!startDate || !endDate) {
             Alert.alert("Dates required");
@@ -183,16 +180,8 @@ export default function ApplyLeaveScreen() {
           mutation.mutate();
         }}
       />
-    </View>
+    </ScrollView>
   );
 }
 
-const field = {
-  backgroundColor: colors.surface,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: 12,
-  color: colors.text,
-  paddingHorizontal: 12,
-  paddingVertical: 12,
-} as const;
+const field = inputToken;

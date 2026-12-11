@@ -1,5 +1,7 @@
 import { Text, View } from "react-native";
-import { colors, radius, space, type } from "@/constants/theme";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react-native";
+import { colors, icon, layout, motion, radius, space, type } from "@/constants/theme";
 
 type Tone = "success" | "warn" | "error" | "info";
 
@@ -9,36 +11,62 @@ type Props = {
   tone?: Tone;
 };
 
-const TONE: Record<
-  Tone,
-  { bg: string; border: string; title: string }
-> = {
-  success: { bg: "#0C2A22", border: colors.success, title: colors.success },
-  warn: { bg: "#3F2E12", border: colors.warning, title: colors.warning },
-  error: { bg: "#3F1D24", border: colors.danger, title: colors.danger },
-  info: { bg: colors.surfaceElevated, border: colors.border, title: colors.text },
+const TONE: Record<Tone, { bg: string; border: string; title: string }> = {
+  success: { bg: colors.successBg, border: colors.success, title: colors.success },
+  warn: { bg: colors.warningBg, border: colors.warning, title: colors.warning },
+  error: { bg: colors.dangerBg, border: colors.danger, title: colors.danger },
+  info: { bg: colors.infoBg, border: colors.border, title: colors.text },
 };
 
-/** Plain-English status / error / success strip. */
+const ICONS = {
+  success: CheckCircle2,
+  warn: AlertTriangle,
+  error: AlertCircle,
+  info: Info,
+} as const;
+
+/**
+ * Plain-English status strip. Tone is never colour-only: each tone has
+ * its own icon, the title states what happened, and the detail says
+ * what to do next. Announces itself politely to screen readers.
+ */
 export function InlineBanner({ title, detail, tone = "info" }: Props) {
   const t = TONE[tone];
+  const ToneIcon = ICONS[tone];
   return (
-    <View
+    <Animated.View
+      entering={FadeInDown.withInitialValues({
+        opacity: 0,
+        transform: [{ translateY: motion.entranceOffset }],
+      })
+        .duration(motion.base)
+        .reduceMotion(ReduceMotion.System)}
+      accessibilityLiveRegion="polite"
       style={{
         backgroundColor: t.bg,
         borderColor: t.border,
         borderWidth: 1,
-        borderRadius: radius.md,
-        padding: space.lg,
-        marginBottom: space.lg,
+        borderRadius: radius.lg,
+        padding: layout.rowPadding,
+        marginBottom: layout.stack,
+        flexDirection: "row",
+        gap: space.md,
+        alignItems: "flex-start",
       }}
     >
-      <Text style={{ color: t.title, fontWeight: "800", fontSize: 15 }}>{title}</Text>
-      {!!detail && (
-        <Text style={{ color: colors.textMuted, marginTop: space.xs, ...type.subtitle }}>
-          {detail}
+      <View style={{ marginTop: 1 }}>
+        <ToneIcon size={icon.row} color={t.title} strokeWidth={icon.stroke} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.title, fontWeight: "800", fontSize: 16, lineHeight: 22 }}>
+          {title}
         </Text>
-      )}
-    </View>
+        {!!detail && (
+          <Text style={{ color: colors.textMuted, marginTop: space.xs, ...type.bodySmall }}>
+            {detail}
+          </Text>
+        )}
+      </View>
+    </Animated.View>
   );
 }

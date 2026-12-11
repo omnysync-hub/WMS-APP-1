@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { Card } from "@/components/ui/Card";
-import { colors, GEOFENCE_RADIUS_M, space, type } from "@/constants/theme";
+import { colors, GEOFENCE_RADIUS_M, space, type, layout } from "@/constants/theme";
 
 export function GeofenceMapCard({
   label,
@@ -18,7 +18,7 @@ export function GeofenceMapCard({
     distanceM == null ? colors.textMuted : within ? colors.success : colors.high;
 
   return (
-    <Card>
+    <Card style={{ marginBottom: layout.stack }}>
       <Text style={{ color: colors.textDim, ...type.caption }}>Your site</Text>
       <Text style={{ color: colors.text, fontWeight: "800", fontSize: 18, marginTop: space.xs }}>
         {label}

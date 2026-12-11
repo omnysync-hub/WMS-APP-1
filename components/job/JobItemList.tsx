@@ -1,7 +1,11 @@
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
+import { Package, Wrench } from "lucide-react-native";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
 import { Minus, Plus, Percent, X } from "lucide-react-native";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors, radius, space, tapMin } from "@/constants/theme";
+import { colors, radius, space, tapMin, icon, layout, type } from "@/constants/theme";
 import { formatMoney, parseJobLine, toPkrLabel } from "@/lib/jobLineFormat";
 import { haptic } from "@/lib/haptics";
 import type { JobItem } from "@/types";
@@ -39,13 +43,13 @@ function LineCard({
         borderRadius: radius.md,
         borderWidth: 1,
         borderColor: colors.border,
-        padding: space.md,
-        gap: 10,
+        padding: layout.rowPadding,
+        gap: space.sm,
       }}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, lineHeight: 20 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: space.sm, flexWrap: "wrap" }}>
+        <View style={{ flex: 1, minWidth: 150 }}>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15, lineHeight: 21 }}>
             {line.title}
           </Text>
           {line.subtitle ? (
@@ -57,7 +61,7 @@ function LineCard({
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {!line.isService && onDiscountPress ? (
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`Get discount on ${line.title}`}
               onPress={() => {
@@ -71,16 +75,17 @@ function LineCard({
                 backgroundColor: "rgba(251, 191, 36, 0.15)",
                 borderWidth: 1.5,
                 borderColor: "#FBBF24",
-                paddingHorizontal: 12,
-                paddingVertical: 7,
+                minHeight: tapMin,
+                paddingHorizontal: space.md,
+                paddingVertical: space.sm,
                 borderRadius: radius.sm,
               }}
             >
-              <Percent size={14} color="#FBBF24" />
+              <Percent size={icon.inline} strokeWidth={icon.stroke} color="#FBBF24" />
               <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
                 Get discount
               </Text>
-            </Pressable>
+            </PressableScale>
           ) : null}
 
 
@@ -113,29 +118,31 @@ function LineCard({
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
+          rowGap: space.md,
           backgroundColor: colors.surface,
-          borderRadius: radius.sm,
-          paddingVertical: 10,
-          paddingHorizontal: 8,
+          borderRadius: radius.md,
+          paddingVertical: space.md,
+          paddingHorizontal: space.sm,
           borderWidth: 1,
           borderColor: colors.border,
           alignItems: "center",
         }}
       >
-        <View style={{ flex: 1.15, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>UNIT PRICE</Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
+        <View style={{ flexGrow: 1, flexBasis: "42%", minWidth: 96, alignItems: "center", paddingHorizontal: space.xs }}>
+          <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", letterSpacing: 0.5 }}>UNIT PRICE</Text>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, lineHeight: 20, marginTop: 2, textAlign: "center", fontVariant: ["tabular-nums"] }}>
             {line.unitRate != null ? formatMoney(line.unitRate) : "—"}
           </Text>
         </View>
 
-        <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
+        <View style={{ width: 1, height: 26, backgroundColor: colors.divider, display: "none" }} />
 
-        <View style={{ flex: 0.8, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>
+        <View style={{ flexGrow: 1, flexBasis: "42%", minWidth: 96, alignItems: "center", paddingHorizontal: space.xs }}>
+          <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", letterSpacing: 0.5 }}>
             {line.isService ? "QTY" : "PLANNED"}
           </Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, lineHeight: 20, marginTop: 2, textAlign: "center", fontVariant: ["tabular-nums"] }}>
             {line.isService ? (line.qtyActual ?? line.qtyPlanned ?? 1) : line.qtyPlanned}
             {line.unit ? ` ${line.unit}` : ""}
           </Text>
@@ -143,9 +150,9 @@ function LineCard({
 
         {!line.isService && (
           <>
-            <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
-            <View style={{ flex: 0.8, alignItems: "center" }}>
-              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>USED</Text>
+            <View style={{ width: 1, height: 26, backgroundColor: colors.divider, display: "none" }} />
+            <View style={{ flexGrow: 1, flexBasis: "42%", minWidth: 96, alignItems: "center", paddingHorizontal: space.xs }}>
+              <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", letterSpacing: 0.5 }}>USED</Text>
               <Text
                 style={{
                   color: currentActual > 0 ? colors.text : colors.textDim,
@@ -161,11 +168,11 @@ function LineCard({
           </>
         )}
 
-        <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
+        <View style={{ width: 1, height: 26, backgroundColor: colors.divider, display: "none" }} />
 
-        <View style={{ flex: 1.25, alignItems: "center" }}>
-          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 }}>LINE TOTAL</Text>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 2 }}>
+        <View style={{ flexGrow: 1, flexBasis: "42%", minWidth: 96, alignItems: "center", paddingHorizontal: space.xs }}>
+          <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700", letterSpacing: 0.5 }}>LINE TOTAL</Text>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, lineHeight: 20, marginTop: 2, textAlign: "center", fontVariant: ["tabular-nums"] }}>
             {formatMoney(line.lineTotal)}
           </Text>
         </View>
@@ -178,14 +185,15 @@ function LineCard({
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingTop: 4,
-            gap: 8,
+            flexWrap: "wrap",
+            paddingTop: space.xs,
+            gap: space.md,
           }}
         >
           {/* Service Rate Edit */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>Rate:</Text>
-            <TextInput
+            <TextField
               keyboardType="decimal-pad"
               value={String(line.unitRate ?? 0)}
               onChangeText={(t) => {
@@ -193,8 +201,8 @@ function LineCard({
                 onChangeRate?.(item.id, raw);
               }}
               style={{
-                width: 76,
-                height: 36,
+                width: 88,
+                minHeight: tapMin,
                 backgroundColor: colors.surface,
                 color: colors.text,
                 borderRadius: radius.sm,
@@ -211,7 +219,7 @@ function LineCard({
           {/* Service Quantity controls */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>Qty:</Text>
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Decrease service quantity"
               onPress={() => {
@@ -221,8 +229,8 @@ function LineCard({
                 onChangeActual?.(item.id, next);
               }}
               style={{
-                width: 34,
-                height: 34,
+                width: tapMin,
+                height: tapMin,
                 borderRadius: radius.sm,
                 backgroundColor: colors.surface,
                 borderWidth: 1,
@@ -231,10 +239,10 @@ function LineCard({
                 justifyContent: "center",
               }}
             >
-              <Minus size={15} color={colors.text} />
-            </Pressable>
+              <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+            </PressableScale>
 
-            <TextInput
+            <TextField
               keyboardType="decimal-pad"
               value={String(line.qtyActual ?? line.qtyPlanned ?? 1)}
               onChangeText={(t) => {
@@ -246,8 +254,8 @@ function LineCard({
                 onChangeActual?.(item.id, raw);
               }}
               style={{
-                width: 48,
-                height: 34,
+                width: 56,
+                minHeight: tapMin,
                 backgroundColor: colors.surface,
                 color: colors.text,
                 borderRadius: radius.sm,
@@ -260,7 +268,7 @@ function LineCard({
               }}
             />
 
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Increase service quantity"
               onPress={() => {
@@ -269,8 +277,8 @@ function LineCard({
                 onChangeActual?.(item.id, cur + 1);
               }}
               style={{
-                width: 34,
-                height: 34,
+                width: tapMin,
+                height: tapMin,
                 borderRadius: radius.sm,
                 backgroundColor: colors.surface,
                 borderWidth: 1,
@@ -279,8 +287,8 @@ function LineCard({
                 justifyContent: "center",
               }}
             >
-              <Plus size={15} color={colors.text} />
-            </Pressable>
+              <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+            </PressableScale>
           </View>
         </View>
       )}
@@ -293,11 +301,13 @@ function LineCard({
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: space.md,
             }}
           >
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 150 }}>
               <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Used Quantity</Text>
-              <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 1 }}>
+              <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, marginTop: 1 }}>
                 {currentActual === 0
                   ? "None used yet · not billed"
                   : isLeftover
@@ -308,13 +318,13 @@ function LineCard({
 
             {editable ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Pressable
+                <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel="Decrease used quantity"
                   onPress={() => handleStep(-1)}
                   style={{
-                    width: 34,
-                    height: 34,
+                    width: tapMin,
+                    height: tapMin,
                     borderRadius: radius.sm,
                     backgroundColor: colors.surface,
                     borderWidth: 1,
@@ -323,10 +333,10 @@ function LineCard({
                     justifyContent: "center",
                   }}
                 >
-                  <Minus size={15} color={colors.text} />
-                </Pressable>
+                  <Minus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                </PressableScale>
 
-                <TextInput
+                <TextField
                   keyboardType="decimal-pad"
                   value={String(currentActual)}
                   onChangeText={(t) => {
@@ -335,8 +345,8 @@ function LineCard({
                     onChangeActual?.(item.id, Math.min(max, raw));
                   }}
                   style={{
-                    width: 50,
-                    height: 34,
+                    width: 56,
+                    minHeight: tapMin,
                     backgroundColor: colors.surface,
                     color: colors.text,
                     borderRadius: radius.sm,
@@ -349,13 +359,13 @@ function LineCard({
                   }}
                 />
 
-                <Pressable
+                <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel="Increase used quantity"
                   onPress={() => handleStep(1)}
                   style={{
-                    width: 34,
-                    height: 34,
+                    width: tapMin,
+                    height: tapMin,
                     borderRadius: radius.sm,
                     backgroundColor: colors.surface,
                     borderWidth: 1,
@@ -364,8 +374,8 @@ function LineCard({
                     justifyContent: "center",
                   }}
                 >
-                  <Plus size={15} color={colors.text} />
-                </Pressable>
+                  <Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />
+                </PressableScale>
               </View>
             ) : (
               <View
@@ -387,7 +397,7 @@ function LineCard({
 
           {editable && line.qtyPlanned > 0 && (
             <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-              <Pressable
+              <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Set used quantity to 0"
                 onPress={() => {
@@ -395,8 +405,10 @@ function LineCard({
                   onChangeActual?.(item.id, 0);
                 }}
                 style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
+                  minHeight: tapMin,
+                  justifyContent: "center",
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.sm,
                   borderRadius: radius.sm,
                   backgroundColor: currentActual === 0 ? colors.primaryMuted : colors.surface,
                   borderWidth: 1,
@@ -406,15 +418,16 @@ function LineCard({
                 <Text
                   style={{
                     color: currentActual === 0 ? colors.primary : colors.textDim,
-                    fontSize: 12,
-                    fontWeight: "700",
+                    fontSize: 13,
+                    lineHeight: 18,
+                    fontWeight: "800",
                   }}
                 >
                   None · 0
                 </Text>
-              </Pressable>
+              </PressableScale>
 
-              <Pressable
+              <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={`Set used quantity to all ${line.qtyPlanned}`}
                 onPress={() => {
@@ -422,8 +435,10 @@ function LineCard({
                   onChangeActual?.(item.id, line.qtyPlanned);
                 }}
                 style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
+                  minHeight: tapMin,
+                  justifyContent: "center",
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.sm,
                   borderRadius: radius.sm,
                   backgroundColor: currentActual === line.qtyPlanned ? colors.primaryMuted : colors.surface,
                   borderWidth: 1,
@@ -433,13 +448,14 @@ function LineCard({
                 <Text
                   style={{
                     color: currentActual === line.qtyPlanned ? colors.primary : colors.textDim,
-                    fontSize: 12,
-                    fontWeight: "700",
+                    fontSize: 13,
+                    lineHeight: 18,
+                    fontWeight: "800",
                   }}
                 >
                   All · {line.qtyPlanned}{line.unit ? ` ${line.unit}` : ""}
                 </Text>
-              </Pressable>
+              </PressableScale>
             </View>
           )}
         </View>
@@ -496,18 +512,11 @@ export function InventoryList({
   const materials = items.filter((it) => !parseJobLine(it).isService);
   if (!materials.length) {
     return (
-      <View
-        style={{
-          backgroundColor: colors.surface,
-          borderRadius: radius.md,
-          padding: space.lg,
-          alignItems: "center",
-        }}
-      >
-        <Text style={{ color: colors.textDim, fontSize: 14, textAlign: "center" }}>
-          No stock or materials assigned to this job yet. Tap “Request inventory” to request parts from warehouse.
-        </Text>
-      </View>
+      <EmptyState
+        icon={<Package size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+        title="No parts assigned yet"
+        message="Tap Request inventory below to ask the warehouse for parts."
+      />
     );
   }
 
@@ -542,7 +551,13 @@ export function ServicesList({
 }) {
   const services = items.filter((it) => parseJobLine(it).isService);
   if (!services.length) {
-    return <Text style={{ color: colors.textDim }}>No services added to this job yet.</Text>;
+    return (
+      <EmptyState
+        icon={<Wrench size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />}
+        title="No services added yet"
+        message="Add the work done on this job so it can be billed correctly."
+      />
+    );
   }
 
   return (

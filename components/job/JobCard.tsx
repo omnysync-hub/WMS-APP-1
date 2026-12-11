@@ -1,11 +1,12 @@
 import { memo } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useRouter } from "expo-router";
 import { Phone, MapPin, ChevronRight, Clock3 } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
-import { colors, radius, space, tapMin, type } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, icon, layout } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 import { humanizeLabel, technicianJobStatus } from "@/lib/jobLineFormat";
 import { formatPktDateTime } from "@/lib/pktTime";
@@ -33,10 +34,12 @@ export const JobCard = memo(function JobCard({
   job,
   onAccept,
   accepting,
+  entranceDelay,
 }: {
   job: Job;
   onAccept?: (jobId: string) => void;
   accepting?: boolean;
+  entranceDelay?: number;
 }) {
   const router = useRouter();
   const name = job.customerName ?? job.customer?.name ?? "Customer";
@@ -61,7 +64,7 @@ export const JobCard = memo(function JobCard({
   };
 
   return (
-    <Card style={{ marginBottom: space.lg, padding: space.lg }}>
+    <Card entranceDelay={entranceDelay} style={{ marginBottom: layout.stack }}>
         <View
           style={{
             flexDirection: "row",
@@ -70,37 +73,37 @@ export const JobCard = memo(function JobCard({
             alignItems: "flex-start",
           }}
         >
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 20 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text maxFontSizeMultiplier={1.3} style={{ color: colors.text, fontWeight: "900", fontSize: 20, lineHeight: 26 }}>
               {job.jobNumber}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 5 }}>
-              <Clock3 size={14} color={colors.textMuted} />
+              <Clock3 size={icon.inline} strokeWidth={icon.stroke} color={colors.textMuted} />
               <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "700" }}>
                 {scheduleLabel}
               </Text>
             </View>
           </View>
-          <View style={{ alignItems: "flex-end", gap: 4 }}>
+          <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 1, maxWidth: "48%" }}>
             {statusView.showBadge ? (
               <StatusBadge label={statusView.label} friendly />
             ) : statusView.label === "Done" ? (
               <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>Done</Text>
             ) : null}
             {(job.assignments?.length || 0) > 1 ? (
-              <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700" }}>
+              <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "700" }}>
                 {job.assignments!.length} technician{job.assignments!.length === 1 ? "" : "s"}
               </Text>
             ) : null}
             {pendingParts > 0 ? (
-              <Text style={{ color: colors.high, fontSize: 12, fontWeight: "700" }}>
+              <Text style={{ color: colors.high, fontSize: 12.5, lineHeight: 17, fontWeight: "700" }}>
                 {pendingParts} part request{pendingParts === 1 ? "" : "s"}
               </Text>
             ) : null}
           </View>
         </View>
 
-        <View style={{ height: 1, backgroundColor: colors.border, marginVertical: space.lg }} />
+        <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: space.lg }} />
 
         <Text style={{ color: colors.text, fontWeight: "900", fontSize: 18 }}>{name}</Text>
         {!!phone && (
@@ -120,10 +123,10 @@ export const JobCard = memo(function JobCard({
             alignItems: "flex-start",
           }}
         >
-          <MapPin size={15} color={colors.textDim} style={{ marginTop: 2 }} />
+          <MapPin size={icon.inline} strokeWidth={icon.stroke} color={colors.textDim} style={{ marginTop: 2 }} />
           <Text
             style={{ color: colors.textDim, fontSize: 14, flex: 1, lineHeight: 18 }}
-            numberOfLines={2}
+            numberOfLines={3}
           >
             {address}
           </Text>
@@ -144,6 +147,8 @@ export const JobCard = memo(function JobCard({
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: space.sm,
             marginTop: space.md,
             paddingTop: space.md,
             borderTopWidth: 1,
@@ -152,7 +157,7 @@ export const JobCard = memo(function JobCard({
         >
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {!!phone && (
-              <Pressable
+              <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={`Call ${name}`}
                 onPress={() => {
@@ -161,12 +166,12 @@ export const JobCard = memo(function JobCard({
                 }}
                 style={chip}
               >
-                <Phone size={15} color={colors.primary} />
+                <Phone size={icon.inline} strokeWidth={icon.stroke} color={colors.primary} />
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Call</Text>
-              </Pressable>
+              </PressableScale>
             )}
             {(job.lat != null && job.lng != null) || Boolean(rawAddress?.trim()) ? (
-              <Pressable
+              <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Open map"
                 onPress={() => {
@@ -179,12 +184,12 @@ export const JobCard = memo(function JobCard({
                 }}
                 style={chip}
               >
-                <MapPin size={15} color={colors.primary} />
+                <MapPin size={icon.inline} strokeWidth={icon.stroke} color={colors.primary} />
                 <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Map</Text>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </View>
-          <Pressable
+          <PressableScale
             testID="job-card-details"
             accessibilityRole="button"
             accessibilityLabel={`View details for ${job.jobNumber}`}
@@ -192,12 +197,12 @@ export const JobCard = memo(function JobCard({
             style={[chip, { backgroundColor: colors.primary }]}
           >
             <Text style={{ color: "#fff", fontSize: 14, fontWeight: "900" }}>Details</Text>
-            <ChevronRight size={16} color="#fff" />
-          </Pressable>
+            <ChevronRight size={icon.inline} strokeWidth={2.6} color="#fff" />
+          </PressableScale>
         </View>
 
       {job.status === "Assigned" && onAccept ? (
-        <View style={{ marginTop: space.sm }}>
+        <View style={{ marginTop: space.md }}>
           <Button
             title="Accept job"
             size="md"
