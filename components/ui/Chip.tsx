@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
-import { Text } from "react-native";
-import Animated, { ZoomIn, ReduceMotion } from "react-native-reanimated";
-import { Check } from "lucide-react-native";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { colors, control, icon, motion, space } from "@/constants/theme";
+import { Chip as PaperChip } from "react-native-paper";
+import { colors, control, space } from "@/constants/theme";
 
 /**
- * Selectable filter/choice chip. Selected state is never colour-only:
- * it also gains a check mark and heavier label (similarity + visibility
- * of system status), and the target stays a full 48dp tall.
+ * Real Material 3 filter chip (react-native-paper): secondaryContainer
+ * selected fill with check mark (never colour-only), outline when
+ * unselected, full shape, 48dp field target. Same props as production.
  */
 export function Chip({
   label,
@@ -26,51 +23,33 @@ export function Chip({
   accessibilityLabel?: string;
 }) {
   return (
-    <PressableScale
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+    <PaperChip
+      mode="outlined"
+      selected={!!selected}
+      showSelectedCheck
       disabled={disabled}
       onPress={onPress}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      icon={chipIcon && !selected ? () => <>{chipIcon}</> : undefined}
       style={{
         minHeight: control.chip,
-        paddingHorizontal: space.lg,
         borderRadius: control.chipRadius,
-        borderWidth: 1.5,
-        borderColor: selected ? colors.primary : colors.border,
-        backgroundColor: selected ? colors.primary : colors.surface,
-        flexDirection: "row",
-        alignItems: "center",
+        backgroundColor: selected ? colors.secondaryContainer : "transparent",
+        borderColor: selected ? "transparent" : colors.outline,
         justifyContent: "center",
-        gap: space.sm,
-        opacity: disabled ? 0.5 : 1,
+      }}
+      textStyle={{
+        color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+        fontSize: 14,
+        lineHeight: 19,
+        fontWeight: selected ? "700" : "600",
+        letterSpacing: 0.2,
+        marginVertical: 0,
+        paddingHorizontal: space.xs,
       }}
     >
-      {selected ? (
-        <Animated.View
-          entering={ZoomIn.springify()
-            .damping(motion.springPop.damping)
-            .stiffness(motion.springPop.stiffness)
-            .mass(motion.springPop.mass)
-            .reduceMotion(ReduceMotion.System)}
-        >
-          <Check size={icon.inline} color={colors.onPrimary} strokeWidth={2.6} />
-        </Animated.View>
-      ) : (
-        chipIcon
-      )}
-      <Text
-        maxFontSizeMultiplier={1.3}
-        style={{
-          color: selected ? colors.onPrimary : colors.text,
-          fontSize: 14,
-          lineHeight: 19,
-          fontWeight: selected ? "800" : "600",
-          letterSpacing: 0.1,
-          flexShrink: 1,
-        }}
-      >
-        {label}
-      </Text>
-    </PressableScale>
+      {label}
+    </PaperChip>
   );
 }

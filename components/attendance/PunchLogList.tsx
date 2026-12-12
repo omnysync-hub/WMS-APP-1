@@ -49,7 +49,7 @@ const PunchLogRow = memo(function PunchLogRow({ item }: { item: AttendanceLog })
           >
             <Text
               style={{
-                color: checkOut ? "#F59E0B" : "#22C55E",
+                color: checkOut ? colors.warning : colors.success,
                 fontSize: 12.5, lineHeight: 17,
                 fontWeight: "700",
                 letterSpacing: 0.5,

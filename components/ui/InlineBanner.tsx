@@ -14,8 +14,8 @@ type Props = {
 const TONE: Record<Tone, { bg: string; border: string; title: string }> = {
   success: { bg: colors.successBg, border: colors.success, title: colors.success },
   warn: { bg: colors.warningBg, border: colors.warning, title: colors.warning },
-  error: { bg: colors.dangerBg, border: colors.danger, title: colors.danger },
-  info: { bg: colors.infoBg, border: colors.border, title: colors.text },
+  error: { bg: colors.errorContainer, border: colors.error, title: colors.onErrorContainer },
+  info: { bg: colors.surfaceContainerHigh, border: colors.primary, title: colors.text },
 };
 
 const ICONS = {
@@ -39,14 +39,12 @@ export function InlineBanner({ title, detail, tone = "info" }: Props) {
         opacity: 0,
         transform: [{ translateY: motion.entranceOffset }],
       })
-        .duration(motion.base)
+        .duration(motion.duration.medium2)
         .reduceMotion(ReduceMotion.System)}
       accessibilityLiveRegion="polite"
       style={{
         backgroundColor: t.bg,
-        borderColor: `${t.border}66`,
-        borderWidth: 1,
-        borderRadius: radius.lg,
+        borderRadius: radius.xl,
         padding: layout.rowPadding,
         marginBottom: layout.stack,
         flexDirection: "row",

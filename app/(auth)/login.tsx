@@ -248,7 +248,10 @@ export default function LoginScreen() {
             style={{
               width: 104,
               height: 104,
-              borderRadius: 24,
+              borderTopLeftRadius: 52,
+              borderTopRightRadius: 52,
+              borderBottomRightRadius: 52,
+              borderBottomLeftRadius: 20,
               backgroundColor: "#FFFFFF",
               alignItems: "center",
               justifyContent: "center",

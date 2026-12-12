@@ -415,7 +415,7 @@ function JobDetailScreen() {
                   justifyContent: "center",
                 }}
               >
-                <Wrench size={icon.control} strokeWidth={icon.stroke} color="#60A5FA" />
+                <Wrench size={icon.control} strokeWidth={icon.stroke} color={colors.secondary} />
               </View>
               <Text
                 style={{
@@ -459,14 +459,15 @@ function JobDetailScreen() {
             <Button
               title="Add service"
               size="md"
-              icon={<Wrench size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
+              variant="secondary"
+              icon={<Wrench size={icon.control} strokeWidth={icon.stroke} color={colors.onSecondaryContainer} />}
               onPress={() =>
                 router.push({
                   pathname: "/jobs/add-services",
                   params: { jobId: id, jobNumber: job.jobNumber },
                 })
               }
-              style={{ backgroundColor: "#2563EB", marginTop: 4 }}
+              style={{ marginTop: 4 }}
             />
           )}
         </Card>
@@ -618,8 +619,8 @@ function JobDetailScreen() {
             </View>
             {billing.totalDiscount > 0 ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
-                <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "700" }}>Approved Discount</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
+                <Text style={{ color: colors.warning, fontSize: 14, fontWeight: "700" }}>Approved Discount</Text>
+                <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 14 }}>
                   - {formatMoney(billing.totalDiscount)}
                 </Text>
               </View>

@@ -749,18 +749,18 @@ export default function CompleteModal() {
             alignItems: "center",
             justifyContent: "center",
             gap: space.sm,
-            backgroundColor: "#2563EB",
+            backgroundColor: colors.secondaryContainer,
             borderWidth: 1.5,
-            borderColor: "#3B82F6",
-            borderRadius: radius.md,
+            borderColor: "transparent",
+            borderRadius: radius.full,
             paddingVertical: space.md,
             paddingHorizontal: space.lg,
             minHeight: 54,
             marginBottom: layout.stack,
           }}
         >
-          <Plus size={icon.control} strokeWidth={2.6} color="#FFFFFF" />
-          <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>
+          <Plus size={icon.control} strokeWidth={2.6} color={colors.onSecondaryContainer} />
+          <Text style={{ color: colors.onSecondaryContainer, fontSize: 14, fontWeight: "800" }}>
             Add service from ERP
           </Text>
         </PressableScale>
@@ -1247,8 +1247,8 @@ export default function CompleteModal() {
           </View>
           {billingSummary.discountsTotal > 0 && (
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "600" }}>Approved Discount</Text>
-              <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 14 }}>
+              <Text style={{ color: colors.warning, fontSize: 14, fontWeight: "600" }}>Approved Discount</Text>
+              <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 14 }}>
                 - {formatMoney(billingSummary.discountsTotal)}
               </Text>
             </View>
@@ -1275,10 +1275,10 @@ export default function CompleteModal() {
                 borderRadius: radius.sm,
                 backgroundColor: "rgba(251, 191, 36, 0.12)",
                 borderWidth: 1,
-                borderColor: "#FBBF24",
+                borderColor: colors.warning,
               }}
             >
-              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
+              <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 14 }}>
                 Ask for discount
               </Text>
             </PressableScale>

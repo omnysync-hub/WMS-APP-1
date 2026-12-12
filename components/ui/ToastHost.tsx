@@ -41,12 +41,7 @@ export function ToastHost() {
 
   if (!visible && !message) return null;
 
-  const bg =
-    tone === "success"
-      ? "#065F46"
-      : tone === "error"
-        ? "#9F1239"
-        : colors.surfaceElevated;
+  const bg = colors.inverseSurface;
   const Icon =
     tone === "success" ? CheckCircle2 : tone === "error" ? AlertCircle : Info;
 
@@ -62,15 +57,12 @@ export function ToastHost() {
           opacity,
           transform: [{ translateY }, { scale }],
           backgroundColor: bg,
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
           paddingVertical: space.md,
           paddingHorizontal: space.lg,
           flexDirection: "row",
           alignItems: "center",
           gap: space.md,
-          borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.16)",
-          borderTopColor: "rgba(255,255,255,0.28)",
           ...depth.raised,
         }}
       >
@@ -79,16 +71,16 @@ export function ToastHost() {
             width: 36,
             height: 36,
             borderRadius: 18,
-            backgroundColor: "rgba(255,255,255,0.14)",
+            backgroundColor: tone === "error" ? colors.errorContainer : colors.primaryContainer,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon size={20} color="#fff" strokeWidth={2.4} />
+          <Icon size={20} color={tone === "error" ? colors.onErrorContainer : colors.onPrimaryContainer} strokeWidth={2.4} />
         </View>
         <Text
           maxFontSizeMultiplier={1.3}
-          style={{ color: "#fff", fontWeight: "700", fontSize: 15, lineHeight: 21, flex: 1 }}
+          style={{ color: colors.inverseOnSurface, fontWeight: "700", fontSize: 15, lineHeight: 21, flex: 1 }}
         >
           {message}
         </Text>

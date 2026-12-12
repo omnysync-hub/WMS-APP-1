@@ -4,7 +4,7 @@ import { colors, radius, space } from "@/constants/theme";
 const MAP: Record<string, string> = {
   Assigned: colors.high,
   Accepted: colors.primary,
-  InProgress: "#3B82F6",
+  InProgress: colors.secondary,
   Paused: colors.textDim,
   AwaitingFeedback: colors.high,
   CompletedPendingVerification: colors.success,

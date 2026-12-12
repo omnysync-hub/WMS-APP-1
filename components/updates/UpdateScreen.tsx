@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Image,
@@ -9,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { ActivityIndicator } from "react-native-paper";
 import { colors, radius, space, type, layout, depth } from "@/constants/theme";
 
 /**
@@ -80,7 +80,8 @@ export function UpdateScreen({
 
         {stage === "starting" ? (
           <ActivityIndicator
-            color={colors.focus}
+            animating
+            color={colors.primary}
             style={{ marginTop: space.xl }}
           />
         ) : (

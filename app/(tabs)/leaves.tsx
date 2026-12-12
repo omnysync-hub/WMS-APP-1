@@ -5,7 +5,7 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { LoadingCards } from "@/components/ui/Skeleton";
-import { PressableScale } from "@/components/ui/PressableScale";
+import { FAB } from "react-native-paper";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Plus } from "lucide-react-native";
@@ -95,26 +95,19 @@ export default function LeavesScreen() {
         )}
       </ScrollView>
 
-      <PressableScale
+      {/* Real M3 FAB (Paper): primaryContainer, 56dp, 16dp corners. */}
+      <FAB
+        icon={() => <Plus color={colors.onPrimaryContainer} size={26} strokeWidth={2.6} />}
         onPress={() => router.push("/leaves/apply")}
+        accessibilityLabel="Apply for leave"
         style={{
           position: "absolute",
           right: layout.screen,
           bottom: 28,
-          backgroundColor: colors.primary,
-          width: 60,
-          height: 60,
-          borderRadius: 30,
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: 1,
-          borderColor: colors.highlight,
-          ...depth.primary,
+          backgroundColor: colors.primaryContainer,
+          borderRadius: 16,
         }}
-        accessibilityLabel="Apply for leave"
-      >
-        <Plus color={colors.onPrimary} size={28} strokeWidth={2.6} />
-      </PressableScale>
+      />
     </View>
   );
 }

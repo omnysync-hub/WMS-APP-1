@@ -377,13 +377,13 @@ function DashboardScreen() {
 
           <PressableScale onPress={() => router.push("/(tabs)")} style={primaryLink}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
-              <Briefcase size={icon.row} color="#fff" strokeWidth={icon.stroke} />
+              <Briefcase size={icon.row} color={colors.onPrimary} strokeWidth={icon.stroke} />
               <View>
-                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>Open all jobs</Text>
-                <Text style={{ color: "#D1FAE5", fontSize: 13, marginTop: 2 }}>{summary.active.length} active jobs</Text>
+                <Text style={{ color: colors.onPrimary, fontWeight: "900", fontSize: 16 }}>Open all jobs</Text>
+                <Text style={{ color: colors.onPrimary, opacity: 0.8, fontSize: 13, marginTop: 2 }}>{summary.active.length} active jobs</Text>
               </View>
             </View>
-            <ChevronRight size={icon.row} color="#fff" strokeWidth={icon.stroke} />
+            <ChevronRight size={icon.row} color={colors.onPrimary} strokeWidth={icon.stroke} />
           </PressableScale>
         </>
       )}
@@ -396,6 +396,6 @@ const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.
 // carries marginBottom) — pulled up so banner + action read as one unit.
 const bannerAction = { marginTop: -space.sm, marginBottom: space.lg, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: space.lg };
 const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15, lineHeight: 20, textAlign: "center" as const, flexShrink: 1 };
-const primaryLink = { marginTop: space.xl, minHeight: 80, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
+const primaryLink = { marginTop: space.xl, minHeight: 80, gap: space.md, borderRadius: radius.xl, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
 
 export default withErrorBoundary(DashboardScreen, "the home screen");

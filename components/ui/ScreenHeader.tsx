@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { colors, layout, motion, radius, space, type } from "@/constants/theme";
 
 type Props = {
@@ -17,7 +17,8 @@ export function ScreenHeader({ title, subtitle, right }: Props) {
         opacity: 0,
         transform: [{ translateY: motion.entranceOffset }],
       })
-        .duration(motion.base)
+        .duration(motion.duration.medium2)
+        .easing(Easing.bezier(...motion.easing.emphasizedDecelerate))
         .reduceMotion(ReduceMotion.System)}
       style={{
         flexDirection: "row",
@@ -30,21 +31,24 @@ export function ScreenHeader({ title, subtitle, right }: Props) {
       <View style={{ flex: 1 }}>
         {/* Brand accent bar — every screen heading starts the same way. */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.md }}>
+          {/* Expressive shape pair: primary pill + tertiary dot. */}
           <View
             style={{
-              width: 36,
-              height: 4,
-              borderRadius: radius.full,
+              width: 44,
+              height: 8,
+              borderTopLeftRadius: radius.full,
+              borderBottomLeftRadius: radius.full,
+              borderTopRightRadius: 2,
+              borderBottomRightRadius: 2,
               backgroundColor: colors.primary,
             }}
           />
           <View
             style={{
-              width: 10,
-              height: 4,
+              width: 8,
+              height: 8,
               borderRadius: radius.full,
-              backgroundColor: colors.primary,
-              opacity: 0.35,
+              backgroundColor: colors.tertiary,
             }}
           />
         </View>

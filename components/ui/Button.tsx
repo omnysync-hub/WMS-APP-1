@@ -1,13 +1,7 @@
 import type { ReactNode } from "react";
-import {
-  ActivityIndicator,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type PressableProps,
-} from "react-native";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { colors, control, depth, space } from "@/constants/theme";
+import { StyleSheet, type GestureResponderEvent, type PressableProps } from "react-native";
+import { Button as PaperButton } from "react-native-paper";
+import { colors, control } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 
 type Props = Omit<PressableProps, "children"> & {
@@ -15,16 +9,15 @@ type Props = Omit<PressableProps, "children"> & {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   loading?: boolean;
   icon?: ReactNode;
-  /** Default lg — field technicians need big primary taps. */
   size?: "md" | "lg";
 };
 
 /**
- * The one button: 58/52dp tall (Fitts), instant press scale + colour
- * shift, a loading state that keeps its label (so the technician knows
- * WHAT is happening), and a disabled state that reads as unavailable
- * rather than merely faded. One primary per screen stands out;
- * secondary/ghost stay quiet (Von Restorff).
+ * Real Material 3 button (react-native-paper) in expressive dress:
+ * filled primary, tonal secondary, filled error, text ghost — full
+ * pill shape, M3 state layers + ripple from Paper, field heights
+ * (58/52dp) so technicians keep big targets. Same props/testIDs as
+ * the production button; only the component underneath changed.
  */
 export function Button({
   title,
@@ -36,72 +29,53 @@ export function Button({
   size = "lg",
   onPress,
   accessibilityLabel,
-  ...rest
+  testID,
 }: Props) {
   const isLg = size === "lg";
-  const unavailable = !!disabled && !loading;
-
-  const backgroundFor = (pressed: boolean) => {
-    if (unavailable) return colors.surfaceElevated;
-    if (variant === "primary") return pressed ? colors.primaryPressed : colors.primary;
-    if (variant === "danger") return pressed ? colors.dangerPressed : colors.danger;
-    if (variant === "secondary") return pressed ? colors.surfacePressed : colors.surfaceElevated;
-    return pressed ? colors.surfaceElevated : "transparent";
-  };
-
+  const mode =
+    variant === "primary" || variant === "danger"
+      ? "contained"
+      : variant === "secondary"
+        ? "contained-tonal"
+        : "text";
+  const flatStyle = StyleSheet.flatten(
+    typeof style === "function" ? style({ pressed: false } as never) : style,
+  );
   return (
-    <PressableScale
-      {...rest}
+    <PaperButton
+      mode={mode}
+      testID={testID}
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
-      disabled={disabled || loading}
+      disabled={!!disabled}
+      loading={!!loading}
+      icon={icon ? () => <>{icon}</> : undefined}
+      buttonColor={variant === "danger" ? colors.error : undefined}
+      textColor={
+        variant === "danger"
+          ? colors.onError
+          : variant === "ghost"
+            ? colors.primary
+            : undefined
+      }
       onPress={(event: GestureResponderEvent) => {
         if (disabled || loading) return;
         void haptic.press();
         onPress?.(event);
       }}
-      style={({ pressed }) => [
-        {
-          backgroundColor: backgroundFor(pressed),
-          // Crafted edge: filled buttons get a faint top highlight,
-          // outlined buttons a quiet hairline — same geometry either way.
-          borderColor:
-            variant === "ghost" || variant === "secondary"
-              ? colors.border
-              : unavailable
-                ? "transparent"
-                : colors.highlight,
-          borderWidth: 1,
-          // Primary action carries a soft emerald depth shadow (pressed
-          // state drops it, so the button feels physically pushed in).
-          ...(variant === "primary" && !unavailable && !pressed ? depth.primary : null),
-          paddingVertical: isLg ? 16 : 13,
-          paddingHorizontal: space.lg,
-          borderRadius: control.radius,
-          alignItems: "center",
-          justifyContent: "center",
-          flexDirection: "row",
-          gap: space.sm,
-          minHeight: isLg ? control.buttonLg : control.buttonMd,
-        },
-        typeof style === "function" ? style({ pressed } as never) : style,
-      ]}
+      style={[{ borderRadius: control.radius }, flatStyle]}
+      contentStyle={{
+        minHeight: isLg ? control.buttonLg : control.buttonMd,
+        paddingHorizontal: 16,
+      }}
+      labelStyle={{
+        fontSize: isLg ? 17 : 15,
+        lineHeight: isLg ? 23 : 21,
+        fontWeight: "700",
+        letterSpacing: 0.2,
+        marginVertical: 0,
+      }}
     >
-      {loading ? <ActivityIndicator color={colors.onPrimary} size="small" /> : icon ? <View>{icon}</View> : null}
-      <Text
-        maxFontSizeMultiplier={1.3}
-        style={{
-          color: unavailable ? colors.textDim : colors.onPrimary,
-          fontWeight: "800",
-          letterSpacing: 0.2,
-          fontSize: isLg ? 18 : 16,
-          lineHeight: isLg ? 24 : 22,
-          textAlign: "center",
-          flexShrink: 1,
-        }}
-      >
-        {title}
-      </Text>
-    </PressableScale>
+      {title}
+    </PaperButton>
   );
 }

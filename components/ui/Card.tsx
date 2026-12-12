@@ -1,29 +1,54 @@
-import type { ViewProps } from "react-native";
+import { StyleSheet, View, type ViewProps, type ViewStyle } from "react-native";
 import Animated, {
+  Easing,
   FadeInDown,
   LinearTransition,
   ReduceMotion,
 } from "react-native-reanimated";
-import { card, motion } from "@/constants/theme";
+import { Card as PaperCard } from "react-native-paper";
+import { layout, motion, radius, roles } from "@/constants/theme";
 
 type Props = ViewProps & {
-  /** Entrance delay in ms; pass false for boards that must not move. */
   entranceDelay?: number | false;
-  /** Animate height/position changes (expand/collapse groups). */
   layoutAnimation?: boolean;
 };
 
+const CONTENT_KEYS = [
+  "flexDirection",
+  "alignItems",
+  "justifyContent",
+  "gap",
+  "rowGap",
+  "columnGap",
+  "padding",
+  "paddingTop",
+  "paddingBottom",
+  "paddingLeft",
+  "paddingRight",
+  "paddingHorizontal",
+  "paddingVertical",
+] as const;
+
 /**
- * Shared board treatment (lit top edge + soft depth shadow from the
- * card token) with a subtle 8dp rise-and-fade spring entrance
- * (damping 26 / stiffness 210, reduce-motion honoured). Transform/opacity only,
- * so list boards stay smooth on the cheapest phones; stagger list
- * items by passing entranceDelay={index * motion.stagger} capped low.
+ * Real Material 3 filled card (react-native-paper): surfaceContainer
+ * fill, large 16dp corners, tonal elevation. Entrance uses M3
+ * emphasized-decelerate easing. Caller layout styles keep working:
+ * container keys (margin/flex/size) go to the card, content keys
+ * (row/gap/padding) go to the padded inner view.
  */
-export function Card({ style, entranceDelay = 0, layoutAnimation, ...rest }: Props) {
+export function Card({ style, entranceDelay = 0, layoutAnimation, children, ...rest }: Props) {
+  const [e0, e1, e2, e3] = motion.easing.emphasizedDecelerate;
+  const flat = (StyleSheet.flatten(style) ?? {}) as ViewStyle;
+  const containerStyle: ViewStyle = { ...flat };
+  const contentStyle: ViewStyle = { padding: layout.cardPadding };
+  for (const key of CONTENT_KEYS) {
+    if (flat[key] != null) {
+      (contentStyle as Record<string, unknown>)[key] = flat[key];
+      delete (containerStyle as Record<string, unknown>)[key];
+    }
+  }
   return (
     <Animated.View
-      {...rest}
       entering={
         entranceDelay === false
           ? undefined
@@ -31,19 +56,27 @@ export function Card({ style, entranceDelay = 0, layoutAnimation, ...rest }: Pro
               opacity: 0,
               transform: [{ translateY: motion.entranceOffset }],
             })
-              .springify()
-              .damping(motion.springEntrance.damping)
-              .stiffness(motion.springEntrance.stiffness)
-              .mass(motion.springEntrance.mass)
-              .delay(Math.min(entranceDelay, 175))
+              .duration(motion.duration.medium2)
+              .easing(Easing.bezier(e0, e1, e2, e3))
+              .delay(Math.min(entranceDelay, 200))
               .reduceMotion(ReduceMotion.System)
       }
       layout={
         layoutAnimation
-          ? LinearTransition.duration(motion.base).reduceMotion(ReduceMotion.System)
+          ? LinearTransition.duration(motion.duration.medium2).reduceMotion(ReduceMotion.System)
           : undefined
       }
-      style={[card, style]}
-    />
+    >
+      <PaperCard
+        {...rest}
+        mode="contained"
+        style={[
+          { backgroundColor: roles.surfaceContainer, borderRadius: radius.lg },
+          containerStyle,
+        ]}
+      >
+        <View style={contentStyle}>{children}</View>
+      </PaperCard>
+    </Animated.View>
   );
 }

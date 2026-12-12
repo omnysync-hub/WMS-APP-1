@@ -24,6 +24,24 @@ import { ensureDevSession } from "@/services/authService";
 import { resumeTechnicianLocationOnLaunch } from "@/services/technicianLocationGate";
 import { SKIP_LOGIN } from "@/constants/dev";
 import { colors, motion, type } from "@/constants/theme";
+import { PaperProvider } from "react-native-paper";
+import { paperTheme } from "@/constants/paperTheme";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, X } from "lucide-react-native";
+
+// Paper internal icons (chip check, field trailing, etc.) render
+// through Lucide so no extra icon font/native dep enters the copy.
+const PAPER_ICONS: Record<string, typeof Check> = {
+  check: Check,
+  close: X,
+  plus: Plus,
+  "chevron-down": ChevronDown,
+  "chevron-left": ChevronLeft,
+  "chevron-right": ChevronRight,
+};
+function PaperIcon({ name, color, size }: { name: string; color?: string; size?: number }) {
+  const Icon = PAPER_ICONS[name] ?? Check;
+  return <Icon color={color ?? colors.onSurface} size={size ?? 20} strokeWidth={2.4} />;
+}
 import { LocationEnforcementGate } from "@/components/location/LocationEnforcementGate";
 import { IncomingJobRingBanner } from "@/components/job/IncomingJobRingBanner";
 import { AppErrorBoundary } from "@/components/ui/AppErrorBoundary";
@@ -134,6 +152,7 @@ function Bootstrap({ children }: { children: ReactNode }) {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      <PaperProvider theme={paperTheme} settings={{ icon: (props) => <PaperIcon {...props} /> }}>
       <QueryClientProvider client={queryClient}>
         {/* OTA gate (2026-12-08): once per cold start, before Bootstrap
             mounts anything, a published update is applied behind the
@@ -164,7 +183,7 @@ export default function RootLayout() {
               // in from the right, sheets rise from the bottom, both in
               // the 220ms band so navigation feels instant, not theatrical.
               animation: "slide_from_right",
-              animationDuration: motion.base,
+              animationDuration: motion.duration.medium2,
               gestureEnabled: true,
               headerStyle: { backgroundColor: colors.background },
               headerTintColor: colors.text,
@@ -199,6 +218,7 @@ export default function RootLayout() {
         </Bootstrap>
         </UpdateGate>
       </QueryClientProvider>
+      </PaperProvider>
     </GestureHandlerRootView>
   );
 }

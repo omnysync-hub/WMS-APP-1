@@ -25,7 +25,7 @@ export function EmptyState({ title, message, icon: emptyIcon, actionTitle, onAct
         opacity: 0,
         transform: [{ translateY: motion.entranceOffset }],
       })
-        .duration(motion.base)
+.duration(motion.duration.medium2)
         .reduceMotion(ReduceMotion.System)}
       style={{
         marginTop: space.xxl,
@@ -38,12 +38,13 @@ export function EmptyState({ title, message, icon: emptyIcon, actionTitle, onAct
           top edge — a designed moment, not a bare icon. */}
       <View
         style={{
-          width: 80,
-          height: 80,
-          borderRadius: 40,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.borderSubtle,
+          width: 88,
+          height: 88,
+          borderTopLeftRadius: 44,
+          borderTopRightRadius: 44,
+          borderBottomRightRadius: 44,
+          borderBottomLeftRadius: 16,
+          backgroundColor: colors.primaryContainer,
           alignItems: "center",
           justifyContent: "center",
           marginBottom: space.lg,
@@ -51,18 +52,18 @@ export function EmptyState({ title, message, icon: emptyIcon, actionTitle, onAct
       >
         <View
           style={{
-            width: 62,
-            height: 62,
-            borderRadius: 31,
-            backgroundColor: colors.surfaceRaised,
-            borderWidth: 1,
-            borderColor: colors.borderSubtle,
-            borderTopColor: colors.highlight,
+            width: 64,
+            height: 64,
+            borderTopLeftRadius: 32,
+            borderTopRightRadius: 32,
+            borderBottomRightRadius: 32,
+            borderBottomLeftRadius: 12,
+            backgroundColor: colors.surfaceContainerHigh,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          {emptyIcon ?? <Inbox size={icon.empty} color={colors.textMuted} strokeWidth={1.8} />}
+          {emptyIcon ?? <Inbox size={icon.empty} color={colors.onPrimaryContainer} strokeWidth={1.8} />}
         </View>
       </View>
       <Text style={{ color: colors.text, textAlign: "center", ...type.title }}>{title}</Text>

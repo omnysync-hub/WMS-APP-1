@@ -1,46 +1,104 @@
-/** Workman Services brand tokens — mirrors ERP emerald/zinc palette */
-export const colors = {
-  primary: "#0D7A5F",
-  primaryPressed: "#0A644E",
-  primarySoft: "#0C2A22",
-  primaryMuted: "#0A5F49",
-  background: "#09090B",
-  surface: "#1E1E22",
-  /** Card/board fill — a step lighter than `surface` so boards read as
-   *  clear panels against the near-black background (client graphics
-   *  feedback 2026-12-11: boards/headings/fonts too weak/small). */
-  surfaceCard: "#1E1E22",
-  surfaceElevated: "#27272A",
-  /** Raised layer (sheets, menus, pressed boards) — one step above card. */
-  surfaceRaised: "#2C2C32",
-  /** 1px top-edge highlight that gives boards a crafted, lit-from-above feel. */
-  highlight: "rgba(255,255,255,0.07)",
-  /** Hairline for dividers inside boards (quieter than `border`). */
-  borderSubtle: "#34343B",
-  surfacePressed: "#303036",
-  input: "#17171B",
-  border: "#4B4B54",
-  /** Card/board outline — stronger than the hairline `border`. */
-  borderCard: "#4B4B54",
-  divider: "#34343B",
-  focus: "#34D399",
-  text: "#FAFAFA",
-  textMuted: "#B4B4BC",
-  textDim: "#9A9AA3",
-  onPrimary: "#FFFFFF",
-  urgent: "#E11D48",
-  high: "#F59E0B",
-  success: "#10B981",
-  successBg: "#0C2A22",
-  warning: "#FBBF24",
-  warningBg: "#3F2E12",
-  danger: "#F43F5E",
-  dangerPressed: "#BE123C",
-  dangerBg: "#3F1D24",
-  infoBg: "#1F2937",
+/**
+ * Material 3 Expressive design system (EXPERIMENT COPY — 2026-12-12).
+ *
+ * Built from Muhammad's three references: m3.material.io/components,
+ * asimawdah/material-expressive-skill, gdlbo/material-skill. Values
+ * follow the M3 spec (colour roles from an emerald seed, shape scale
+ * 4/8/12/16/28/full, type roles, emphasized motion, state layers);
+ * expressive treatment follows the skills' intensity budget — quiet
+ * routine surfaces, clear navigation/selection, expressive primary
+ * moments. Real components come from react-native-paper (MD3) themed
+ * by constants/paperTheme.ts; this file is the shared token source so
+ * every screen lifts together. Same screens/flows/words/testIDs.
+ */
+
+/** M3 dark colour roles generated around the Workman emerald seed. */
+export const roles = {
+  primary: "#5ED6A5",
+  onPrimary: "#06301F",
+  primaryContainer: "#0F5132",
+  onPrimaryContainer: "#A7F3D0",
+  secondary: "#B4CBC3",
+  onSecondary: "#1F332C",
+  secondaryContainer: "#38574D",
+  onSecondaryContainer: "#D7EAE3",
+  tertiary: "#B2D897",
+  onTertiary: "#233B11",
+  tertiaryContainer: "#476B2E",
+  onTertiaryContainer: "#DEF1D0",
+  error: "#F7ACA1",
+  onError: "#531309",
+  errorContainer: "#772E22",
+  onErrorContainer: "#FBD6D0",
+  surface: "#101412",
+  surfaceDim: "#101412",
+  surfaceBright: "#343D3A",
+  surfaceContainerLowest: "#090B0B",
+  surfaceContainerLow: "#171C1A",
+  surfaceContainer: "#1E2422",
+  surfaceContainerHigh: "#282F2D",
+  surfaceContainerHighest: "#323937",
+  onSurface: "#E2E9E6",
+  onSurfaceVariant: "#B0BFB9",
+  outline: "#83958E",
+  outlineVariant: "#424D48",
+  inverseSurface: "#DCE5E0",
+  inverseOnSurface: "#21312C",
+  inversePrimary: "#1F9369",
+  scrim: "#000000",
+  shadow: "#000000",
 } as const;
 
-/** Field-friendly spacing (multiples of 4). */
+/** M3 state-layer opacities (spec: hover .08, focus/pressed .12, dragged .16). */
+export const stateLayer = {
+  hover: 0.08,
+  focus: 0.1,
+  pressed: 0.1,
+  dragged: 0.16,
+  disabledContainer: 0.12,
+  disabledContent: 0.38,
+} as const;
+
+/**
+ * Legacy token names mapped onto M3 roles so all 56 themed files adopt
+ * the expressive scheme without per-screen edits.
+ */
+export const colors = {
+  ...roles,
+  primary: roles.primary,
+  primaryPressed: "#45C48F",
+  primarySoft: roles.primaryContainer,
+  primaryMuted: roles.inversePrimary,
+  background: roles.surface,
+  surface: roles.surfaceContainerLow,
+  surfaceCard: roles.surfaceContainer,
+  surfaceElevated: roles.surfaceContainerHigh,
+  surfaceRaised: roles.surfaceContainerHighest,
+  highlight: "rgba(255,255,255,0.08)",
+  borderSubtle: roles.outlineVariant,
+  surfacePressed: roles.surfaceContainerHighest,
+  input: roles.surfaceContainerLow,
+  border: roles.outline,
+  borderCard: roles.outlineVariant,
+  divider: roles.outlineVariant,
+  focus: roles.primary,
+  text: roles.onSurface,
+  textMuted: roles.onSurfaceVariant,
+  textDim: "#9FB0A4",
+  onPrimary: roles.onPrimary,
+  urgent: "#FF8FA3",
+  high: "#F2C879",
+  success: "#7BD88F",
+  successBg: "#17301F",
+  warning: "#F2C879",
+  warningBg: "#3A2C10",
+  danger: roles.error,
+  dangerPressed: "#FF9D94",
+  dangerBg: roles.errorContainer,
+  infoBg: "#1C2A33",
+} as const;
+
+/** 8dp grid with 4dp half-steps (M3 spacing guidance). */
 export const space = {
   xxs: 2,
   xs: 4,
@@ -52,12 +110,6 @@ export const space = {
   xxxl: 40,
 } as const;
 
-/**
- * One layout rhythm for every screen. Screens use `screen` horizontally,
- * sections are separated by `section`, cards/rows by `stack`, and tightly
- * related label/value pairs by `inline`. This is the Gestalt proximity
- * system: related things sit close, unrelated groups get clear air.
- */
 export const layout = {
   screen: 20,
   screenTop: 20,
@@ -70,108 +122,114 @@ export const layout = {
   headerGap: 24,
 } as const;
 
-/** Shared control geometry — Fitts's law sizes for gloved/outdoor use. */
+/**
+ * M3 component geometry, field-sized: buttons keep Fitts heights but
+ * take the expressive full (pill) shape; outlined fields take the
+ * medium 12dp corner; chips stay full with a 48dp target.
+ */
 export const control = {
   buttonLg: 58,
   buttonMd: 52,
-  input: 54,
+  input: 56,
   chip: 48,
   iconButton: 48,
-  radius: 16,
-  inputRadius: 14,
+  radius: 999,
+  inputRadius: 12,
   chipRadius: 999,
 } as const;
 
-/** One icon scale per role, so the same job never gets mixed sizes. */
 export const icon = {
   inline: 18,
   control: 20,
   row: 22,
-  tab: 25,
+  tab: 24,
   empty: 36,
   stroke: 2.2,
 } as const;
 
 /**
- * Motion tokens. Entrances ease out, exits ease in, and every duration
- * stays inside the 150–300ms band: long enough to read as intentional,
- * short enough to feel instant (Doherty threshold) on cheap phones.
- * Animations built from these tokens use opacity/transform only.
+ * M3 motion: emphasized easing for expressive moments, standard for
+ * routine utility; duration tokens from the spec (short 50-200,
+ * medium 250-400, long 450-600). Springs keep press feedback physical.
  */
 export const motion = {
   pressIn: 90,
   pressOut: 180,
-  /** Restrained spring for press release / selection — expensive means
-   *  no visible bounce: high damping, quick settle (~180ms). */
   springPress: { damping: 26, stiffness: 340, mass: 0.7 },
-  /** Entrance spring for boards/banners: soft landing, no overshoot theatre. */
-  springEntrance: { damping: 26, stiffness: 210, mass: 0.9 },
-  /** Small-element spring (check marks, tab pill, toast icon). */
-  springPop: { damping: 20, stiffness: 320, mass: 0.6 },
+  springEntrance: { damping: 24, stiffness: 200, mass: 0.9 },
+  springPop: { damping: 18, stiffness: 320, mass: 0.6 },
   fast: 160,
-  base: 220,
-  slow: 300,
-  entranceOffset: 8,
-  pressedScale: 0.985,
-  pressedOpacity: 0.94,
-  stagger: 35,
+  base: 300,
+  slow: 450,
+  entranceOffset: 12,
+  pressedScale: 0.97,
+  pressedOpacity: 0.92,
+  stagger: 40,
+  easing: {
+    emphasized: [0.2, 0, 0, 1] as const,
+    emphasizedDecelerate: [0.05, 0.7, 0.1, 1] as const,
+    emphasizedAccelerate: [0.3, 0, 0.8, 0.15] as const,
+    standard: [0.2, 0, 0, 1] as const,
+    standardDecelerate: [0, 0, 0, 1] as const,
+    standardAccelerate: [0.3, 0, 1, 1] as const,
+  },
+  duration: {
+    short1: 50,
+    short2: 100,
+    short3: 150,
+    short4: 200,
+    medium1: 250,
+    medium2: 300,
+    medium3: 350,
+    medium4: 400,
+    long1: 450,
+    long2: 500,
+    long3: 550,
+    long4: 600,
+  },
 } as const;
 
 /**
- * Shared type scale — ONE hierarchy for every screen (client graphics
- * feedback 2026-12-11). Screen titles use `hero`, section headings use
- * `title`/`heading`, card titles use `heading`, body copy never goes
- * below `bodySmall` (14), and the smallest text anywhere is `caption`
- * (12.5). Inline font sizes in screens follow the same steps:
- * 12.5 caption · 13 secondary · 14 body/label · 15–16 emphasis ·
- * 17–19 card titles/figures · 22+ headings.
+ * M3 type roles mapped to field sizes: display/headline for screen
+ * identity, title for cards, body for reading, label for controls.
+ * Nothing below 12.5sp; body stays >=14sp for outdoor reading.
  */
 export const type = {
-  hero: { fontSize: 30, fontWeight: "900" as const, lineHeight: 36, letterSpacing: -0.6 },
-  title: { fontSize: 23, fontWeight: "800" as const, lineHeight: 29, letterSpacing: -0.4 },
-  heading: { fontSize: 18, fontWeight: "800" as const, lineHeight: 24, letterSpacing: -0.2 },
+  hero: { fontSize: 34, fontWeight: "800" as const, lineHeight: 40, letterSpacing: -0.4 },
+  title: { fontSize: 24, fontWeight: "700" as const, lineHeight: 30, letterSpacing: -0.2 },
+  heading: { fontSize: 19, fontWeight: "700" as const, lineHeight: 25, letterSpacing: -0.1 },
   subtitle: { fontSize: 16, fontWeight: "500" as const, lineHeight: 23 },
-  body: { fontSize: 16, fontWeight: "500" as const, lineHeight: 24 },
-  bodySmall: { fontSize: 14, fontWeight: "500" as const, lineHeight: 20 },
-  label: { fontSize: 14, fontWeight: "700" as const, lineHeight: 19, letterSpacing: 0.15 },
-  caption: { fontSize: 12.5, fontWeight: "600" as const, lineHeight: 17 },
+  body: { fontSize: 16, fontWeight: "500" as const, lineHeight: 24, letterSpacing: 0.15 },
+  bodySmall: { fontSize: 14, fontWeight: "500" as const, lineHeight: 20, letterSpacing: 0.15 },
+  label: { fontSize: 14, fontWeight: "700" as const, lineHeight: 19, letterSpacing: 0.2 },
+  caption: { fontSize: 12.5, fontWeight: "600" as const, lineHeight: 17, letterSpacing: 0.3 },
   overline: {
     fontSize: 12.5,
     fontWeight: "800" as const,
     lineHeight: 17,
-    letterSpacing: 1.0,
+    letterSpacing: 1.1,
     textTransform: "uppercase" as const,
   },
 } as const;
 
+/** M3 shape scale: xs 4, sm 8, md 12, lg 16, xl 28, full. */
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 28,
   full: 999,
 } as const;
 
-/**
- * Board/card treatment shared by every panel: lighter fill, stronger
- * outline, generous padding. Style-only (no shadow/blur) so cheap
- * phones pay nothing for it.
- */
-/**
- * Depth system — three layers only, so every screen agrees:
- * background (near-black) → card (board) → raised (sheets/menus).
- * Shadows are soft, short and used sparingly (boards + primary action
- * + overlays); Android elevation stays ≤3 on boards so cheap GPUs
- * never pay for blur. The 1px top highlight is the "expensive" detail:
- * boards look lit, not flat.
- */
+/** Tonal elevation first; shadow only for real overlap. */
 export const depth = {
   card: {
     shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    elevation: 1,
   },
   raised: {
     shadowColor: "#000000",
@@ -181,32 +239,31 @@ export const depth = {
     elevation: 6,
   },
   primary: {
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 2,
   },
 } as const;
 
+/** M3 filled-card treatment: surfaceContainer, large 16dp corners. */
 export const card = {
-  backgroundColor: colors.surfaceCard,
+  backgroundColor: roles.surfaceContainer,
   borderRadius: radius.lg,
-  borderWidth: 1,
-  borderColor: colors.borderCard,
-  borderTopColor: colors.highlight,
+  borderWidth: 0,
+  borderColor: "transparent",
   padding: layout.cardPadding,
   ...depth.card,
 } as const;
 
-
-/** Shared text-field treatment; focus/error borders layer on top. */
+/** M3 outlined text-field base (Paper TextInput layers state on top). */
 export const input = {
-  backgroundColor: colors.input,
+  backgroundColor: "transparent",
   borderWidth: 1,
-  borderColor: colors.border,
+  borderColor: roles.outline,
   borderRadius: control.inputRadius,
-  color: colors.text,
+  color: roles.onSurface,
   fontSize: 16,
   lineHeight: 22,
   minHeight: control.input,
@@ -214,7 +271,6 @@ export const input = {
   paddingVertical: 14,
 } as const;
 
-/** Minimum comfortable tap target for technicians. */
 export const tapMin = 48;
 
 export const GEOFENCE_RADIUS_M = 150;

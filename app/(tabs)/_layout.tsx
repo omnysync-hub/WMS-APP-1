@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { useEffect, type ComponentType } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -47,19 +47,19 @@ function TabIcon({
     <Animated.View
       style={[
         {
-          width: 42,
-          height: 30,
+          // M3 navigation-bar active indicator: 56x32 pill in
+          // secondaryContainer (spec 64x32; 56 keeps 7 tabs fitting).
+          width: 48,
+          height: 32,
           borderRadius: radius.full,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: focused ? colors.primarySoft : "transparent",
-          borderWidth: 1,
-          borderColor: focused ? "rgba(52,211,153,0.28)" : "transparent",
+          backgroundColor: focused ? colors.secondaryContainer : "transparent",
         },
         animatedStyle,
       ]}
     >
-      <Icon color={color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
+      <Icon color={focused ? colors.onSecondaryContainer : color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
     </Animated.View>
   );
 }
@@ -109,23 +109,40 @@ export default function TabLayout() {
         freezeOnBlur: true,
         // Familiar tab motion: scenes shift/fade in 220ms (Jakob's law),
         // never a hard cut and never slow enough to feel like waiting.
-        animation: "shift",
+        animation: "fade",
         transitionSpec: {
           animation: "timing",
-          config: { duration: motion.base },
+          config: { duration: motion.duration.medium2 },
         },
-        tabBarActiveTintColor: colors.focus,
-        tabBarInactiveTintColor: colors.textDim,
+        tabBarActiveTintColor: colors.secondary,
+        tabBarInactiveTintColor: colors.onSurfaceVariant,
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.borderSubtle,
-          borderTopWidth: 1,
-          height: 68 + tabBarBottomPad,
+          backgroundColor: colors.surfaceContainer,
+          borderTopWidth: 0,
+          height: 72 + tabBarBottomPad,
           paddingBottom: tabBarBottomPad,
           paddingTop: 6,
           elevation: 8,
         },
-        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: "800", letterSpacing: -0.2 },
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: "700", letterSpacing: 0.2 },
+        tabBarLabel: ({ focused, color, children }) => (
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            maxFontSizeMultiplier={1.2}
+            style={{
+              color,
+              fontSize: 11,
+              lineHeight: 14,
+              fontWeight: focused ? "800" : "600",
+              letterSpacing: 0.2,
+              textAlign: "center",
+            }}
+          >
+            {children}
+          </Text>
+        ),
         tabBarAllowFontScaling: true,
         tabBarIconStyle: { marginBottom: 1 },
         tabBarItemStyle: { paddingHorizontal: 0 },

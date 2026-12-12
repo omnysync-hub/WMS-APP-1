@@ -61,7 +61,7 @@ export function PressableScale({
       value === 1
         ? withTiming(1, {
             duration: motion.pressIn,
-            easing: Easing.out(Easing.quad),
+            easing: Easing.bezier(...motion.easing.emphasized),
             reduceMotion: ReduceMotion.System,
           })
         : withSpring(0, { ...motion.springPress, reduceMotion: ReduceMotion.System });

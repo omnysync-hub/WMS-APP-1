@@ -74,15 +74,15 @@ function LineCard({
                 gap: 5,
                 backgroundColor: "rgba(251, 191, 36, 0.15)",
                 borderWidth: 1.5,
-                borderColor: "#FBBF24",
+                borderColor: colors.warning,
                 minHeight: tapMin,
                 paddingHorizontal: space.md,
                 paddingVertical: space.sm,
                 borderRadius: radius.sm,
               }}
             >
-              <Percent size={icon.inline} strokeWidth={icon.stroke} color="#FBBF24" />
-              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
+              <Percent size={icon.inline} strokeWidth={icon.stroke} color={colors.warning} />
+              <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 14 }}>
                 Get discount
               </Text>
             </PressableScale>

@@ -840,7 +840,7 @@ function AttendanceScreen() {
                   width: 10,
                   height: 10,
                   borderRadius: 5,
-                  backgroundColor: isCheckedIn ? "#22C55E" : latestTodayPunch ? "#F59E0B" : "#94A3B8",
+                  backgroundColor: isCheckedIn ? colors.success : latestTodayPunch ? colors.warning : "#94A3B8",
                 }}
               />
               <Text
@@ -849,7 +849,7 @@ function AttendanceScreen() {
                   lineHeight: 22,
                   flex: 1,
                   fontWeight: "800",
-                  color: isCheckedIn ? "#22C55E" : latestTodayPunch ? "#F59E0B" : colors.text,
+                  color: isCheckedIn ? colors.success : latestTodayPunch ? colors.warning : colors.text,
                 }}
               >
                 {isCheckedIn
@@ -993,12 +993,10 @@ function AttendanceScreen() {
             <Button
               testID="attendance-checkout"
               title="Check Out (Clock Out)"
+              variant="danger"
               loading={mutation.isPending && targetPunchType === "CHECK_OUT"}
               onPress={() => void openCameraFlow("CHECK_OUT")}
-              style={{
-                minHeight: 60,
-                backgroundColor: "#DC2626",
-              }}
+              style={{ minHeight: 60 }}
             />
           ) : isLatestCheckOut ? (
             /* Checked Out State: the day's pair is complete — no further

@@ -183,8 +183,8 @@ export default function DiscountModal() {
             </View>
             {(job.discountAmount ?? 0) > 0 ? (
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-                <Text style={{ color: "#FBBF24" }}>Approved discount</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "700" }}>- {formatMoney(Number(job.discountAmount))}</Text>
+                <Text style={{ color: colors.warning }}>Approved discount</Text>
+                <Text style={{ color: colors.warning, fontWeight: "700" }}>- {formatMoney(Number(job.discountAmount))}</Text>
               </View>
             ) : null}
             {taxAmount > 0 ? (
@@ -215,7 +215,7 @@ export default function DiscountModal() {
                     <Text
                       style={{
                         fontWeight: "800",
-                        color: r.status === "approved" ? colors.success : r.status === "rejected" ? colors.danger : "#FBBF24",
+                        color: r.status === "approved" ? colors.success : r.status === "rejected" ? colors.danger : colors.warning,
                       }}
                     >
                       {r.status === "pending" ? "Waiting for office" : r.status === "approved" ? "Approved" : r.status === "rejected" ? "Declined" : r.status}
