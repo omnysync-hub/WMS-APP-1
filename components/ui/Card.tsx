@@ -31,7 +31,7 @@ const CONTENT_KEYS = [
 
 /**
  * Real Material 3 filled card (react-native-paper): surfaceContainer
- * fill, large 16dp corners, tonal elevation. Entrance uses M3
+ * fill, 12dp corners (M3 card spec), tonal elevation. Entrance uses M3
  * emphasized-decelerate easing. Caller layout styles keep working:
  * container keys (margin/flex/size) go to the card, content keys
  * (row/gap/padding) go to the padded inner view.
@@ -71,7 +71,7 @@ export function Card({ style, entranceDelay = 0, layoutAnimation, children, ...r
         {...rest}
         mode="contained"
         style={[
-          { backgroundColor: roles.surfaceContainer, borderRadius: radius.lg },
+          { backgroundColor: roles.surfaceContainer, borderRadius: radius.md },
           containerStyle,
         ]}
       >

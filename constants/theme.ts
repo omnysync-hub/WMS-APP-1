@@ -135,7 +135,7 @@ export const control = {
   iconButton: 48,
   radius: 999,
   inputRadius: 12,
-  chipRadius: 999,
+  chipRadius: 8,
 } as const;
 
 export const icon = {
@@ -250,7 +250,7 @@ export const depth = {
 /** M3 filled-card treatment: surfaceContainer, large 16dp corners. */
 export const card = {
   backgroundColor: roles.surfaceContainer,
-  borderRadius: radius.lg,
+  borderRadius: radius.md,
   borderWidth: 0,
   borderColor: "transparent",
   padding: layout.cardPadding,
