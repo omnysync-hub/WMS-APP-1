@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { Badge } from "@/components/ui/reusables/badge";
 import { colors, radius, space } from "@/constants/theme";
 
 const MAP: Record<string, string> = {
@@ -45,7 +46,7 @@ const FRIENDLY: Record<string, string> = {
 };
 
 /**
- * Status pill: dot + label, one geometry everywhere. The dot keeps the
+ * Status pill on Reusables Badge: dot + label, one geometry everywhere. The dot keeps the
  * state readable at a glance outdoors; the label keeps it unambiguous.
  */
 export function StatusBadge({
@@ -61,32 +62,16 @@ export function StatusBadge({
   const bg = typeof raw === "string" ? raw : colors.surfaceElevated;
   const text = friendly ? FRIENDLY[label] ?? String(label ?? "") : String(label ?? "");
   return (
-    <View
+    <Badge
+      variant="outline"
       accessibilityLabel={`Status: ${text || "unknown"}`}
-      style={{
-        backgroundColor: `${bg}24`,
-        borderColor: `${bg}59`,
-        borderWidth: 1,
-        paddingHorizontal: space.md,
-        paddingVertical: 6,
-        minHeight: 30,
-        borderRadius: radius.full,
-        alignSelf: "flex-start",
-        maxWidth: "100%",
-        flexShrink: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-      }}
+      className="min-h-[30px] max-w-full shrink px-3 py-1.5"
+      style={{ backgroundColor: `${bg}24`, borderColor: `${bg}59` }}
     >
       <View
         style={{
-          width: 7,
-          height: 7,
-          borderRadius: 4,
-          backgroundColor: bg,
-          borderWidth: 1.5,
-          borderColor: `${bg}40`,
+          width: 7, height: 7, borderRadius: 4,
+          backgroundColor: bg, borderWidth: 1.5, borderColor: `${bg}40`,
         }}
       />
       <Text
@@ -95,6 +80,6 @@ export function StatusBadge({
       >
         {text || "—"}
       </Text>
-    </View>
+    </Badge>
   );
 }

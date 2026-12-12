@@ -14,6 +14,7 @@ import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
+import { BrandBackdrop } from "@/components/ui/BrandBackdrop";
 import { loginWithPassword } from "@/services/authService";
 import { registerForPushNotifications } from "@/services/pushNotificationService";
 import { hydrateEnrollmentEmbedding } from "@/services/face/enrollmentService";
@@ -243,11 +244,12 @@ export default function LoginScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
+        <BrandBackdrop height={420} />
         <View style={{ alignItems: "center", marginBottom: space.xl }}>
           <View
             style={{
-              width: 104,
-              height: 104,
+              width: 116,
+              height: 116,
               borderTopLeftRadius: 52,
               borderTopRightRadius: 52,
               borderBottomRightRadius: 52,
@@ -259,13 +261,19 @@ export default function LoginScreen() {
               marginBottom: space.lg,
               ...depth.raised,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.2)",
+              borderColor: "rgba(140,255,205,0.55)",
+              shadowColor: colors.primary,
+              shadowOpacity: 0.65,
+              shadowRadius: 26,
+              shadowOffset: { width: 0, height: 10 },
+              elevation: 10,
             }}
           >
             <Image
               source={require("@/assets/workman-logo.png")}
               style={{ width: "100%", height: "100%", resizeMode: "contain" }}
             />
+            <View className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full border-2 border-background bg-accent" />
           </View>
           <Text
             style={{
@@ -306,6 +314,10 @@ export default function LoginScreen() {
           ) : null}
         </View>
 
+        <View
+          className="border border-brand-bright/25 bg-card/90 p-5 shadow-2xl shadow-primary/20"
+          style={{ borderTopLeftRadius: 30, borderTopRightRadius: 30, borderBottomRightRadius: 30, borderBottomLeftRadius: 12 }}
+        >
         {errorKind === "deactivated" && (
           <InlineBanner title="Access disabled" detail={errorMessage ?? undefined} tone="error" />
         )}
@@ -386,6 +398,7 @@ export default function LoginScreen() {
             style={{ marginTop: space.md }}
           />
         )}
+        </View>
 
         {__DEV__ ? (
           <PressableScale

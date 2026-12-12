@@ -5,7 +5,7 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { LoadingCards } from "@/components/ui/Skeleton";
-import { FAB } from "react-native-paper";
+import { Button as ReusablesButton } from "@/components/ui/reusables/button";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Plus } from "lucide-react-native";
@@ -95,19 +95,18 @@ export default function LeavesScreen() {
         )}
       </ScrollView>
 
-      {/* Real M3 FAB (Paper): primaryContainer, 56dp, 16dp corners. */}
-      <FAB
-        icon={() => <Plus color={colors.onPrimaryContainer} size={26} strokeWidth={2.6} />}
+      {/* Real Reusables Button as glowing FAB. */}
+      <ReusablesButton
+        variant="default"
+        size="icon"
         onPress={() => router.push("/leaves/apply")}
         accessibilityLabel="Apply for leave"
-        style={{
-          position: "absolute",
-          right: layout.screen,
-          bottom: 28,
-          backgroundColor: colors.primaryContainer,
-          borderRadius: 16,
-        }}
-      />
+        accessibilityRole="button"
+        className="absolute h-16 w-16 rounded-[22px] shadow-2xl shadow-primary/60 active:scale-90"
+        style={{ right: layout.screen, bottom: 28 }}
+      >
+        <Plus color={colors.onPrimary} size={28} strokeWidth={2.8} />
+      </ReusablesButton>
     </View>
   );
 }

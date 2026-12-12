@@ -1,55 +1,26 @@
 import type { ReactNode } from "react";
-import { Chip as PaperChip } from "react-native-paper";
-import { colors, control, space } from "@/constants/theme";
+import { Check } from "lucide-react-native";
+import { Toggle } from "@/components/ui/reusables/toggle";
+import { Text } from "@/components/ui/reusables/text";
+import { colors } from "@/constants/theme";
 
-/**
- * Real Material 3 filter chip (react-native-paper): secondaryContainer
- * selected fill with check mark (never colour-only), outline when
- * unselected, full shape, 48dp field target. Same props as production.
- */
-export function Chip({
-  label,
-  selected,
-  onPress,
-  icon: chipIcon,
-  disabled,
-  accessibilityLabel,
-}: {
-  label: string;
-  selected?: boolean;
-  onPress: () => void;
-  icon?: ReactNode;
-  disabled?: boolean;
-  accessibilityLabel?: string;
+/** Filter chip on the Reusables Toggle primitive (@rn-primitives):
+ *  selected = glowing emerald pill + check (never colour-only),
+ *  springy press, 48dp target. */
+export function Chip({ label, selected, onPress, icon: chipIcon, disabled, accessibilityLabel }: {
+  label: string; selected?: boolean; onPress: () => void; icon?: ReactNode; disabled?: boolean; accessibilityLabel?: string;
 }) {
   return (
-    <PaperChip
-      mode="outlined"
-      selected={!!selected}
-      showSelectedCheck
+    <Toggle
+      pressed={!!selected}
+      onPressedChange={() => onPress()}
       disabled={disabled}
-      onPress={onPress}
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole="button"
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
-      icon={chipIcon && !selected ? () => <>{chipIcon}</> : undefined}
-      style={{
-        minHeight: control.chip,
-        borderRadius: control.chipRadius,
-        backgroundColor: selected ? colors.secondaryContainer : "transparent",
-        borderColor: selected ? "transparent" : colors.outline,
-        justifyContent: "center",
-      }}
-      textStyle={{
-        color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant,
-        fontSize: 14,
-        lineHeight: 19,
-        fontWeight: selected ? "700" : "600",
-        letterSpacing: 0.2,
-        marginVertical: 0,
-        paddingHorizontal: space.xs,
-      }}
     >
-      {label}
-    </PaperChip>
+      {selected ? <Check size={16} color={colors.onPrimary} strokeWidth={3} /> : chipIcon}
+      <Text>{label}</Text>
+    </Toggle>
   );
 }

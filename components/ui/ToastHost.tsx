@@ -1,90 +1,41 @@
-import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { useEffect } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown, FadeOutUp, ReduceMotion } from "react-native-reanimated";
 import { CheckCircle2, AlertCircle, Info } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useToastStore } from "@/store/toastStore";
-import { colors, depth, layout, motion, radius, space } from "@/constants/theme";
+import { colors, layout, space } from "@/constants/theme";
 import { haptic } from "@/lib/haptics";
 
-/**
- * Success/error feedback toast: slides + fades in over 180ms, out over
- * 160ms (ease-in exit), native driver only. Icon + words, never colour
- * alone, and announced to screen readers.
- */
+/** Sonner-style toast (Reusables language): floating obsidian card,
+ *  lit emerald hairline + accent bar, spring drop-in, icon + words. */
 export function ToastHost() {
   const { visible, message, tone } = useToastStore();
   const insets = useSafeAreaInsets();
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(-14)).current;
-  const scale = useRef(new Animated.Value(0.98)).current;
-
   useEffect(() => {
-    if (visible) {
-      if (tone === "success") void haptic.success();
-      else if (tone === "error") void haptic.error();
-      else void haptic.tap();
-      // Restrained spring entrance (tension 140 / friction 16 ≈ the
-      // shared springPop feel): settles fast, never bounces past.
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 1, duration: motion.fast, useNativeDriver: true }),
-        Animated.spring(translateY, { toValue: 0, tension: 140, friction: 16, useNativeDriver: true }),
-        Animated.spring(scale, { toValue: 1, tension: 140, friction: 16, useNativeDriver: true }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(opacity, { toValue: 0, duration: motion.fast, useNativeDriver: true }),
-        Animated.timing(translateY, { toValue: -14, duration: motion.fast, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 0.98, duration: motion.fast, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, tone, opacity, translateY, scale]);
-
-  if (!visible && !message) return null;
-
-  const bg = colors.inverseSurface;
-  const Icon =
-    tone === "success" ? CheckCircle2 : tone === "error" ? AlertCircle : Info;
-
+    if (!visible) return;
+    if (tone === "success") void haptic.success();
+    else if (tone === "error") void haptic.error();
+    else void haptic.tap();
+  }, [visible, tone]);
+  const Icon = tone === "success" ? CheckCircle2 : tone === "error" ? AlertCircle : Info;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 9999 }]}>
-      <Animated.View
-        accessibilityLiveRegion="polite"
-        style={{
-          position: "absolute",
-          top: insets.top + space.md,
-          left: layout.screen,
-          right: layout.screen,
-          opacity,
-          transform: [{ translateY }, { scale }],
-          backgroundColor: bg,
-          borderRadius: radius.md,
-          paddingVertical: space.md,
-          paddingHorizontal: space.lg,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.md,
-          ...depth.raised,
-        }}
-      >
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            backgroundColor: tone === "error" ? colors.errorContainer : colors.primaryContainer,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+      {visible && message ? (
+        <Animated.View
+          entering={FadeInDown.springify().damping(17).stiffness(240).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOutUp.duration(180).reduceMotion(ReduceMotion.System)}
+          accessibilityLiveRegion="polite"
+          className="absolute flex-row items-center gap-3 overflow-hidden rounded-[22px] border border-brand-bright/30 bg-popover px-4 py-3 shadow-2xl shadow-primary/30"
+          style={{ top: insets.top + space.md, left: layout.screen, right: layout.screen }}
         >
-          <Icon size={20} color={tone === "error" ? colors.onErrorContainer : colors.onPrimaryContainer} strokeWidth={2.4} />
-        </View>
-        <Text
-          maxFontSizeMultiplier={1.3}
-          style={{ color: colors.inverseOnSurface, fontWeight: "700", fontSize: 15, lineHeight: 21, flex: 1 }}
-        >
-          {message}
-        </Text>
-      </Animated.View>
+          <View className={`absolute bottom-0 left-0 top-0 w-1 ${tone === "error" ? "bg-destructive" : "bg-primary"}`} />
+          <View className={`h-[38px] w-[38px] items-center justify-center rounded-full ${tone === "error" ? "bg-destructive/20" : "bg-secondary"}`}>
+            <Icon size={20} color={tone === "error" ? colors.error : colors.primary} strokeWidth={2.4} />
+          </View>
+          <Text className="flex-1 text-[15px] font-extrabold leading-[21px] text-foreground">{message}</Text>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

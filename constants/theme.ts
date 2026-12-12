@@ -7,44 +7,44 @@
  * 4/8/12/16/28/full, type roles, emphasized motion, state layers);
  * expressive treatment follows the skills' intensity budget — quiet
  * routine surfaces, clear navigation/selection, expressive primary
- * moments. Real components come from react-native-paper (MD3) themed
- * by constants/paperTheme.ts; this file is the shared token source so
+ * moments. Real components come from React Native
+ * Reusables themed by tailwind.config.js; this file is the shared token source so
  * every screen lifts together. Same screens/flows/words/testIDs.
  */
 
 /** M3 dark colour roles generated around the Workman emerald seed. */
 export const roles = {
-  primary: "#5ED6A5",
-  onPrimary: "#06301F",
-  primaryContainer: "#0F5132",
-  onPrimaryContainer: "#A7F3D0",
-  secondary: "#B4CBC3",
-  onSecondary: "#1F332C",
-  secondaryContainer: "#38574D",
-  onSecondaryContainer: "#D7EAE3",
-  tertiary: "#B2D897",
-  onTertiary: "#233B11",
-  tertiaryContainer: "#476B2E",
-  onTertiaryContainer: "#DEF1D0",
+  primary: "#2EE6A8",
+  onPrimary: "#032117",
+  primaryContainer: "#0B5C3B",
+  onPrimaryContainer: "#B9F5DC",
+  secondary: "#A9D8C6",
+  onSecondary: "#0B2A20",
+  secondaryContainer: "#14532D",
+  onSecondaryContainer: "#D9FBEA",
+  tertiary: "#C6F16D",
+  onTertiary: "#243B08",
+  tertiaryContainer: "#3F6212",
+  onTertiaryContainer: "#ECFCCB",
   error: "#F7ACA1",
   onError: "#531309",
   errorContainer: "#772E22",
   onErrorContainer: "#FBD6D0",
-  surface: "#101412",
-  surfaceDim: "#101412",
-  surfaceBright: "#343D3A",
-  surfaceContainerLowest: "#090B0B",
-  surfaceContainerLow: "#171C1A",
-  surfaceContainer: "#1E2422",
-  surfaceContainerHigh: "#282F2D",
-  surfaceContainerHighest: "#323937",
-  onSurface: "#E2E9E6",
-  onSurfaceVariant: "#B0BFB9",
-  outline: "#83958E",
-  outlineVariant: "#424D48",
-  inverseSurface: "#DCE5E0",
-  inverseOnSurface: "#21312C",
-  inversePrimary: "#1F9369",
+  surface: "#06120C",
+  surfaceDim: "#06120C",
+  surfaceBright: "#1E3A2C",
+  surfaceContainerLowest: "#030906",
+  surfaceContainerLow: "#0A1B12",
+  surfaceContainer: "#0E2417",
+  surfaceContainerHigh: "#14301F",
+  surfaceContainerHighest: "#1B3D29",
+  onSurface: "#EDFFF5",
+  onSurfaceVariant: "#A7C4B5",
+  outline: "#5F8A74",
+  outlineVariant: "#234434",
+  inverseSurface: "#E6FFF2",
+  inverseOnSurface: "#0A2418",
+  inversePrimary: "#10B981",
   scrim: "#000000",
   shadow: "#000000",
 } as const;
@@ -66,7 +66,7 @@ export const stateLayer = {
 export const colors = {
   ...roles,
   primary: roles.primary,
-  primaryPressed: "#45C48F",
+  primaryPressed: "#17C98D",
   primarySoft: roles.primaryContainer,
   primaryMuted: roles.inversePrimary,
   background: roles.surface,
@@ -84,7 +84,7 @@ export const colors = {
   focus: roles.primary,
   text: roles.onSurface,
   textMuted: roles.onSurfaceVariant,
-  textDim: "#9FB0A4",
+  textDim: "#8FB3A1",
   onPrimary: roles.onPrimary,
   urgent: "#FF8FA3",
   high: "#F2C879",
@@ -128,14 +128,14 @@ export const layout = {
  * medium 12dp corner; chips stay full with a 48dp target.
  */
 export const control = {
-  buttonLg: 58,
+  buttonLg: 62,
   buttonMd: 52,
   input: 56,
   chip: 48,
   iconButton: 48,
   radius: 999,
-  inputRadius: 12,
-  chipRadius: 8,
+  inputRadius: 18,
+  chipRadius: 999,
 } as const;
 
 export const icon = {
@@ -195,7 +195,7 @@ export const motion = {
  * Nothing below 12.5sp; body stays >=14sp for outdoor reading.
  */
 export const type = {
-  hero: { fontSize: 34, fontWeight: "800" as const, lineHeight: 40, letterSpacing: -0.4 },
+  hero: { fontSize: 37, fontWeight: "800" as const, lineHeight: 42, letterSpacing: -0.8 },
   title: { fontSize: 24, fontWeight: "700" as const, lineHeight: 30, letterSpacing: -0.2 },
   heading: { fontSize: 19, fontWeight: "700" as const, lineHeight: 25, letterSpacing: -0.1 },
   subtitle: { fontSize: 16, fontWeight: "500" as const, lineHeight: 23 },
@@ -250,9 +250,9 @@ export const depth = {
 /** M3 filled-card treatment: surfaceContainer, large 16dp corners. */
 export const card = {
   backgroundColor: roles.surfaceContainer,
-  borderRadius: radius.md,
-  borderWidth: 0,
-  borderColor: "transparent",
+  borderRadius: 22,
+  borderWidth: 1,
+  borderColor: "rgba(46,230,168,0.16)",
   padding: layout.cardPadding,
   ...depth.card,
 } as const;
@@ -274,3 +274,13 @@ export const input = {
 export const tapMin = 48;
 
 export const GEOFENCE_RADIUS_M = 150;
+
+/** Reusables showcase brand stops (gradient / glow identity moments). */
+export const brand = {
+  gradient: ["#2EE6A8", "#10B981", "#0B5C3B"] as const,
+  gradientSoft: ["rgba(46,230,168,0.28)", "rgba(16,185,129,0.08)", "rgba(6,18,12,0)"] as const,
+  lime: "#C6F16D",
+  glow: "rgba(46,230,168,0.45)",
+  glass: "rgba(20,48,31,0.72)",
+  glassBorder: "rgba(140,255,205,0.22)",
+} as const;

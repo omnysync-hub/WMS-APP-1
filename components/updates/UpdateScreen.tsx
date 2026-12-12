@@ -8,7 +8,8 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator } from "react-native-paper";
+import { ActivityIndicator } from "react-native";
+import { Progress } from "@/components/ui/reusables/progress";
 import { colors, radius, space, type, layout, depth } from "@/constants/theme";
 
 /**
@@ -79,11 +80,10 @@ export function UpdateScreen({
         <Text style={styles.appName}>Workman Field Companion</Text>
 
         {stage === "starting" ? (
-          <ActivityIndicator
-            animating
-            color={colors.primary}
-            style={{ marginTop: space.xl }}
-          />
+          <View style={{ marginTop: space.xl, alignItems: "center", gap: space.lg }}>
+            <ActivityIndicator size="large" color={colors.primary} />
+<Progress value={62} className="h-1.5 w-[232px]" />
+          </View>
         ) : (
           <>
             <Text style={styles.status}>

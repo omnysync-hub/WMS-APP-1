@@ -44,7 +44,11 @@ export function InlineBanner({ title, detail, tone = "info" }: Props) {
       accessibilityLiveRegion="polite"
       style={{
         backgroundColor: t.bg,
-        borderRadius: radius.xl,
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: `${t.border}55`,
+        borderLeftWidth: 5,
+        borderLeftColor: t.border,
         padding: layout.rowPadding,
         marginBottom: layout.stack,
         flexDirection: "row",
