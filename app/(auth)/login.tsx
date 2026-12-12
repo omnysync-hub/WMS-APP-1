@@ -14,6 +14,7 @@ import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
+import { BrandBackdrop } from "@/components/ui/BrandBackdrop";
 import { loginWithPassword } from "@/services/authService";
 import { registerForPushNotifications } from "@/services/pushNotificationService";
 import { hydrateEnrollmentEmbedding } from "@/services/face/enrollmentService";
@@ -243,11 +244,12 @@ export default function LoginScreen() {
         }}
         keyboardShouldPersistTaps="handled"
       >
+        <BrandBackdrop height={420} />
         <View style={{ alignItems: "center", marginBottom: space.xl }}>
           <View
             style={{
-              width: 104,
-              height: 104,
+              width: 116,
+              height: 116,
               borderTopLeftRadius: 52,
               borderTopRightRadius: 52,
               borderBottomRightRadius: 52,
@@ -259,7 +261,12 @@ export default function LoginScreen() {
               marginBottom: space.lg,
               ...depth.raised,
               borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.2)",
+              borderColor: "rgba(140,255,205,0.55)",
+              shadowColor: colors.primary,
+              shadowOpacity: 0.65,
+              shadowRadius: 26,
+              shadowOffset: { width: 0, height: 10 },
+              elevation: 10,
             }}
           >
             <Image

@@ -5,7 +5,7 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { LoadingCards } from "@/components/ui/Skeleton";
-import { FAB } from "react-native-paper";
+import { Button as TamaguiButton } from "tamagui";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Plus } from "lucide-react-native";
@@ -95,18 +95,25 @@ export default function LeavesScreen() {
         )}
       </ScrollView>
 
-      {/* Real M3 FAB (Paper): primaryContainer, 56dp, 16dp corners. */}
-      <FAB
-        icon={() => <Plus color={colors.onPrimaryContainer} size={26} strokeWidth={2.6} />}
+      {/* Real Tamagui Button as glowing FAB. */}
+      <TamaguiButton
+        transition="bouncy"
+        scale="1 press:0.9"
         onPress={() => router.push("/leaves/apply")}
         accessibilityLabel="Apply for leave"
-        style={{
-          position: "absolute",
-          right: layout.screen,
-          bottom: 28,
-          backgroundColor: colors.primaryContainer,
-          borderRadius: 16,
-        }}
+        accessibilityRole="button"
+        position="absolute"
+        r={layout.screen}
+        b={28}
+        width={64}
+        height={64}
+        rounded={22}
+        bg={colors.primary}
+        shadowColor={colors.primary}
+        shadowOpacity={0.6}
+        shadowRadius={18}
+        shadowOffset={{ width: 0, height: 8 }}
+                icon={<Plus color={colors.onPrimary} size={28} strokeWidth={2.8} />}
       />
     </View>
   );

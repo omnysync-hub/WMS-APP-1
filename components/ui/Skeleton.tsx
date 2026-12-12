@@ -38,7 +38,13 @@ export function SkeletonBlock({
     return () => cancelAnimation(opacity);
   }, [opacity]);
 
+  const sweep = useSharedValue(-1);
+  useEffect(() => {
+    sweep.value = withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.System }), -1, false, undefined, ReduceMotion.System);
+    return () => cancelAnimation(sweep);
+  }, [sweep]);
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const shimmerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: sweep.value * 260 }], opacity: 0.35 }));
 
   return (
     <Animated.View
@@ -55,8 +61,11 @@ export function SkeletonBlock({
         },
         style,
         animatedStyle,
+        { overflow: "hidden" },
       ]}
-    />
+    >
+      <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, width: 90, backgroundColor: "rgba(140,255,205,0.22)", transform: [{ skewX: "-18deg" }] }, shimmerStyle]} />
+    </Animated.View>
   );
 }
 

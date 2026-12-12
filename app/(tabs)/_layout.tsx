@@ -40,7 +40,7 @@ function TabIcon({
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: 0.55 + progress.value * 0.45,
-    transform: [{ scale: 0.94 + progress.value * 0.06 }],
+    transform: [{ scale: 0.88 + progress.value * 0.12 }, { translateY: (1 - progress.value) * 2 }],
   }));
 
   return (
@@ -49,17 +49,24 @@ function TabIcon({
         {
           // M3 navigation-bar active indicator: 56x32 pill in
           // secondaryContainer (spec 64x32; 56 keeps 7 tabs fitting).
-          width: 48,
-          height: 32,
+          width: 52,
+          height: 34,
           borderRadius: radius.full,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: focused ? colors.secondaryContainer : "transparent",
+          backgroundColor: focused ? colors.primary : "transparent",
+          borderWidth: focused ? 1 : 0,
+          borderColor: "rgba(198,241,109,0.65)",
+          shadowColor: colors.primary,
+          shadowOpacity: focused ? 0.65 : 0,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: focused ? 6 : 0,
         },
         animatedStyle,
       ]}
     >
-      <Icon color={focused ? colors.onSecondaryContainer : color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
+      <Icon color={focused ? colors.onPrimary : color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
     </Animated.View>
   );
 }
@@ -114,11 +121,12 @@ export default function TabLayout() {
           animation: "timing",
           config: { duration: motion.duration.medium2 },
         },
-        tabBarActiveTintColor: colors.secondary,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
         tabBarStyle: {
-          backgroundColor: colors.surfaceContainer,
-          borderTopWidth: 0,
+          backgroundColor: "rgba(10,27,18,0.94)",
+          borderTopWidth: 1,
+          borderTopColor: "rgba(140,255,205,0.22)",
           height: 72 + tabBarBottomPad,
           paddingBottom: tabBarBottomPad,
           paddingTop: 6,
