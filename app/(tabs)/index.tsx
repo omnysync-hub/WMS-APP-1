@@ -248,7 +248,7 @@ function JobsScreen() {
             style={{
               width: tapMin,
               height: tapMin,
-              borderRadius: radius.md,
+              borderRadius: 16,
               borderWidth: 2,
               borderColor: selectedIds.includes(item.id) ? colors.primary : colors.border,
               backgroundColor: selectedIds.includes(item.id) ? colors.primary : "transparent",
@@ -294,10 +294,10 @@ function JobsScreen() {
               router.push("/(tabs)/requests");
             }}
             style={{
-              backgroundColor: unread > 0 ? colors.urgent : colors.surface,
+              backgroundColor: unread > 0 ? colors.urgent : "rgba(2,32,24,0.55)",
               borderWidth: 1,
-              borderColor: unread > 0 ? colors.urgent : colors.border,
-              borderRadius: radius.md,
+              borderColor: unread > 0 ? colors.urgent : "rgba(110,231,183,0.45)",
+              borderRadius: 16,
               paddingHorizontal: space.md,
               minHeight: tapMin,
               flexDirection: "row",
@@ -305,10 +305,10 @@ function JobsScreen() {
               gap: 6,
             }}
           >
-            <Bell size={icon.control} strokeWidth={icon.stroke} color={unread > 0 ? "#fff" : colors.primary} />
+            <Bell size={icon.control} strokeWidth={icon.stroke} color={unread > 0 ? "#fff" : "#6EE7B7"} />
             <Text
               style={{
-                color: unread > 0 ? "#fff" : colors.text,
+                color: "#fff",
                 fontWeight: "800",
                 fontSize: 14,
               }}

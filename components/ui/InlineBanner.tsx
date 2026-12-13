@@ -46,7 +46,8 @@ export function InlineBanner({ title, detail, tone = "info" }: Props) {
         backgroundColor: t.bg,
         borderColor: `${t.border}66`,
         borderWidth: 1,
-        borderRadius: radius.lg,
+        borderRadius: 20,
+        overflow: "hidden",
         padding: layout.rowPadding,
         marginBottom: layout.stack,
         flexDirection: "row",
@@ -54,6 +55,31 @@ export function InlineBanner({ title, detail, tone = "info" }: Props) {
         alignItems: "center",
       }}
     >
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          width: 130,
+          height: 130,
+          borderRadius: 65,
+          right: -55,
+          top: -75,
+          backgroundColor: t.border,
+          opacity: 0.14,
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 14,
+          bottom: 14,
+          width: 4,
+          borderRadius: radius.full,
+          backgroundColor: t.border,
+        }}
+      />
       <View
         style={{
           width: 38,
