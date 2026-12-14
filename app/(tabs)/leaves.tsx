@@ -76,8 +76,12 @@ export default function LeavesScreen() {
             </View>
 
             <SectionHeader title="Requests" />
+            {/* QA D2: no duplicate full-width "Apply for leave" button
+                in the empty state — the floating + (which the message
+                names) sat on top of it. The + is always visible; the
+                button also fell below the fold under the hero banner. */}
             {requests.length === 0 ? (
-              <EmptyState icon={<CalendarDays size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No leave requests yet" message="Tap the + button to apply for leave." actionTitle="Apply for leave" onAction={() => router.push("/leaves/apply")} />
+              <EmptyState icon={<CalendarDays size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No leave requests yet" message="Tap the + button to apply for leave." />
             ) : (
               requests.map((r) => (
                 <LeaveRequestCard
@@ -95,11 +99,6 @@ export default function LeavesScreen() {
         )}
       </ScrollView>
 
-      {/* QA D2: when the empty state is showing, its full-width
-          "Apply for leave" button is the one clear action — the
-          floating + sat on top of it. The + returns once requests
-          exist (and while loading / on error, when no button shows). */}
-      {query.isLoading || query.isError || requests.length > 0 ? (
       <PressableScale
         onPress={() => router.push("/leaves/apply")}
         style={{
@@ -120,7 +119,6 @@ export default function LeavesScreen() {
       >
         <Plus color={colors.onPrimary} size={28} strokeWidth={2.6} />
       </PressableScale>
-      ) : null}
     </View>
   );
 }
