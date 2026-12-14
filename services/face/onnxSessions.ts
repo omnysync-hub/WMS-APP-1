@@ -4,7 +4,7 @@
  *
  * Requires a Dev Client / release APK rebuilt with the onnxruntime-react-native native module.
  */
-import { NativeModules } from "react-native";
+import { NativeModules, TurboModuleRegistry } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { FACE_THRESHOLDS } from "@/services/face/thresholds";
 import { l2Normalize } from "@/services/face/math";
@@ -41,9 +41,25 @@ export const APP_DOWNLOAD_URL =
  * photos are taken, so an incompatible install fails fast with the
  * plain message above instead of after 12 shots.
  */
+/**
+ * Resolve the ONNX native module through every registry RN exposes.
+ * Build 15 shipped the package compiled-in but unregistered (fixed by
+ * plugins/withOnnxruntimePackage), so this returned undefined there;
+ * checking both registries keeps the preflight honest on bridgeless
+ * builds where legacy modules surface via the TurboModule interop.
+ */
+function onnxNativeModule(): unknown {
+  if (NativeModules.Onnxruntime) return NativeModules.Onnxruntime;
+  try {
+    return TurboModuleRegistry.get("Onnxruntime") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function isFaceNativeAvailable(): boolean {
   if (mockEnabled()) return true;
-  return Boolean(NativeModules.Onnxruntime);
+  return Boolean(onnxNativeModule());
 }
 
 /**
@@ -88,7 +104,7 @@ function loadOrt(): OrtNs {
 
   // Native module must be in the APK (config plugin + rebuild). Checking first
   // avoids a hard crash from binding.ts calling null.install().
-  if (!NativeModules.Onnxruntime) {
+  if (!onnxNativeModule()) {
     console.warn("[face] ONNX native module missing from this install");
     throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
   }

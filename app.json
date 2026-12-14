@@ -3,7 +3,7 @@
     "name": "Workman Field Companion",
     "slug": "workman-field-companion",
     "owner": "muhammadmurtaazaas-team",
-    "version": "1.0.13",
+    "version": "1.0.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -62,6 +62,7 @@
       "expo-dev-client",
       "expo-task-manager",
       "onnxruntime-react-native",
+      "./plugins/withOnnxruntimePackage",
       [
         "expo-audio",
         {
