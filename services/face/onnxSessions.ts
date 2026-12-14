@@ -30,7 +30,7 @@ export class ModelsMissingError extends Error {
  * detail stays in console/log only.
  */
 export const FACE_UNAVAILABLE_MESSAGE =
-  "Face setup isn't available in this app version. Please install the latest app and try again.";
+  "Face check isn't available in this app version. Please install the latest app and try again.";
 
 export const APP_DOWNLOAD_URL =
   "https://softwareworkmanservices.com.pk/download/workman-mobile.apk";
@@ -74,7 +74,11 @@ export function plainFaceError(e: unknown, fallback: string): string {
     return FACE_UNAVAILABLE_MESSAGE;
   }
   const msg = e instanceof Error ? e.message : "";
-  if (/onnx|native module|inferencesession|models?:fetch|rebuild|metro/i.test(msg)) {
+  if (
+    /onnx|native module|inferencesession|models?:fetch|rebuild|metro|embedding|vector|512|missing employee|filesystem|jpeg|undefined|null|network request failed|timeout of \d|status code \d/i.test(
+      msg
+    )
+  ) {
     console.warn("[face] technical error hidden from user:", msg);
     return FACE_UNAVAILABLE_MESSAGE;
   }
@@ -169,7 +173,14 @@ export async function ensureFaceSessions() {
     })().catch((e) => {
       // Allow a later retry instead of caching a failed creation forever.
       sessionsPromise = null;
-      throw e;
+      // Any session-creation failure means face cannot run on this
+      // install right now (missing module, missing/corrupt model,
+      // native load error). Classify it as unavailable so screens show
+      // the plain banner + password/download escape BEFORE photos,
+      // instead of looping the technician through capture-and-fail.
+      if (e instanceof ModelsMissingError) throw e;
+      console.warn("[face] session creation failed:", e);
+      throw new ModelsMissingError(FACE_UNAVAILABLE_MESSAGE);
     });
   }
   await sessionsPromise;

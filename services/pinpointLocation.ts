@@ -47,11 +47,21 @@ export async function getPinpointFix(
   };
 
   try {
-    const first = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.BestForNavigation,
-    });
-    consider(first);
-    if (accuracyOf(first) <= target) return first;
+    // Hard timeout on the first fix too: getCurrentPositionAsync can hang
+    // indefinitely indoors/with GPS off, and the budget below only started
+    // after it resolved — a punch could spin forever with no way out.
+    const first = await Promise.race([
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.BestForNavigation,
+      }),
+      new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), Math.max(500, deadline - Date.now()))
+      ),
+    ]);
+    if (first) {
+      consider(first);
+      if (accuracyOf(first) <= target) return first;
+    }
   } catch {
     /* fall through to the watch — it may still deliver a fix */
   }

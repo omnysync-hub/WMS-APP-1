@@ -176,8 +176,9 @@ function AttendanceScreen() {
     // plain "install the latest app" banner — never swallowed into a
     // late failure after the photo is taken.
     void warmFaceModels().catch((e: unknown) => {
-      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
-      else console.warn("[face] warm-up failed:", e);
+      // Any warm-up failure = face cannot run here; say so up front.
+      console.warn("[face] warm-up failed:", e);
+      setFaceUnavailable(true);
     });
     if (employee?.id) {
       void hydrateEnrollmentEmbedding(employee.id)
@@ -218,11 +219,23 @@ function AttendanceScreen() {
   }, [history.data]);
 
   const latestTodayPunch = todayLogs[0] ?? null;
+  // On-shift is classified from the LATEST punch overall, not today-only:
+  // a 23:50 check-in is still an open shift after midnight, and the screen
+  // must offer Check Out (and keep tracking) instead of flipping to
+  // "Off Duty" at 00:00.
+  const latestPunchOverall = useMemo(() => {
+    if (!history.data?.length) return null;
+    return [...history.data].sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    )[0];
+  }, [history.data]);
   // Hardening A6: one shared classification (attendanceService) — the
   // copy-pasted versions here called .toLowerCase() on unguarded fields.
   const isLatestCheckOut = Boolean(latestTodayPunch && isCheckOutLog(latestTodayPunch));
 
-  const isCheckedIn = Boolean(latestTodayPunch && !isLatestCheckOut);
+  const isCheckedIn = Boolean(
+    latestPunchOverall && !isCheckOutLog(latestPunchOverall)
+  );
 
   const firstTodayCheckIn = useMemo(() => {
     const checkIns = todayLogs.filter((l) => !isCheckOutLog(l));
@@ -365,17 +378,81 @@ function AttendanceScreen() {
       }
     },
     onError: (e: Error) => {
-      setLastResultBanner({
-        kind: "error",
-        title: targetPunchType === "CHECK_OUT" ? "Check-out failed" : "Check-in failed",
-        detail: plainFaceError(e, "Please try again."),
-      });
+      // Ambiguous failure (timeout after the server recorded the punch):
+      // check whether it landed before inviting a retry — otherwise the
+      // retry is rejected as a duplicate and location tracking stays in
+      // the wrong state (never starts on check-in; keeps running
+      // off-shift on check-out).
+      const pType = targetPunchType;
+      void (async () => {
+        if (employee?.id) {
+          try {
+            const logs = await fetchAttendance(employee.id);
+            qc.setQueryData(["attendance", employee.id], logs);
+            const latest = [...logs].sort(
+              (a, b) =>
+                new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+            )[0];
+            const landed =
+              latest &&
+              Date.now() - new Date(latest.timestamp).getTime() < 15 * 60 * 1000 &&
+              (pType === "CHECK_OUT") === isCheckOutLog(latest);
+            if (landed) {
+              resetMatchAttempts();
+              void applyShiftState(employee.id, pType === "CHECK_IN");
+              setShowBackupVerification(false);
+              setBackupPassword("");
+              setLastResultBanner({
+                kind: "ok",
+                title:
+                  pType === "CHECK_OUT"
+                    ? "Clocked out successfully"
+                    : "You're checked in",
+                detail: "Your punch was recorded — the connection dropped while confirming it.",
+              });
+              return;
+            }
+          } catch {
+            /* fall through to the plain error below */
+          }
+        }
+        setLastResultBanner({
+          kind: "error",
+          title: pType === "CHECK_OUT" ? "Check-out failed" : "Check-in failed",
+          detail: plainFaceError(e, "Please try again."),
+        });
+      })();
     },
   });
 
+  const openFlowInFlightRef = useRef(false);
+
   async function openCameraFlow(pType: "CHECK_IN" | "CHECK_OUT" = "CHECK_IN") {
+    // Double-tap guard: this flow awaits hydration/zone fetches; parallel
+    // runs spawn duplicate alerts and camera opens.
+    if (openFlowInFlightRef.current) return;
+    openFlowInFlightRef.current = true;
+    try {
+      await openCameraFlowInner(pType);
+    } finally {
+      openFlowInFlightRef.current = false;
+    }
+  }
+
+  async function openCameraFlowInner(pType: "CHECK_IN" | "CHECK_OUT" = "CHECK_IN") {
     setTargetPunchType(pType);
     setLastResultBanner(null);
+    // Never punch against unknown state: if today's history failed to
+    // load, the screen may be showing the wrong duty state.
+    if (history.isError) {
+      setLastResultBanner({
+        kind: "error",
+        title: "Couldn't load your attendance",
+        detail: "Check your internet, pull down to refresh, then try again.",
+      });
+      void history.refetch();
+      return;
+    }
     // Preflight before anything else: no face module in this install
     // means no camera, no photo, no late failure — plain message +
     // download button (banner below) instead.
@@ -386,16 +463,35 @@ function AttendanceScreen() {
     // Second warm-up trigger: covers landing on this screen before the mount
     // effect's warm-up finished — blink + 550ms hold time hides the rest.
     void warmFaceModels().catch((e: unknown) => {
-      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
-      else console.warn("[face] warm-up failed:", e);
+      console.warn("[face] warm-up failed:", e);
+      setFaceUnavailable(true);
     });
     if (!coords) {
+      // Try a fresh fix first, then distinguish permission-denied from
+      // GPS-off/no-fix — each needs a different action, and neither may
+      // dead-end: password punch stays reachable below.
+      await refreshLocation();
+      const perm = await Location.getForegroundPermissionsAsync().catch(
+        () => null
+      );
+      if (perm && perm.status !== "granted") {
+        Alert.alert(
+          "Location permission needed",
+          "Attendance needs your location. Allow location for this app in Settings, or use your work password below.",
+          [
+            { text: "Use work password", onPress: () => usePasswordInstead() },
+            { text: "Open Settings", onPress: () => void Linking.openSettings() },
+            { text: "Cancel", style: "cancel" },
+          ]
+        );
+        return;
+      }
       setLastResultBanner({
         kind: "error",
         title: "Location needed",
-        detail: `Turn on GPS, then try ${pType === "CHECK_OUT" ? "Check out" : "Check in"} again.`,
+        detail: `Turn on GPS and wait a few seconds, then try ${pType === "CHECK_OUT" ? "Check out" : "Check in"} again — or use your work password below.`,
       });
-      await refreshLocation();
+      setShowBackupVerification(true);
       return;
     }
 
@@ -789,6 +885,14 @@ function AttendanceScreen() {
         />
       )}
 
+      {history.isError && (
+        <InlineBanner
+          title="Couldn't load your attendance"
+          detail="Your duty status below may be out of date. Check your internet and pull down to refresh before punching."
+          tone="error"
+        />
+      )}
+
       {faceUnavailable && (
         <>
           <InlineBanner
@@ -798,10 +902,17 @@ function AttendanceScreen() {
           />
           <Button
             title="Download the latest app"
-            onPress={() => void Linking.openURL(APP_DOWNLOAD_URL)}
+            onPress={() =>
+              void Linking.openURL(APP_DOWNLOAD_URL).catch(() =>
+                Alert.alert(
+                  "Couldn't open the download",
+                  "Please ask the office for the latest app link."
+                )
+              )
+            }
             style={{ marginBottom: space.sm }}
           />
-          {!showBackupVerification && (
+          {!showBackupVerification && !(isLatestCheckOut && !isCheckedIn) && (
             <Button
               title="Use work password instead"
               variant="secondary"

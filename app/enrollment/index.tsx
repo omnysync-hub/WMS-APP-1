@@ -60,8 +60,8 @@ export default function EnrollmentScreen() {
 
   useEffect(() => {
     void warmFaceModels().catch((e: unknown) => {
-      if (e instanceof ModelsMissingError) setFaceUnavailable(true);
-      else console.warn("[face] warm-up failed:", e);
+      console.warn("[face] warm-up failed:", e);
+      setFaceUnavailable(true);
     });
   }, []);
 
@@ -213,6 +213,12 @@ export default function EnrollmentScreen() {
           detail="Your face is already enrolled. Re-registration is locked. To scan new face photos, an administrator must unlock face re-registration for your account in the software."
           tone="warn"
         />
+      ) : status.isError ? (
+        <InlineBanner
+          title="Couldn't check your face setup"
+          detail="Check your internet and reopen this screen — starting photos now could waste the effort if your face is already registered."
+          tone="error"
+        />
       ) : status.data?.faceEnrolled && status.data?.allowFaceReenrollment ? (
         <InlineBanner
           title="Re-Registration Unlocked"
@@ -325,7 +331,7 @@ export default function EnrollmentScreen() {
           <Button
             title={busy ? busyLabel : status.data?.faceEnrolled ? "Re-register face photos" : "Start photos"}
             loading={busy || submit.isPending}
-            disabled={busy || submit.isPending || faceUnavailable}
+            disabled={busy || submit.isPending || faceUnavailable || status.isError || status.isLoading}
             onPress={() => {
               setShots([]);
               setPendingEmbedding(null);
