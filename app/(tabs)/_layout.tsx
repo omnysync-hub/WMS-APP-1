@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import { useEffect, type ComponentType } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -61,6 +61,36 @@ function TabIcon({
     >
       <Icon color={color} size={icon.tab} strokeWidth={focused ? 2.6 : 2.1} />
     </Animated.View>
+  );
+}
+
+/**
+ * Tab label that always fits its seventh of the bar: full word kept
+ * ("Attendance", never "Attenda…"), shrinking only as far as the
+ * phone's width forces (QA D1 2026-12-14). Other labels render at the
+ * shared 11sp; the longest auto-shrinks instead of ellipsising, on
+ * 1080px and smaller phones alike.
+ */
+function TabLabel({ label, color }: { label: string; color: string }) {
+  return (
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.65}
+      maxFontSizeMultiplier={1.15}
+      style={{
+        fontSize: 11,
+        lineHeight: 14,
+        fontWeight: "800",
+        letterSpacing: -0.2,
+        color,
+        textAlign: "center",
+        alignSelf: "stretch",
+        paddingHorizontal: 1,
+      }}
+    >
+      {label}
+    </Text>
   );
 }
 
@@ -125,7 +155,9 @@ export default function TabLayout() {
           paddingTop: 6,
           elevation: 8,
         },
-        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: "800", letterSpacing: -0.2 },
+        tabBarLabel: ({ color, children }) => (
+          <TabLabel label={String(children)} color={String(color)} />
+        ),
         tabBarAllowFontScaling: true,
         tabBarIconStyle: { marginBottom: 1 },
         tabBarItemStyle: { paddingHorizontal: 0 },

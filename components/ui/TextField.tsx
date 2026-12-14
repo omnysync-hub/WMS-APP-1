@@ -99,7 +99,7 @@ export function TextField({
           editable={editable}
           accessibilityLabel={accessibilityLabel ?? label}
           accessibilityState={{ disabled: !editable }}
-          placeholderTextColor={placeholderTextColor ?? colors.textDim}
+          placeholderTextColor={placeholderTextColor ?? colors.placeholder}
           selectionColor={colors.focus}
           cursorColor={colors.focus}
           maxFontSizeMultiplier={1.35}

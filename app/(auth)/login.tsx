@@ -334,7 +334,7 @@ export default function LoginScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="username, phone, or email"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.placeholder}
           editable={!lockedOut}
           error={errorKind === "credentials" ? "Check the username and password, then try again." : undefined}
           accessibilityLabel="Username"
@@ -358,7 +358,7 @@ export default function LoginScreen() {
           secureTextEntry
           autoCapitalize="none"
           placeholder="Password from admin or HR"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.placeholder}
           editable={!lockedOut}
           accessibilityLabel="Password"
           style={inputStyle}

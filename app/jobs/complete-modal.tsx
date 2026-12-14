@@ -591,7 +591,8 @@ export default function CompleteModal() {
       router.back();
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
+      // One message only (QA D5): the modal must be acknowledged;
+      // a toast with the same text behind it was duplicate feedback.
       Alert.alert("Couldn't finish", e.message);
     },
   });
@@ -906,7 +907,7 @@ export default function CompleteModal() {
                         onChangeText={setRateChangeRate}
                         keyboardType="decimal-pad"
                         placeholder="0"
-                        placeholderTextColor={colors.textDim}
+                        placeholderTextColor={colors.placeholder}
                         style={[field, { minHeight: 54 }]}
                         error={rateChangeError || undefined}
                       />
@@ -914,7 +915,7 @@ export default function CompleteModal() {
                         value={rateChangeNote}
                         onChangeText={setRateChangeNote}
                         placeholder="Why should the rate change? (required)"
-                        placeholderTextColor={colors.textDim}
+                        placeholderTextColor={colors.placeholder}
                         style={[field, { minHeight: 52 }]}
                       />
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
@@ -1175,8 +1176,8 @@ export default function CompleteModal() {
           <TextField
             value={unusedReason}
             onChangeText={setUnusedReason}
-            placeholder="Returned to store / not needed"
-            placeholderTextColor={colors.textDim}
+            placeholder="e.g. Returned to store / not needed"
+            placeholderTextColor={colors.placeholder}
             style={field}
           />
         </View>
@@ -1362,7 +1363,7 @@ export default function CompleteModal() {
               onChangeText={setPaymentAmount}
               keyboardType="decimal-pad"
               placeholder="0"
-              placeholderTextColor={colors.textDim}
+              placeholderTextColor={colors.placeholder}
               style={[field, { fontSize: 20, fontWeight: "800", backgroundColor: colors.surface }]}
             />
           </View>
@@ -1426,7 +1427,7 @@ export default function CompleteModal() {
         onChangeText={setRemarks}
         multiline
         style={[field, { minHeight: 88, textAlignVertical: "top" }]}
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         placeholder="Short note for the office"
       />
 
@@ -1534,7 +1535,7 @@ export default function CompleteModal() {
               value={serviceSearch}
               onChangeText={setServiceSearch}
               placeholder="Search labor / service..."
-              placeholderTextColor={colors.textDim}
+              placeholderTextColor={colors.placeholder}
               style={{ flex: 1, color: colors.text, fontSize: 15 }}
             />
             {serviceSearch.length > 0 && (

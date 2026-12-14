@@ -77,6 +77,12 @@ function AttendanceScreen() {
     accuracy: number | null;
     mocked: boolean;
   } | null>(null);
+  // QA D3: the site card must not say "Finding your location…"
+  // forever (no GPS fix / permission denied / emulator). After a
+  // short wait it settles into a clear "not found yet" state that
+  // points at GPS + the work-password path.
+  const [locationUnavailable, setLocationUnavailable] = useState(false);
+  const [locationWaitKey, setLocationWaitKey] = useState(0);
   const [showCamera, setShowCamera] = useState(false);
   const [targetPunchType, setTargetPunchType] = useState<"CHECK_IN" | "CHECK_OUT">("CHECK_IN");
   const [sessionZones, setSessionZones] = useState<GeofenceZone[] | null>(null);
@@ -142,11 +148,15 @@ function AttendanceScreen() {
     // permission or GPS rejection must not escape as unhandled.
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return;
+      if (status !== "granted") {
+        setLocationUnavailable(true);
+        return;
+      }
       // Pinpoint capture (was Balanced): the zone preview and any fallback
       // punch fix should be the best the phone can produce.
       const loc = await getPinpointFix({ timeoutMs: 3000 });
       if (!loc) return;
+      setLocationUnavailable(false);
       setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
       setCoordsMeta(fixWireFields(loc));
     } catch {
@@ -163,6 +173,17 @@ function AttendanceScreen() {
     },
     [sessionZones, employee?.id]
   );
+
+  // D3 timeout: no fix within 12s of waiting -> clear end state.
+  // A later fix (or pull-to-refresh) clears it again.
+  useEffect(() => {
+    if (coords) {
+      setLocationUnavailable(false);
+      return;
+    }
+    const timer = setTimeout(() => setLocationUnavailable(true), 12000);
+    return () => clearTimeout(timer);
+  }, [coords, locationWaitKey]);
 
   useEffect(() => {
     void refreshLocation();
@@ -829,6 +850,8 @@ function AttendanceScreen() {
         <RefreshControl
           refreshing={history.isRefetching || enrollmentStatus.isRefetching}
           onRefresh={() => {
+            setLocationUnavailable(false);
+            setLocationWaitKey((k) => k + 1);
             void refreshLocation();
             void history.refetch();
             void enrollmentStatus.refetch();
@@ -1024,11 +1047,18 @@ function AttendanceScreen() {
           (sessionZones?.length === 0
             ? "No assigned site"
             : sessionZones
-              ? "No active zones"
+              ? "Location not checked yet"
               : "Loading sites…")
         }
         distanceM={nearest?.distanceM ?? null}
         radiusM={nearest?.zone.radiusMeters}
+        state={
+          sessionZones?.length === 0
+            ? "no-zones"
+            : locationUnavailable && !coords
+              ? "unavailable"
+              : "finding"
+        }
       />
 
       {showCamera ? (
@@ -1060,7 +1090,7 @@ function AttendanceScreen() {
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="Work password"
-            placeholderTextColor={colors.textDim}
+            placeholderTextColor={colors.placeholder}
             accessibilityLabel="Work password for backup verification"
             style={{ marginBottom: space.md, fontSize: 17 }}
           />
@@ -1210,7 +1240,7 @@ function AttendanceScreen() {
                 value={correctionReason}
                 onChangeText={setCorrectionReason}
                 placeholder="e.g. I checked in at the site but the punch was recorded late"
-                placeholderTextColor={colors.textDim}
+                placeholderTextColor={colors.placeholder}
                 multiline
                 maxLength={300}
                 accessibilityLabel="Reason for the correction request"

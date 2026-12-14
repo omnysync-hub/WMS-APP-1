@@ -95,6 +95,11 @@ export default function LeavesScreen() {
         )}
       </ScrollView>
 
+      {/* QA D2: when the empty state is showing, its full-width
+          "Apply for leave" button is the one clear action — the
+          floating + sat on top of it. The + returns once requests
+          exist (and while loading / on error, when no button shows). */}
+      {query.isLoading || query.isError || requests.length > 0 ? (
       <PressableScale
         onPress={() => router.push("/leaves/apply")}
         style={{
@@ -115,6 +120,7 @@ export default function LeavesScreen() {
       >
         <Plus color={colors.onPrimary} size={28} strokeWidth={2.6} />
       </PressableScale>
+      ) : null}
     </View>
   );
 }

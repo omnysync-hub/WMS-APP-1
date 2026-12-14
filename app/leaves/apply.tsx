@@ -100,7 +100,7 @@ export default function ApplyLeaveScreen() {
         onChangeText={(value) => setStartDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
         keyboardType="numbers-and-punctuation"
         placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         style={field}
       />
 
@@ -112,7 +112,7 @@ export default function ApplyLeaveScreen() {
         onChangeText={(value) => setEndDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
         keyboardType="numbers-and-punctuation"
         placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         style={field}
         valid={!!dateRange}
       />
@@ -129,7 +129,7 @@ export default function ApplyLeaveScreen() {
         onChangeText={setReason}
         multiline
         placeholder="Why do you need leave?"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         style={[field, { minHeight: 90, textAlignVertical: "top" }]}
       />
 

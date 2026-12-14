@@ -251,7 +251,8 @@ export default function NewExpenseScreen() {
       router.back();
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
+      // One message only (QA D5): the modal must be acknowledged;
+      // a toast with the same text behind it was duplicate feedback.
       Alert.alert("Couldn't save", e.message);
     },
   });
@@ -484,8 +485,8 @@ export default function NewExpenseScreen() {
             value={row.amount}
             onChangeText={(t) => updateRow(row.key, { amount: t })}
             keyboardType="decimal-pad"
-            placeholder="1200"
-            placeholderTextColor={colors.textDim}
+            placeholder="e.g. 1200"
+            placeholderTextColor={colors.placeholder}
             style={field}
           />
 
@@ -504,8 +505,8 @@ export default function NewExpenseScreen() {
             value={row.note}
             onChangeText={(t) => updateRow(row.key, { note: t })}
             maxLength={180}
-            placeholder={row.category === "Food" ? "Lunch during site visit" : row.category === "Fuel" ? "Fuel for job travel" : "What was this expense for?"}
-            placeholderTextColor={colors.textDim}
+            placeholder={row.category === "Food" ? "e.g. Lunch during site visit" : row.category === "Fuel" ? "e.g. Fuel for job travel" : "What was this expense for?"}
+            placeholderTextColor={colors.placeholder}
             style={field}
           />
 

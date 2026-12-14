@@ -253,7 +253,8 @@ export default function InventoryRequestModal() {
       router.back();
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
+      // One message only (QA D5): the modal must be acknowledged;
+      // a toast with the same text behind it was duplicate feedback.
       Alert.alert("Couldn't send", e.message);
     },
   });
@@ -530,7 +531,7 @@ export default function InventoryRequestModal() {
                       <TextField
                         value={qtyVal}
                         placeholder="Qty"
-                        placeholderTextColor={colors.textDim}
+                        placeholderTextColor={colors.placeholder}
                         onChangeText={(t) => setQtyDirect(p.id, t)}
                         onBlur={() => {
                           // Do not silently rewrite an empty/zero quantity to
@@ -684,7 +685,7 @@ export default function InventoryRequestModal() {
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search by part name or SKU…"
-                placeholderTextColor={colors.textDim}
+                placeholderTextColor={colors.placeholder}
                 autoCorrect={false}
                 autoCapitalize="none"
                 style={{

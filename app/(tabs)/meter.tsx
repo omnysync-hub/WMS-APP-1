@@ -269,7 +269,7 @@ export default function MeterScreen() {
           <>
             <TextField
               placeholder="Odometer (km) *"
-              placeholderTextColor={colors.textDim}
+              placeholderTextColor={colors.placeholder}
               value={draft.km}
               onChangeText={(v) => setDrafts((d) => ({ ...d, [period]: { ...d[period], km: v } }))}
               keyboardType="numeric"
@@ -349,7 +349,7 @@ export default function MeterScreen() {
         <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Bike Registration No *</Text>
         <TextField
           placeholder="e.g. LEA-1234"
-          placeholderTextColor={colors.textDim}
+          placeholderTextColor={colors.placeholder}
           value={bikeRegNo}
           onChangeText={setBikeRegNo}
           autoCapitalize="characters"

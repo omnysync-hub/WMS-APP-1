@@ -152,7 +152,8 @@ export default function DiscountModal() {
       router.back();
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
+      // One message only (QA D5): the modal must be acknowledged;
+      // a toast with the same text behind it was duplicate feedback.
       Alert.alert("Couldn't send", e.message);
     },
   });
@@ -298,7 +299,7 @@ export default function DiscountModal() {
                 onChangeText={setValue}
                 keyboardType="decimal-pad"
                 placeholder={discountType === "percent" ? "e.g. 10" : "e.g. 500"}
-                placeholderTextColor={colors.textDim}
+                placeholderTextColor={colors.placeholder}
                 style={field}
                 error={limitError || undefined}
                 valid={!limitError && computed > 0}
@@ -313,7 +314,7 @@ export default function DiscountModal() {
                 value={reason}
                 onChangeText={setReason}
                 placeholder="Reason (required) — e.g. customer loyalty, minor delay"
-                placeholderTextColor={colors.textDim}
+                placeholderTextColor={colors.placeholder}
                 multiline
                 style={[field, { minHeight: 88, textAlignVertical: "top" }]}
               />

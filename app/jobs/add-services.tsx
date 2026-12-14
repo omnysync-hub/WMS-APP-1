@@ -228,7 +228,8 @@ export default function AddServicesModal() {
       router.back();
     },
     onError: (e: Error) => {
-      toast(e.message, "error");
+      // One message only (QA D5): the modal must be acknowledged;
+      // a toast with the same text behind it was duplicate feedback.
       Alert.alert("Couldn't add services", e.message);
     },
   });
@@ -307,7 +308,7 @@ export default function AddServicesModal() {
             value={search}
             onChangeText={setSearch}
             placeholder="Search service name (e.g. Jet Wash, Leak Test)..."
-            placeholderTextColor={colors.textDim}
+            placeholderTextColor={colors.placeholder}
             autoCorrect={false}
             style={[field, { marginBottom: space.md }]}
           />
@@ -387,7 +388,7 @@ export default function AddServicesModal() {
                   value={row.description}
                   onChangeText={(t) => updateRow(row.key, { description: t })}
                   placeholder="Service name"
-                  placeholderTextColor={colors.textDim}
+                  placeholderTextColor={colors.placeholder}
                   style={field}
                 />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
@@ -400,7 +401,7 @@ export default function AddServicesModal() {
                       onChangeText={(t) => updateRow(row.key, { unitRate: t.replace(/[^\d.]/g, "") })}
                       keyboardType="decimal-pad"
                       placeholder="0"
-                      placeholderTextColor={colors.textDim}
+                      placeholderTextColor={colors.placeholder}
                       style={field}
                     />
                   </View>

@@ -55,7 +55,7 @@ export default function PauseModal() {
         onChangeText={setDoneToday}
         keyboardType="number-pad"
         placeholder="e.g. 3"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         style={field}
       />
 
@@ -67,7 +67,7 @@ export default function PauseModal() {
         onChangeText={setRemaining}
         keyboardType="number-pad"
         placeholder="e.g. 2"
-        placeholderTextColor={colors.textDim}
+        placeholderTextColor={colors.placeholder}
         style={field}
       />
 
@@ -78,8 +78,8 @@ export default function PauseModal() {
         value={reason}
         onChangeText={setReason}
         multiline
-        placeholder="Daylight ended; resume 8am tomorrow"
-        placeholderTextColor={colors.textDim}
+        placeholder="e.g. Daylight ended; resume 8am tomorrow"
+        placeholderTextColor={colors.placeholder}
         style={[field, { minHeight: 100, textAlignVertical: "top" }]}
       />
 

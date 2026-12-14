@@ -27,6 +27,9 @@ export const colors = {
   text: "#FAFAFA",
   textMuted: "#B4B4BC",
   textDim: "#9A9AA3",
+  /** Placeholder text only — clearly dimmer than a typed value
+   *  (QA D4 2026-12-14: examples looked prefilled at textDim). */
+  placeholder: "#6E6E78",
   onPrimary: "#FFFFFF",
   urgent: "#E11D48",
   high: "#F59E0B",
