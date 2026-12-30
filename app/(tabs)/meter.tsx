@@ -45,14 +45,23 @@ import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 
 /**
  * Bike Fuel Meter (Field Companion):
- * the rider submits two readings per bike per day — "morning" (start of
- * day) and "afternoon" (return) — each with a photo of the meter and the
- * typed odometer km. Today's starting reading is pre-filled from
- * yesterday's ending reading (server carry-forward) and stays editable;
- * submitting saves it as today's explicit morning reading. The ERP turns
- * the day's distance into the auto petrol expense (km × Settings rate).
- * One reading per bike + day + period: the server rejects duplicates, so
- * a wrong reading is corrected by a manager in the ERP.
+ * the rider uploads ONE reading per bike per day — the evening reading
+ * on return (period "afternoon" in the API, kept for compatibility),
+ * with a photo of the meter and the typed odometer km. The evening
+ * reading is also the next morning's first reading, so the morning card
+ * is read-only: it shows today's starting km carried automatically from
+ * yesterday's evening reading (server carry-forward via suggestedStarts /
+ * bikeDay.startKm) and needs no upload. The only exception is the first
+ * ever day on a bike, when there is no previous evening reading to carry
+ * from — then a one-time morning entry (photo + km) bootstraps the chain.
+ * The ERP turns the day's distance (evening − start) into the auto petrol
+ * expense (km × Settings rate). One reading per bike + day + period: the
+ * server rejects duplicates, so a wrong reading (e.g. evening 2100 typed
+ * instead of 1200) is reversed by the accountant/manager in the ERP and
+ * the rider then re-enters the corrected reading here. As a guard against
+ * exactly that typo, submitting an evening reading more than
+ * EVENING_CONFIRM_DISTANCE_KM above the start asks for confirmation, and
+ * an evening reading below the start is blocked outright.
  *
  * The bike registration itself comes from the ERP: when HR has assigned
  * the rider a bike in HRM → Assets with a recorded registration, the
@@ -64,6 +73,14 @@ import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
  */
 
 const MAX_PHOTO_CHARS = 2_700_000; // mirrors the ERP cap for proof photos
+
+// Evening distance (evening − start) above this asks the rider to recheck
+// the digits before submitting — catches the classic extra-digit typo
+// (start 1100, evening typed 2100 instead of 1200 = 1000 km). This is a
+// confirm prompt only, not a cap: the ERP's petrolMaxKmPerDay setting
+// (default 500) still caps the expense server-side and is not exposed to
+// the app, so the prompt threshold is fixed here.
+const EVENING_CONFIRM_DISTANCE_KM = 300;
 
 async function captureMeterPhoto(fromCamera: boolean): Promise<string | null> {
   if (fromCamera) {
@@ -163,18 +180,24 @@ export default function MeterScreen() {
     readings.find((r) => r.bikeRegNo === bike && r.period === period);
   const bikeDay = bikeDays.find((b) => b.bikeRegNo === bike);
 
-  // Pre-fill the morning (starting) reading from yesterday's ending
-  // reading whenever the bike is known and the rider hasn't typed or
-  // submitted a morning reading yet. Fully editable — it's a starting
-  // point, not a lock.
-  const carriedStart = bike ? suggestedStarts[bike] : undefined;
-  const morningSubmitted = submittedFor("morning");
-  useEffect(() => {
-    if (carriedStart == null || morningSubmitted) return;
-    setDrafts((d) =>
-      d.morning.km.trim() === "" ? { ...d, morning: { ...d.morning, km: String(carriedStart) } } : d
-    );
-  }, [carriedStart, morningSubmitted]);
+  // Today's starting km is automatic: yesterday's evening reading carried
+  // forward by the server (suggestedStarts, mirrored on the bike day as
+  // carriedStartKm / startKm). The morning card only shows it — the rider
+  // uploads just the evening reading, which becomes tomorrow's start.
+  // An explicit morning reading exists only on the first ever day (the
+  // one-time bootstrap below) or from before this flow; when present it
+  // is the start. With neither, it is the first day on this bike.
+  const morningSubmitted = bike ? submittedFor("morning") : undefined;
+  const carriedStart = bike
+    ? suggestedStarts[bike] ??
+      bikeDay?.carriedStartKm ??
+      (morningSubmitted ? undefined : bikeDay?.startKm ?? undefined)
+    : undefined;
+  const startKm =
+    morningSubmitted != null
+      ? Number(morningSubmitted.odometerKm)
+      : carriedStart ?? null;
+  const isFirstDay = !!bike && !morningSubmitted && carriedStart == null;
 
   const takePhoto = async (period: MeterPeriod, fromCamera: boolean) => {
     try {
@@ -187,6 +210,32 @@ export default function MeterScreen() {
       Alert.alert("Photo", e?.message || "Could not capture the photo.");
     } finally {
       setCapturing(null);
+    }
+  };
+
+  const doSubmit = async (period: MeterPeriod, km: number, photo: string) => {
+    try {
+      setBusy(period);
+      await MeterReadingsApi.submit({
+        bikeRegNo: bike,
+        period,
+        odometerKm: km,
+        photo,
+        readingDate: date,
+      });
+      await setLastMeterBike(bike);
+      setDrafts((d) => ({ ...d, [period]: EMPTY_DRAFT }));
+      await query.refetch();
+      Alert.alert(
+        "Saved",
+        period === "morning"
+          ? `First morning reading saved for ${bike}. From tomorrow, just upload the evening reading — the morning start will be automatic.`
+          : `Evening reading saved for ${bike}. It will be tomorrow morning's starting reading automatically.`
+      );
+    } catch (e: any) {
+      Alert.alert("Could not save", meterErrorMessage(e, "The reading was not saved. Try again."));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -205,24 +254,47 @@ export default function MeterScreen() {
       Alert.alert("Photo required", "Take a photo of the meter before submitting.");
       return;
     }
-    try {
-      setBusy(period);
-      await MeterReadingsApi.submit({
-        bikeRegNo: bike,
-        period,
-        odometerKm: km,
-        photo: draft.photo,
-        readingDate: date,
-      });
-      await setLastMeterBike(bike);
-      setDrafts((d) => ({ ...d, [period]: EMPTY_DRAFT }));
-      await query.refetch();
-      Alert.alert("Saved", `${period === "morning" ? "Morning" : "Afternoon"} reading saved for ${bike}.`);
-    } catch (e: any) {
-      Alert.alert("Could not save", meterErrorMessage(e, "The reading was not saved. Try again."));
-    } finally {
-      setBusy(null);
+    if (period === "afternoon" && startKm != null) {
+      // The meter only goes up: an evening reading below today's start
+      // can only be a typo (or yesterday's evening reading was wrong —
+      // that is reversed in the ERP, not fixed by typing a lower number).
+      if (km < startKm) {
+        Alert.alert(
+          "Evening reading too low",
+          `The evening reading (${km.toLocaleString()} km) is less than today's starting reading (${startKm.toLocaleString()} km). Please recheck the meter and type the correct reading. If the starting reading itself is wrong, ask the accountant/manager to reverse yesterday's evening reading in the ERP first.`
+        );
+        return;
+      }
+      const distanceKm = km - startKm;
+      if (distanceKm > EVENING_CONFIRM_DISTANCE_KM) {
+        Alert.alert(
+          "Check the evening reading",
+          `That is ${distanceKm.toLocaleString()} km today (start ${startKm.toLocaleString()} km → evening ${km.toLocaleString()} km), which is unusually high. Please recheck the digits in the photo before submitting.`,
+          [
+            { text: "Recheck", style: "cancel" },
+            {
+              text: "Submit anyway",
+              onPress: () => void doSubmit(period, km, draft.photo as string),
+            },
+          ]
+        );
+        return;
+      }
     }
+    if (period === "morning") {
+      // First-day bootstrap only (the card is read-only otherwise). If the
+      // evening reading somehow went in first, the morning start cannot
+      // be above it.
+      const eveningSubmitted = submittedFor("afternoon");
+      if (eveningSubmitted && km > Number(eveningSubmitted.odometerKm)) {
+        Alert.alert(
+          "Morning reading too high",
+          `The morning reading (${km.toLocaleString()} km) is more than today's evening reading (${Number(eveningSubmitted.odometerKm).toLocaleString()} km). Please recheck the meter and type the correct reading.`
+        );
+        return;
+      }
+    }
+    await doSubmit(period, km, draft.photo);
   };
 
   if (employee && !isTechnician) return <Redirect href="/(tabs)/attendance" />;
@@ -232,20 +304,34 @@ export default function MeterScreen() {
     const submitted = bike ? submittedFor(period) : undefined;
     const draft = drafts[period];
     const Icon = isMorning ? Sun : Sunset;
+    const periodLabel = isMorning ? "Morning" : "Evening";
+    // Live evening distance preview / guard, from today's automatic start
+    // (yesterday's evening reading, or the first-day morning reading).
+    const draftKm = draft.km.trim() === "" ? null : Number(draft.km);
+    const eveningDistance =
+      !isMorning && draftKm != null && Number.isFinite(draftKm) && draftKm >= 0 && startKm != null
+        ? draftKm - startKm
+        : null;
 
     return (
       <Card key={period} entranceDelay={isMorning ? 0 : motion.stagger} style={{ marginBottom: layout.stack }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm }}>
           <Icon color={colors.high} size={icon.row} strokeWidth={icon.stroke} />
           <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, lineHeight: 22, flex: 1 }}>
-            {isMorning ? "Morning — Start of Day" : "Afternoon — Return"}
+            {isMorning
+              ? submitted
+                ? "Morning — Start of Day"
+                : isFirstDay
+                  ? "Morning — First Reading Only"
+                  : "Morning — Auto Start"
+              : "Evening — Return"}
           </Text>
         </View>
 
         {submitted ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
             {submitted.photo ? (
-              <PressableScale onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${period} meter photo full size`}>
+              <PressableScale onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${periodLabel.toLowerCase()} meter photo full size`}>
                 <Image
                   source={{ uri: submitted.photo }}
                   style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
@@ -261,12 +347,52 @@ export default function MeterScreen() {
                 {Number(submitted.odometerKm ?? 0).toLocaleString()} km
               </Text>
               <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
-                {formatPktTime(submitted.createdAt)} · Wrong reading? Ask a manager to correct it.
+                {formatPktTime(submitted.createdAt)} · Wrong reading? Ask the accountant/manager to
+                reverse it in the ERP, then re-enter the corrected reading here.
               </Text>
             </View>
           </View>
+        ) : isMorning && carriedStart != null ? (
+          // Read-only auto start: yesterday's evening reading is today's
+          // first reading, so there is nothing to upload in the morning.
+          <View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <CheckCircle2 color={colors.success} size={icon.inline} strokeWidth={icon.stroke} />
+              <Text style={{ color: colors.success, ...type.caption }}>Auto start — no upload needed</Text>
+            </View>
+            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
+              {Number(carriedStart).toLocaleString()} km
+            </Text>
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
+              Auto from yesterday&apos;s evening reading — this is today&apos;s starting reading. Just
+              upload the evening reading when you return; it will become tomorrow morning&apos;s
+              start automatically.
+            </Text>
+            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space.sm }}>
+              Wrong start? Ask the accountant/manager to reverse yesterday&apos;s evening reading in
+              the ERP, then re-enter the corrected reading here.
+            </Text>
+          </View>
+        ) : isMorning && !bike ? (
+          <Text style={{ color: colors.textDim, fontSize: 13 }}>
+            Enter the bike registration above — today&apos;s starting reading will appear here
+            automatically from yesterday&apos;s evening reading. No morning upload is needed.
+          </Text>
         ) : (
           <>
+            {isMorning ? (
+              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.sm }}>
+                First reading only: no previous evening reading was found for this bike, so upload
+                today&apos;s morning reading once (photo + km). From tomorrow the morning start will
+                come automatically from the previous evening reading, and you will only upload the
+                evening reading.
+              </Text>
+            ) : startKm == null && bike ? (
+              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.sm }}>
+                No starting reading for today yet — submit the first morning reading above so
+                today&apos;s distance can be calculated. From tomorrow the start will be automatic.
+              </Text>
+            ) : null}
             <TextField
               placeholder="Odometer (km) *"
               placeholderTextColor={colors.placeholder}
@@ -275,12 +401,26 @@ export default function MeterScreen() {
               keyboardType="numeric"
               style={inputStyle}
             />
-            {isMorning && carriedStart != null ? (
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space.sm }}>
-                Starting reading carried over from yesterday&apos;s ending reading
-                ({Number(carriedStart ?? 0).toLocaleString()} km) — it is pre-filled above and you can
-                correct it if the meter shows different.
-              </Text>
+            {eveningDistance != null && startKm != null ? (
+              eveningDistance < 0 ? (
+                <Text style={{ color: colors.high, fontWeight: "700", fontSize: 13, marginTop: space.sm }}>
+                  Less than today&apos;s start ({startKm.toLocaleString()} km) — the evening reading
+                  cannot be lower than the starting reading. Please recheck the digits.
+                </Text>
+              ) : (
+                <>
+                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginTop: space.sm }}>
+                    Distance today: {eveningDistance.toLocaleString()} km (start{" "}
+                    {startKm.toLocaleString()} km → evening {Number(draftKm).toLocaleString()} km)
+                  </Text>
+                  {eveningDistance > EVENING_CONFIRM_DISTANCE_KM ? (
+                    <Text style={{ color: colors.high, fontWeight: "700", fontSize: 13, marginTop: space.xs }}>
+                      Over {EVENING_CONFIRM_DISTANCE_KM} km — please recheck the digits in the photo.
+                      You will be asked to confirm before submitting.
+                    </Text>
+                  ) : null}
+                </>
+              )
             ) : null}
             {draft.photo ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.md }}>
@@ -321,8 +461,9 @@ export default function MeterScreen() {
             )}
             <View style={{ marginTop: space.md }}>
               <Button
-                title={`Submit ${isMorning ? "Morning" : "Afternoon"} Reading`}
+                title={isMorning ? "Submit First Morning Reading" : "Submit Evening Reading"}
                 loading={busy === period}
+                disabled={eveningDistance != null && eveningDistance < 0}
                 onPress={() => void submit(period)}
               />
             </View>
@@ -331,7 +472,6 @@ export default function MeterScreen() {
       </Card>
     );
   };
-
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -342,7 +482,7 @@ export default function MeterScreen() {
     >
       <ScreenHeader
         title="Bike Meter"
-        subtitle="Submit the morning reading when you take the bike out and the afternoon reading when you return it. Photo of the meter + odometer km, both required."
+        subtitle="Only upload the evening reading when you return the bike (photo of the meter + odometer km, both required). The morning start is automatic from yesterday's evening reading."
       />
 
       <Card style={{ marginBottom: space.md }}>
@@ -404,7 +544,7 @@ export default function MeterScreen() {
                 <Text style={{ color: colors.textMuted, ...type.subtitle }}>
                   Distance: {Number(bikeDay.distanceKm ?? 0).toLocaleString()} km
                   {bikeDay.carriedStartKm != null && !bikeDay.morning
-                    ? ` (start carried from yesterday: ${Number(bikeDay.carriedStartKm ?? 0).toLocaleString()} km)`
+                    ? ` (start auto from yesterday's evening reading: ${Number(bikeDay.carriedStartKm ?? 0).toLocaleString()} km)`
                     : ""}
                 </Text>
               ) : null}
@@ -424,7 +564,7 @@ export default function MeterScreen() {
             readings.map((r, index) => (
               <Card key={r.id} entranceDelay={Math.min(index, 5) * motion.stagger} style={{ marginBottom: layout.stack, flexDirection: "row", alignItems: "center", gap: space.md, padding: layout.rowPadding }}>
                 {r.photo ? (
-                  <PressableScale onPress={() => setViewingPhoto(r.photo)} accessibilityLabel={`View ${r.period} meter photo full size`}>
+                  <PressableScale onPress={() => setViewingPhoto(r.photo)} accessibilityLabel={`View ${r.period === "morning" ? "morning" : "evening"} meter photo full size`}>
                     <Image
                       source={{ uri: r.photo }}
                       style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
@@ -434,7 +574,7 @@ export default function MeterScreen() {
                 ) : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14, lineHeight: 20 }}>
-                    {r.bikeRegNo} · {r.period === "morning" ? "Morning" : "Afternoon"}
+                    {r.bikeRegNo} · {r.period === "morning" ? "Morning" : "Evening"}
                   </Text>
                   <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>{formatPktTime(r.createdAt)}</Text>
                 </View>

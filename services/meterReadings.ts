@@ -5,6 +5,14 @@ import { describeApiError } from "@/services/apiErrors";
 /**
  * Bike fuel-meter readings client (Field Companion).
  *
+ * Flow: the rider uploads only the evening reading each day; it becomes
+ * the next morning's starting reading automatically (server carry-forward
+ * in suggestedStarts / MeterBikeDay.startKm), so the morning card in the
+ * app is read-only. A "morning" reading is submitted only once, on the
+ * first ever day on a bike, to bootstrap the chain. A wrong reading is
+ * reversed by the accountant/manager in the ERP, after which the rider
+ * re-enters the corrected reading in the app.
+ *
  * Thin wrapper over the shared apiClient (via apiRequest): identity comes
  * ONLY from the signed mobile Bearer token that services/api.ts attaches
  * itself — no x-actor-* headers here (the server strips those anyway).
@@ -14,6 +22,11 @@ import { describeApiError } from "@/services/apiErrors";
  * GET is scoped server-side to the technician's own readings.
  */
 
+/**
+ * API period values. "afternoon" is the evening/return reading — the UI
+ * labels it "Evening", but the wire value stays "afternoon" for
+ * compatibility with the ERP and existing readings.
+ */
 export type MeterPeriod = "morning" | "afternoon";
 
 export interface MeterReading {
@@ -32,8 +45,9 @@ export interface MeterBikeDay {
   bikeRegNo: string;
   morning: MeterReading | null;
   afternoon: MeterReading | null;
-  /** Effective starting km: the morning reading, or yesterday's ending
-   *  reading carried forward when no morning reading exists yet. */
+  /** Effective starting km for the day: the explicit morning reading
+   *  (first ever day only), otherwise yesterday's evening reading carried
+   *  forward — the morning start is automatic, never re-uploaded. */
   startKm: number | null;
   carriedStartKm: number | null;
   distanceKm: number | null;
@@ -76,7 +90,11 @@ export async function setLastMeterBike(bikeRegNo: string): Promise<void> {
 }
 
 export const MeterReadingsApi = {
-  /** Submit one reading. readingDate defaults server-side to today (PKT). */
+  /**
+   * Submit one reading: period "afternoon" (evening) for the daily upload,
+   * "morning" only for the first-day bootstrap. readingDate defaults
+   * server-side to today (PKT).
+   */
   async submit(input: {
     bikeRegNo: string;
     period: MeterPeriod;
@@ -102,8 +120,10 @@ export const MeterReadingsApi = {
   ): Promise<{
     readings: MeterReading[];
     bikes: MeterBikeDay[];
-    /** Yesterday's ending reading per bike — today's starting reading,
-     *  pre-filled into the morning form (still editable by the rider). */
+    /** Yesterday's evening reading per bike — today's automatic starting
+     *  reading, shown read-only on the morning card. Absent for a bike
+     *  with no previous evening reading (first ever day: the rider
+     *  submits a one-time morning reading to bootstrap). */
     suggestedStarts: Record<string, number>;
     /** The bike HR assigned to the signed-in technician (HRM → Assets),
      *  or null when none is assigned. */
