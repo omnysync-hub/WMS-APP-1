@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PickOne } from "@/components/projects/kit";
+import { useMyProjects } from "@/components/projects/ProjectsHome";
+import { isWorking } from "@/lib/projectText";
 import { Alert, Linking, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SyncStatusBanner } from "@/components/ui/SyncStatusBanner";
 import { PressableScale } from "@/components/ui/PressableScale";
@@ -284,6 +287,13 @@ function AttendanceScreen() {
     return findNearestZone(coords.lat, coords.lng, sessionZones);
   }, [coords, sessionZones]);
 
+  // Project site attendance (client flow: "team attendance on site"): the
+  // ERP counts a punch for a project only when the punch names it.
+  const projectsQuery = useMyProjects();
+  const workingProjects = (projectsQuery.data ?? []).filter(isWorking);
+  const [siteChoice, setSiteChoice] = useState<string | null>(null);
+  const siteProjectId = workingProjects.some((p) => p.id === siteChoice) ? siteChoice : null;
+
   const mutation = useMutation({
     mutationFn: async (punchTypeToSubmit?: "CHECK_IN" | "CHECK_OUT") => {
       const pType = punchTypeToSubmit || targetPunchType;
@@ -314,6 +324,7 @@ function AttendanceScreen() {
 
       return submitAttendancePunch({
         employeeId: employee.id,
+        projectId: pType === "CHECK_IN" ? siteProjectId ?? undefined : undefined,
         geofenceZoneId: near?.zone.id,
         lat: punchLat,
         lng: punchLng,
@@ -956,6 +967,18 @@ function AttendanceScreen() {
           style={{ marginBottom: space.lg }}
         />
       )}
+
+      {!isCheckedIn && !latestTodayPunch && workingProjects.length ? (
+        <View style={{ marginBottom: space.lg }}>
+          <Text style={{ color: colors.text, marginBottom: space.sm, ...type.label }}>Working at a project today? Choose it before check-in.</Text>
+          <PickOne
+            items={workingProjects.map((p) => ({ id: p.id, title: p.name, detail: p.customer?.name ?? undefined }))}
+            value={siteProjectId}
+            onChange={setSiteChoice}
+            searchLabel="Search project"
+          />
+        </View>
+      ) : null}
 
       {/* Duty Status Hero Card */}
       <Card

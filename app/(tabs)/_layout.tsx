@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, User } from "lucide-react-native";
+import { LayoutDashboard, Briefcase, Receipt, Gauge, Clock, CalendarDays, HardHat, User } from "lucide-react-native";
 import { useAuthStore } from "@/store/authStore";
 import { SKIP_LOGIN } from "@/constants/dev";
 import { LoadingCards } from "@/components/ui/Skeleton";
@@ -214,6 +214,19 @@ export default function TabLayout() {
         options={{
           title: "Requests",
           href: null,
+        }}
+      />
+      {/* Technicians already have seven tabs, so their Projects open from
+          Home. Site staff without Jobs/Expenses/Meter get it as a tab. */}
+      <Tabs.Screen
+        name="my-projects"
+        options={{
+          title: "Projects",
+          tabBarButtonTestID: "tab-projects",
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon Icon={HardHat} color={String(color)} focused={focused} />
+          ),
+          href: isTechnician ? null : ("/my-projects" as never),
         }}
       />
       <Tabs.Screen

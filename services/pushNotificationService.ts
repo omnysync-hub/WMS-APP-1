@@ -193,6 +193,10 @@ function routeFromNotificationData(data: Record<string, unknown> | undefined) {
     router.push(`/jobs/${jobId}`);
     return;
   }
+  if (data.projectId) {
+    router.push(`/projects/${String(data.projectId)}` as never);
+    return;
+  }
   router.push("/(tabs)/requests");
 }
 

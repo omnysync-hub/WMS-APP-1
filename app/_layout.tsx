@@ -188,6 +188,16 @@ export default function RootLayout() {
             <Stack.Screen name="jobs/complete-modal" options={{ title: "Finish & payment", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="jobs/discount-modal" options={{ title: "Ask for discount", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="jobs/add-services" options={{ title: "Add services", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
+            <Stack.Screen name="projects/[id]/index" options={{ title: "Project" }} />
+            <Stack.Screen name="projects/[id]/tasks" options={{ title: "Tasks" }} />
+            <Stack.Screen name="projects/[id]/progress" options={{ title: "Today's work" }} />
+            <Stack.Screen name="projects/[id]/material" options={{ title: "Material" }} />
+            <Stack.Screen name="projects/[id]/tools" options={{ title: "Tools" }} />
+            <Stack.Screen name="projects/[id]/petty" options={{ title: "Petty cash" }} />
+            <Stack.Screen name="projects/[id]/expenses" options={{ title: "I paid from my pocket" }} />
+            <Stack.Screen name="projects/[id]/drawings" options={{ title: "Drawings" }} />
+            <Stack.Screen name="projects/[id]/finish" options={{ title: "Finish the work" }} />
             <Stack.Screen name="enrollment/index" options={{ title: "Face setup" }} />
             <Stack.Screen name="expenses/new" options={{ title: "Log expense", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
           </Stack>

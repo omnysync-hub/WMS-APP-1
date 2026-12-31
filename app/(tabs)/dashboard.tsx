@@ -5,7 +5,8 @@ import { LoadingCards } from "@/components/ui/Skeleton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Briefcase, ChevronRight, Package, Receipt } from "lucide-react-native";
+import { Bell, Briefcase, ChevronRight, HardHat, Package, Receipt } from "lucide-react-native";
+import { tasksToAccept, useMyProjects } from "@/components/projects/ProjectsHome";
 import { Card } from "@/components/ui/Card";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -27,6 +28,7 @@ import {
 } from "@/services/telemetryService";
 import { colors, radius, space, tapMin, type, layout, icon, motion, depth } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
+import { isFinished } from "@/lib/projectText";
 import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import type { Job } from "@/types";
@@ -121,6 +123,11 @@ function DashboardScreen() {
     queryFn: () => fetchRequests(employee!.id),
     retry: false,
   });
+
+  // Projects live beside jobs: shown only to people the office put on one.
+  const projectsQuery = useMyProjects();
+  const openProjects = (projectsQuery.data ?? []).filter((p) => !isFinished(p));
+  const projectTasksWaiting = openProjects.reduce((n, p) => n + (p.pendingTaskAccepts ?? 0), 0);
 
   const summary = useMemo(() => {
     const jobs = (jobsQuery.data ?? []).filter((j) => j.status !== "TechnicianReassigned");
@@ -340,6 +347,26 @@ function DashboardScreen() {
           )}
         </>
       ) : null}
+      {projectsQuery.data?.length ? (
+        <PressableScale
+          onPress={() => router.push("/projects" as never)}
+          accessibilityLabel={projectTasksWaiting ? `Projects. ${tasksToAccept(projectTasksWaiting)}` : "Projects"}
+          style={projectsLink}
+        >
+          <HardHat size={icon.row} color={colors.focus} strokeWidth={icon.stroke} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: colors.text, ...type.heading }}>Projects</Text>
+            <Text style={{ color: projectTasksWaiting ? colors.warning : colors.textMuted, ...type.bodySmall }}>
+              {projectTasksWaiting
+                ? tasksToAccept(projectTasksWaiting)
+                : openProjects.length
+                  ? `${openProjects.length} open`
+                  : "All finished"}
+            </Text>
+          </View>
+          <ChevronRight size={icon.row} color={colors.textDim} strokeWidth={icon.stroke} />
+        </PressableScale>
+      ) : null}
       {jobsQuery.isLoading ? <LoadingCards label="Loading your field work…" count={3} /> : (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
@@ -396,6 +423,7 @@ const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.
 // carries marginBottom) — pulled up so banner + action read as one unit.
 const bannerAction = { marginTop: -space.sm, marginBottom: space.lg, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: space.lg };
 const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15, lineHeight: 20, textAlign: "center" as const, flexShrink: 1 };
+const projectsLink = { marginBottom: space.lg, minHeight: 76, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.borderCard, paddingHorizontal: space.lg, paddingVertical: space.md, flexDirection: "row" as const, alignItems: "center" as const };
 const primaryLink = { marginTop: space.xl, minHeight: 80, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
 
 export default withErrorBoundary(DashboardScreen, "the home screen");
