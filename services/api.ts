@@ -589,6 +589,7 @@ export const api = {
 
   punchAttendance: (data: {
     employeeId: string;
+    projectId?: string;
     geofenceZoneId?: string;
     lat: number;
     lng: number;

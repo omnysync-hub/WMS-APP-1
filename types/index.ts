@@ -280,6 +280,8 @@ export type GeofenceZone = {
 };
 
 export type AttendanceSubmitPayload = {
+  /** Project site this check-in is for; check-out follows the check-in. */
+  projectId?: string;
   employeeId: string;
   geofenceZoneId?: string;
   lat: number;
