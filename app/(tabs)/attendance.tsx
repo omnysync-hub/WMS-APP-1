@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { LinkRow, Ring } from "@/components/ui/Look";
 import { withErrorBoundary } from "@/components/ui/AppErrorBoundary";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -266,7 +267,7 @@ function AttendanceScreen() {
     return checkIns[checkIns.length - 1] ?? null;
   }, [todayLogs]);
 
-  const dutyHoursText = useMemo(() => {
+  const dutyMinutes = useMemo(() => {
     if (!firstTodayCheckIn) return null;
     const start = new Date(firstTodayCheckIn.timestamp).getTime();
     const end = isCheckedIn
@@ -275,12 +276,11 @@ function AttendanceScreen() {
         ? new Date(latestTodayPunch.timestamp).getTime()
         : Date.now();
     const diffMs = Math.max(0, end - start);
-    const totalMinutes = Math.floor(diffMs / (1000 * 60));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours === 0) return `${minutes}m`;
-    return `${hours}h ${minutes}m`;
+    return Math.floor(diffMs / (1000 * 60));
   }, [firstTodayCheckIn, isCheckedIn, latestTodayPunch]);
+  const dutyHours = (dutyMinutes ?? 0) / 60;
+  const dutyHoursText =
+    dutyMinutes == null ? null : dutyMinutes < 60 ? `${dutyMinutes}m` : `${Math.floor(dutyMinutes / 60)}h ${dutyMinutes % 60}m`;
 
   const nearest = useMemo(() => {
     if (!coords || !sessionZones?.length) return null;
@@ -874,8 +874,9 @@ function AttendanceScreen() {
       }
     >
       <ScreenHeader
+        clean
         title="Attendance & Duty"
-        subtitle="Check in to start shift & get assigned jobs. Check out at day's end."
+        subtitle="Check in to start shift and get assigned jobs. Check out at day's end."
       />
 
       <SyncStatusBanner showOffline={false} />
@@ -981,87 +982,39 @@ function AttendanceScreen() {
       ) : null}
 
       {/* Duty Status Hero Card */}
-      <Card
-        style={{
-          marginBottom: layout.stack,
-          borderWidth: 1.5,
-          borderColor: isCheckedIn ? "rgba(34, 197, 94, 0.4)" : "rgba(100, 116, 139, 0.3)",
-          backgroundColor: isCheckedIn ? "rgba(34, 197, 94, 0.05)" : colors.surface,
-        }}
-      >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.xs }}>
-              <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: isCheckedIn ? "#22C55E" : latestTodayPunch ? "#F59E0B" : "#94A3B8",
-                }}
-              />
-              <Text
-                style={{
-                  fontSize: 16,
-                  lineHeight: 22,
-                  flex: 1,
-                  fontWeight: "800",
-                  color: isCheckedIn ? "#22C55E" : latestTodayPunch ? "#F59E0B" : colors.text,
-                }}
-              >
-                {isCheckedIn
-                  ? "Available & Ready (Checked In)"
-                  : latestTodayPunch
-                    ? "Checked Out"
-                    : "Off Duty (Not Checked In)"}
-              </Text>
-            </View>
-
-            <Text style={{ color: colors.textMuted, fontSize: 14, marginTop: 2 }}>
-              {isCheckedIn
-                ? `Available for dispatcher job assignment on ERP.`
-                : latestTodayPunch
-                  ? `Shift ended — your attendance for today is complete.`
-                  : `Check in with your face to mark presence and become available.`}
-            </Text>
+      <Card style={{ marginBottom: layout.stack, alignItems: "center" }}>
+        {dutyHoursText ? (
+          <View accessible accessibilityLabel={`Hours on duty: ${dutyHoursText}`} style={{ marginBottom: space.lg }}>
+            {/* A 12-hour dial: no shift length is known here, so it never claims one. */}
+            <Ring value={dutyHours / 12} color={isCheckedIn ? colors.focus : colors.high}>
+              <Text maxFontSizeMultiplier={1.15} style={{ color: colors.text, fontSize: 27, lineHeight: 34, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{dutyHoursText}</Text>
+              <Text maxFontSizeMultiplier={1.15} style={{ color: colors.textMuted, fontSize: 14, lineHeight: 19 }}>Hours on duty</Text>
+            </Ring>
           </View>
+        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: isCheckedIn ? "#22C55E" : latestTodayPunch ? colors.high : colors.textDim }} />
+          <Text style={{ flexShrink: 1, fontSize: 17, lineHeight: 23, fontWeight: "700", color: isCheckedIn ? "#22C55E" : latestTodayPunch ? colors.high : colors.text }}>
+            {isCheckedIn
+              ? "Available & Ready (Checked In)"
+              : latestTodayPunch
+                ? "Checked Out"
+                : "Off Duty (Not Checked In)"}
+          </Text>
         </View>
-
-        {/* Punch Time & Duty Stats */}
-        {latestTodayPunch && (
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: space.md,
-              backgroundColor: colors.surfaceElevated,
-              padding: space.md,
-              borderRadius: radius.md,
-              marginTop: space.md,
-            }}
-          >
-            <View>
-              <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600", textTransform: "uppercase" }}>
-                Latest Punch
-              </Text>
-              <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
-                {formatPktTime(latestTodayPunch.timestamp)}
-              </Text>
-            </View>
-
-            {dutyHoursText && (
-              <View style={{ alignItems: "flex-end" }}>
-                <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600", textTransform: "uppercase" }}>
-                  Hours on Duty
-                </Text>
-                <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "700", marginTop: 2 }}>
-                  {dutyHoursText}
-                </Text>
-              </View>
-            )}
+        <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, marginTop: space.xs, textAlign: "center" }}>
+          {isCheckedIn
+            ? "Available for job assignment."
+            : latestTodayPunch
+              ? "Shift ended. Your attendance for today is complete."
+              : "Check in with your face to mark presence and become available."}
+        </Text>
+        {latestTodayPunch ? (
+          <View style={{ alignSelf: "stretch", flexDirection: "row", justifyContent: "space-between", gap: space.md, marginTop: space.lg, paddingTop: space.lg, borderTopWidth: 1, borderTopColor: colors.divider }}>
+            <Text style={{ color: colors.textMuted, fontSize: 16, lineHeight: 22 }}>Latest punch</Text>
+            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "700" }}>{formatPktTime(latestTodayPunch.timestamp)}</Text>
           </View>
-        )}
+        ) : null}
       </Card>
 
       <GeofenceMapCard
@@ -1214,84 +1167,81 @@ function AttendanceScreen() {
 
       {/* Punch correction: request-only. The original punch is never
           overwritten — the office reviews the flagged request. */}
-      {todayLogs.length > 0 ? (
-        <View style={{ marginTop: layout.section }}>
-          <Button
+      <Card entranceDelay={false} style={{ marginTop: layout.section, paddingVertical: space.sm }}>
+        {todayLogs.length > 0 ? (
+          <LinkRow
             title={showCorrection ? "Hide correction request" : "Wrong punch? Request a correction"}
-            variant="ghost"
-            size="md"
+            open={showCorrection}
             onPress={() => {
               setCorrectionLogId((current) => current ?? latestTodayPunch?.id ?? null);
               setShowCorrection((v) => !v);
             }}
           />
-          {showCorrection ? (
-            <Card layoutAnimation style={{ marginTop: space.md }}>
-              <Text style={{ color: colors.text, fontWeight: "800", marginBottom: space.sm }}>
-                Which punch is wrong?
-              </Text>
-              {todayLogs.map((log) => {
-                const selected = (correctionLogId ?? latestTodayPunch?.id) === log.id;
-                const isOut = isCheckOutLog(log);
-                return (
-                  <PressableScale
-                    key={log.id}
-                    onPress={() => setCorrectionLogId(log.id)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    style={{
-                      minHeight: 52,
-                      justifyContent: "center",
-                      padding: space.md,
-                      borderRadius: radius.md,
-                      borderWidth: 1,
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor: selected ? colors.primaryMuted : colors.surfaceElevated,
-                      marginBottom: space.sm,
-                    }}
-                  >
-                    <Text style={{ color: colors.text, fontWeight: "700" }}>
-                      {selected ? "✓ " : ""}{isOut ? "Check out" : "Check in"} · {formatPktTime(log.timestamp)}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-              <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.sm, marginBottom: space.sm }}>
-                Why is it wrong? *
-              </Text>
-              <TextField
-                value={correctionReason}
-                onChangeText={setCorrectionReason}
-                placeholder="e.g. I checked in at the site but the punch was recorded late"
-                placeholderTextColor={colors.placeholder}
-                multiline
-                maxLength={300}
-                accessibilityLabel="Reason for the correction request"
-                style={{ minHeight: 88, marginBottom: space.md }}
-              />
-              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.md }}>
-                This sends a request for the office to review — it does not change your original punch.
-                {!ATTENDANCE_CORRECTION_ENABLED
-                  ? " Correction requests are not switched on yet (the office system does not support them) — ask your manager to fix the punch in the software."
-                  : ""}
-              </Text>
-              <Button
-                title="Send correction request"
-                loading={correctionBusy}
-                onPress={() => void submitCorrectionRequest()}
-              />
-            </Card>
-          ) : null}
-        </View>
+        ) : null}
+        <LinkRow
+          title={showHistory ? "Hide today's logs" : "Show punch history"}
+          open={showHistory}
+          divided={todayLogs.length > 0}
+          onPress={() => setShowHistory((v) => !v)}
+        />
+      </Card>
+      {todayLogs.length > 0 && showCorrection ? (
+        <Card layoutAnimation style={{ marginTop: space.md }}>
+          <Text style={{ color: colors.text, fontWeight: "800", marginBottom: space.sm }}>
+            Which punch is wrong?
+          </Text>
+          {todayLogs.map((log) => {
+            const selected = (correctionLogId ?? latestTodayPunch?.id) === log.id;
+            const isOut = isCheckOutLog(log);
+            return (
+              <PressableScale
+                key={log.id}
+                onPress={() => setCorrectionLogId(log.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={{
+                  minHeight: 52,
+                  justifyContent: "center",
+                  padding: space.md,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.primaryMuted : colors.surfaceElevated,
+                  marginBottom: space.sm,
+                }}
+              >
+                <Text style={{ color: colors.text, fontWeight: "700" }}>
+                  {selected ? "✓ " : ""}{isOut ? "Check out" : "Check in"} · {formatPktTime(log.timestamp)}
+                </Text>
+              </PressableScale>
+            );
+          })}
+          <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.sm, marginBottom: space.sm }}>
+            Why is it wrong? *
+          </Text>
+          <TextField
+            value={correctionReason}
+            onChangeText={setCorrectionReason}
+            placeholder="e.g. I checked in at the site but the punch was recorded late"
+            placeholderTextColor={colors.placeholder}
+            multiline
+            maxLength={300}
+            accessibilityLabel="Reason for the correction request"
+            style={{ minHeight: 88, marginBottom: space.md }}
+          />
+          <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.md }}>
+            This sends a request for the office to review — it does not change your original punch.
+            {!ATTENDANCE_CORRECTION_ENABLED
+              ? " Correction requests are not switched on yet (the office system does not support them) — ask your manager to fix the punch in the software."
+              : ""}
+          </Text>
+          <Button
+            title="Send correction request"
+            loading={correctionBusy}
+            onPress={() => void submitCorrectionRequest()}
+          />
+        </Card>
       ) : null}
-
-      <Button
-        title={showHistory ? "Hide today's logs" : "Show punch history"}
-        variant="ghost"
-        size="md"
-        onPress={() => setShowHistory((v) => !v)}
-        style={{ marginTop: layout.section }}
-      />
       {showHistory ? (
         <>
           <Text

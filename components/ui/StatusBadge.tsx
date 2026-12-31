@@ -3,8 +3,12 @@ import { colors, radius, space } from "@/constants/theme";
 
 const MAP: Record<string, string> = {
   Assigned: colors.high,
-  Accepted: colors.primary,
-  InProgress: "#3B82F6",
+  newJob: "#FB7185",
+  Accepted: "#34D399",
+  InProgress: "#60A5FA",
+  "In progress": "#60A5FA",
+  "Partially completed": colors.high,
+  Reassigned: colors.textMuted,
   Paused: colors.textDim,
   AwaitingFeedback: colors.high,
   CompletedPendingVerification: colors.success,
@@ -18,12 +22,14 @@ const MAP: Record<string, string> = {
   Rejected: colors.danger,
   urgent: colors.urgent,
   high: colors.high,
-  normal: colors.primary,
+  normal: "#34D399",
   low: colors.textDim,
   pending: colors.high,
   accepted: colors.success,
   rejected: colors.danger,
-  acknowledged: colors.primary,
+  acknowledged: "#34D399",
+  approved: colors.success,
+  cancelled: colors.textMuted,
 };
 
 const FRIENDLY: Record<string, string> = {
@@ -57,8 +63,8 @@ export function StatusBadge({
   tone?: string;
   friendly?: boolean;
 }) {
-  const raw = MAP[tone ?? label] ?? colors.surfaceElevated;
-  const bg = typeof raw === "string" ? raw : colors.surfaceElevated;
+  const raw = MAP[tone ?? label] ?? colors.textMuted;
+  const bg = typeof raw === "string" ? raw : colors.textMuted;
   const text = friendly ? FRIENDLY[label] ?? String(label ?? "") : String(label ?? "");
   return (
     <View

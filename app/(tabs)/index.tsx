@@ -283,8 +283,9 @@ function JobsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: layout.screenTop }}>
       <ScreenHeader
+        clean
         title={`Hi, ${firstName}`}
-        subtitle="Your assigned jobs — tap one to open it"
+        subtitle="Your assigned jobs. Tap one to open it."
         right={
           <PressableScale
             accessibilityRole="button"
@@ -293,28 +294,14 @@ function JobsScreen() {
               void haptic.tap();
               router.push("/(tabs)/requests");
             }}
-            style={{
-              backgroundColor: unread > 0 ? colors.urgent : "rgba(2,32,24,0.55)",
-              borderWidth: 1,
-              borderColor: unread > 0 ? colors.urgent : "rgba(110,231,183,0.45)",
-              borderRadius: 16,
-              paddingHorizontal: space.md,
-              minHeight: tapMin,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-            }}
+            style={{ backgroundColor: colors.surfaceElevated, borderRadius: radius.md, paddingHorizontal: 14, height: tapMin, flexDirection: "row", alignItems: "center", gap: space.sm }}
           >
-            <Bell size={icon.control} strokeWidth={icon.stroke} color={unread > 0 ? "#fff" : "#6EE7B7"} />
-            <Text
-              style={{
-                color: "#fff",
-                fontWeight: "800",
-                fontSize: 14,
-              }}
-            >
-              {unread}
-            </Text>
+            <Bell size={icon.row} strokeWidth={icon.stroke} color={colors.text} />
+            {unread > 0 ? (
+              <View style={{ minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: radius.full, backgroundColor: colors.urgent, alignItems: "center", justifyContent: "center" }}>
+                <Text maxFontSizeMultiplier={1.2} style={{ color: "#fff", fontWeight: "700", fontSize: 13, lineHeight: 17 }}>{unread}</Text>
+              </View>
+            ) : null}
           </PressableScale>
         }
       />
@@ -341,6 +328,7 @@ function JobsScreen() {
             <Chip
               key={f.id}
               label={f.label}
+              light
               selected={active}
               onPress={() => {
                 void haptic.select();
@@ -369,63 +357,34 @@ function JobsScreen() {
       ) : null}
 
       {assignedJobs.length > 0 ? (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: space.md,
-            gap: space.sm,
-            flexWrap: "wrap",
-          }}
-        >
-          <PressableScale
-            onPress={() => {
-              void haptic.select();
-              setSelectMode((v) => !v);
-              setSelectedIds([]);
-            }}
-            style={{
-              paddingHorizontal: space.md,
-              minHeight: tapMin,
-              justifyContent: "center",
-              borderRadius: radius.full,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: selectMode ? colors.primary : colors.surface,
-            }}
-          >
-            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
-              {selectMode ? "Cancel select" : "Select jobs"}
-            </Text>
-          </PressableScale>
-          {selectMode ? (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: space.md, gap: space.sm, flexWrap: "wrap" }}>
+          <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{assignedJobs.length} waiting to accept</Text>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
             <PressableScale
-              disabled={selectedIds.length === 0 || batchMutation.isPending}
               onPress={() => {
-                void haptic.tap();
-                batchMutation.mutate();
+                void haptic.select();
+                setSelectMode((v) => !v);
+                setSelectedIds([]);
               }}
-              style={{
-                paddingHorizontal: space.lg,
-                minHeight: tapMin,
-                justifyContent: "center",
-                borderRadius: radius.full,
-                backgroundColor: selectedIds.length === 0 ? colors.surface : colors.primary,
-                opacity: selectedIds.length === 0 ? 0.5 : 1,
-              }}
+              style={{ paddingHorizontal: space.lg, minHeight: tapMin, justifyContent: "center", borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }}
             >
-              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>
-                {batchMutation.isPending
-                  ? "Accepting..."
-                  : "Accept " + selectedIds.length}
-              </Text>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{selectMode ? "Cancel select" : "Select jobs"}</Text>
             </PressableScale>
-          ) : (
-            <Text style={{ color: colors.textDim, fontSize: 13 }}>
-              {assignedJobs.length} waiting to accept
-            </Text>
-          )}
+            {selectMode ? (
+              <PressableScale
+                disabled={selectedIds.length === 0 || batchMutation.isPending}
+                onPress={() => {
+                  void haptic.tap();
+                  batchMutation.mutate();
+                }}
+                style={{ paddingHorizontal: space.lg, minHeight: tapMin, justifyContent: "center", borderRadius: radius.md, backgroundColor: selectedIds.length === 0 ? colors.surfaceElevated : colors.primary }}
+              >
+                <Text style={{ color: selectedIds.length === 0 ? colors.textDim : "#fff", fontWeight: "700", fontSize: 15 }}>
+                  {batchMutation.isPending ? "Accepting..." : "Accept " + selectedIds.length}
+                </Text>
+              </PressableScale>
+            ) : null}
+          </View>
         </View>
       ) : null}
 

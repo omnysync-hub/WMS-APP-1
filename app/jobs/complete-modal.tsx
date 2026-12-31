@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Chip } from "@/components/ui/Chip";
+import { SplitBar } from "@/components/ui/Look";
 import { LoadingCards } from "@/components/ui/Skeleton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { TextField } from "@/components/ui/TextField";
@@ -17,7 +17,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { Banknote, Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, Wrench, X } from "lucide-react-native";
+import { Camera, Check, CheckCircle2, ImagePlus, Minus, Plus, Search, Wrench, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -31,7 +31,7 @@ import {
   type FinishDraft,
 } from "@/services/finishState";
 import { useAuthStore } from "@/store/authStore";
-import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
+import { card as cardToken, colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import { formatMoney, parseJobLine, calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
@@ -377,6 +377,8 @@ export default function CompleteModal() {
   const collects = technicianCollects(jobQuery.data);
   const numericReceived = Number(paymentAmount) || 0;
   const paymentDiff = numericReceived - billingSummary.netTotal;
+  const collectedNow = paymentMeans === "unmarked" ? 0 : Math.max(0, Math.min(numericReceived || 0, billingSummary.netTotal));
+  const remainingNow = Math.max(0, billingSummary.netTotal - collectedNow);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -650,6 +652,7 @@ export default function CompleteModal() {
       keyboardShouldPersistTaps="handled"
     >
       <ScreenHeader
+        clean
         title="Finish job"
         subtitle="Add proof photos, payment, then submit."
       />
@@ -1184,121 +1187,41 @@ export default function CompleteModal() {
       )}
 
       {/* Money to Collect Section */}
-      <View
-        testID="finish-money"
-        style={{
-          backgroundColor: colors.surfaceElevated,
-          borderRadius: radius.lg,
-          borderWidth: 1.5,
-          borderColor: colors.primary,
-          padding: layout.cardPadding,
-          marginBottom: layout.section,
-          gap: space.md,
-        }}
-      >
-        {/* Header: Title + Big Net Amount */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: radius.md,
-              flexShrink: 0,
-              backgroundColor: "rgba(16, 185, 129, 0.15)",
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: "rgba(16, 185, 129, 0.3)",
-            }}
-          >
-            <Banknote size={icon.row} strokeWidth={icon.stroke} color={colors.success} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ color: colors.textDim, fontWeight: "800", fontSize: 12.5, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase" }}>
-              {collects ? "Money to Collect" : "Money to Collect (none)"}
-            </Text>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, lineHeight: 30, marginTop: 2, fontVariant: ["tabular-nums"] }}>
-              {formatMoney(collects ? billingSummary.netTotal : 0)}
-            </Text>
-          </View>
-        </View>
-
-        {/* Breakdown */}
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderRadius: radius.md,
-            padding: space.md,
-            gap: space.sm,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Materials (Parts used)</Text>
-            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-              {formatMoney(billingSummary.materialsTotal)}
-            </Text>
-          </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Services & Labor</Text>
-            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-              {formatMoney(billingSummary.servicesTotal)}
-            </Text>
-          </View>
-          {billingSummary.discountsTotal > 0 && (
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "600" }}>Approved Discount</Text>
-              <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 14 }}>
-                - {formatMoney(billingSummary.discountsTotal)}
-              </Text>
-            </View>
-          )}
-          {/* B5: discount lives at the finish stage — request it here, while
-              finishing, not from the job screen during the work. */}
-          {!jobQuery.data?.isFoc ? (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="Ask for discount"
-              onPress={() => {
+      <View testID="finish-money" style={{ marginBottom: layout.section }}>
+        <View style={[cardToken, { marginBottom: layout.section }]}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.md }}>
+            <Text style={{ flex: 1, color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Total Expected Bill</Text>
+            {/* B5: discount lives at the finish stage: request it here, while
+                finishing, not from the job screen during the work. */}
+            {!jobQuery.data?.isFoc ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Ask for discount"
+                onPress={() => {
                 void haptic.tap();
                 router.push({
                   pathname: "/jobs/discount-modal",
                   params: { jobId: jobId! },
                 });
               }}
-              style={{
-                alignSelf: "flex-start",
-                minHeight: tapMin,
-                justifyContent: "center",
-                paddingHorizontal: space.lg,
-                paddingVertical: space.sm,
-                borderRadius: radius.sm,
-                backgroundColor: "rgba(251, 191, 36, 0.12)",
-                borderWidth: 1,
-                borderColor: "#FBBF24",
-              }}
-            >
-              <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
-                Ask for discount
-              </Text>
-            </PressableScale>
-          ) : null}
-          {billingSummary.taxAmount > 0 && (
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "600" }}>{billingSummary.taxLabel}</Text>
-              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-                {billingSummary.taxInclusive ? "" : "+ "}{formatMoney(billingSummary.taxAmount)}
-              </Text>
-            </View>
-          )}
-          <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: space.xs }} />
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>Total Expected Bill</Text>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>
-              {formatMoney(billingSummary.netTotal)}
-            </Text>
+                style={{ minHeight: tapMin, justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: colors.warningBg }}
+              >
+                <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 15 }}>Ask for discount</Text>
+              </PressableScale>
+            ) : null}
           </View>
+          <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 34, lineHeight: 42, marginBottom: space.md, fontVariant: ["tabular-nums"] }}>
+            {formatMoney(billingSummary.netTotal)}
+          </Text>
+          <BillRow label="Materials (Parts used)" value={formatMoney(billingSummary.materialsTotal)} />
+          <BillRow label="Services & Labor" value={formatMoney(billingSummary.servicesTotal)} />
+          {billingSummary.discountsTotal > 0 ? (
+            <BillRow label="Approved Discount" value={`- ${formatMoney(billingSummary.discountsTotal)}`} color={colors.warning} />
+          ) : null}
+          {billingSummary.taxAmount > 0 ? (
+            <BillRow label={billingSummary.taxLabel ?? "Tax"} value={`${billingSummary.taxInclusive ? "" : "+ "}${formatMoney(billingSummary.taxAmount)}`} />
+          ) : null}
+          {!collects ? <BillRow label="Money to Collect (none)" value={formatMoney(0)} /> : null}
         </View>
 
         {!collects ? (
@@ -1308,118 +1231,93 @@ export default function CompleteModal() {
             tone="info"
           />
         ) : (
-        <>
-        {/* Quick Fill Button */}
-        {billingSummary.netTotal > 0 && (
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={`Collect full ${formatMoney(billingSummary.netTotal)}`}
-            onPress={() => {
-              void haptic.press();
-              setPaymentAmount(String(billingSummary.netTotal));
-              if (paymentMeans === "unmarked") setPaymentMeans("cash");
-            }}
-            style={{
-              backgroundColor: colors.primary,
-              paddingVertical: 12,
-              paddingHorizontal: 16,
-              borderRadius: radius.md,
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: 52,
-            }}
-          >
-            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 14 }}>
-              Collect Full {formatMoney(billingSummary.netTotal)}
-            </Text>
-          </PressableScale>
-        )}
-
-        <Text style={{ color: colors.textDim, marginTop: 4, fontWeight: "700", fontSize: 14 }}>
-          Payment method
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-          {PAYMENTS.map((p) => (
-            <View key={p.id} style={{ flexGrow: 1, flexBasis: "46%" }}>
-              <Chip
-                label={p.label}
-                selected={paymentMeans === p.id}
-                onPress={() => {
-                  void haptic.select();
-                  setPaymentMeans(p.id);
-                }}
-              />
+          <>
+            <Text style={fieldLabel}>Payment method</Text>
+            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs, padding: space.xs, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input }}>
+              {PAYMENTS.map((p) => {
+                const on = paymentMeans === p.id;
+                return (
+                  <PressableScale
+                    key={p.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={p.label}
+                    accessibilityState={{ selected: on, checked: on }}
+                    onPress={() => {
+                      void haptic.select();
+                      setPaymentMeans(p.id);
+                    }}
+                    style={{ flexGrow: 1, minHeight: tapMin, paddingHorizontal: space.sm, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: on ? colors.borderSubtle : "transparent" }}
+                  >
+                    <Text maxFontSizeMultiplier={1.3} style={{ color: on ? colors.text : colors.textMuted, fontSize: 15, lineHeight: 20, fontWeight: on ? "700" : "600" }}>{p.label}</Text>
+                  </PressableScale>
+                );
+              })}
             </View>
-          ))}
-        </View>
 
-        {paymentMeans !== "unmarked" && (
-          <View style={{ marginTop: 4 }}>
-            <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "600", fontSize: 14 }}>
-              Amount received (PKR)
-            </Text>
-            <TextField
-              value={paymentAmount}
-              onChangeText={setPaymentAmount}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor={colors.placeholder}
-              style={[field, { fontSize: 20, fontWeight: "800", backgroundColor: colors.surface }]}
-            />
-          </View>
-        )}
+            {paymentMeans !== "unmarked" ? <Text style={[fieldLabel, { marginTop: space.xl }]}>Amount received (PKR)</Text> : null}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: paymentMeans === "unmarked" ? space.md : 0 }}>
+              {paymentMeans !== "unmarked" ? (
+                <View style={{ flexGrow: 1, flexBasis: 130 }}>
+                  <TextField
+                    value={paymentAmount}
+                    onChangeText={setPaymentAmount}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholder}
+                    accessibilityLabel="Amount received (PKR)"
+                    style={[field, { fontSize: 20, lineHeight: 26, fontWeight: "700" }]}
+                  />
+                </View>
+              ) : null}
+              {billingSummary.netTotal > 0 ? (
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`Collect full ${formatMoney(billingSummary.netTotal)}`}
+                  onPress={() => {
+                    void haptic.press();
+                    setPaymentAmount(String(billingSummary.netTotal));
+                    if (paymentMeans === "unmarked") setPaymentMeans("cash");
+                  }}
+                  style={{ flexGrow: 1, minHeight: 54, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>Collect Full {formatMoney(billingSummary.netTotal)}</Text>
+                </PressableScale>
+              ) : null}
+            </View>
 
-        {/* Live Balance / Payment feedback */}
-        <View
-          style={{
-            padding: 12,
-            borderRadius: 10,
-            backgroundColor:
-              paymentMeans === "unmarked"
-                ? colors.surface
-                : paymentDiff === 0 && numericReceived > 0
-                  ? "rgba(16, 185, 129, 0.15)"
-                  : paymentDiff < 0
-                    ? "rgba(245, 158, 11, 0.12)"
-                    : colors.surface,
-            borderWidth: 1,
-            borderColor:
-              paymentMeans === "unmarked"
-                ? colors.border
-                : paymentDiff === 0 && numericReceived > 0
-                  ? colors.success
-                  : paymentDiff < 0
-                    ? colors.high
-                    : colors.border,
-          }}
-        >
-          {paymentMeans === "unmarked" ? (
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-              Customer not paying now · Uncollected balance: {formatMoney(billingSummary.netTotal)}
-            </Text>
-          ) : paymentDiff === 0 && numericReceived > 0 ? (
-            <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>
-              ✓ Full payment collected ({formatMoney(numericReceived)})
-            </Text>
-          ) : paymentDiff < 0 ? (
-            <Text style={{ color: colors.high, fontWeight: "700", fontSize: 14 }}>
-              ⚠️ Partial collection: {formatMoney(numericReceived)} · Remaining balance: {formatMoney(Math.abs(paymentDiff))}
-            </Text>
-          ) : paymentDiff > 0 ? (
-            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>
-              ℹ️ Received: {formatMoney(numericReceived)} · Return change: {formatMoney(paymentDiff)}
-            </Text>
-          ) : (
-            <Text style={{ color: colors.textDim, fontSize: 13 }}>
-              Enter the amount collected from customer
-            </Text>
-          )}
-        </View>
-        </>
+            {/* Live balance */}
+            <View style={{ marginTop: space.lg, gap: space.sm }}>
+              <SplitBar
+                label={`${formatMoney(collectedNow)} collected, ${formatMoney(remainingNow)} remaining`}
+                parts={[{ value: collectedNow, color: colors.focus }, { value: remainingNow, color: "#5C4813" }]}
+              />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.md }}>
+                {paymentMeans === "unmarked" ? (
+                  <>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Customer not paying now</Text>
+                    <Text style={{ color: colors.warning, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>{formatMoney(billingSummary.netTotal)} uncollected</Text>
+                  </>
+                ) : numericReceived > 0 ? (
+                  <>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{formatMoney(numericReceived)} collected</Text>
+                    <Text style={{ color: paymentDiff < 0 ? colors.warning : colors.focus, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>
+                      {paymentDiff < 0
+                        ? `${formatMoney(-paymentDiff)} remaining`
+                        : paymentDiff > 0
+                          ? `Return change ${formatMoney(paymentDiff)}`
+                          : "Full payment"}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Enter the amount collected from customer</Text>
+                )}
+              </View>
+            </View>
+          </>
         )}
       </View>
 
-      <Text style={{ color: colors.textDim, marginBottom: 6, fontWeight: "700" }}>
+      <Text style={fieldLabel}>
         What did you do?
       </Text>
       <TextField
@@ -1435,7 +1333,7 @@ export default function CompleteModal() {
         testID="finish-submit"
         title={
           photoUris.length
-            ? `Submit & close · ${photoUris.length} photo${photoUris.length === 1 ? "" : "s"}`
+            ? `Submit & close, ${photoUris.length} photo${photoUris.length === 1 ? "" : "s"}`
             : "Add a photo to submit"
         }
         loading={mutation.isPending}
@@ -1692,3 +1590,13 @@ export default function CompleteModal() {
 }
 
 const field = inputToken;
+const fieldLabel = { color: colors.textMuted, fontSize: 15, lineHeight: 21, fontWeight: "600" as const, marginBottom: space.sm };
+
+function BillRow({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md, paddingVertical: space.md - 2, borderTopWidth: 1, borderTopColor: colors.divider }}>
+      <Text style={{ flex: 1, color: color ?? colors.textMuted, fontSize: 15, lineHeight: 21 }}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.25} style={{ color: color ?? colors.text, fontWeight: "700", fontSize: 15, lineHeight: 21, textAlign: "right", fontVariant: ["tabular-nums"] }}>{value}</Text>
+    </View>
+  );
+}

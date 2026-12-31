@@ -1,6 +1,8 @@
 import { Text, View } from "react-native";
+import { MapPin } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
-import { colors, GEOFENCE_RADIUS_M, space, type, layout } from "@/constants/theme";
+import { IconTile } from "@/components/ui/Look";
+import { colors, GEOFENCE_RADIUS_M, space, layout, icon, radius } from "@/constants/theme";
 
 export function GeofenceMapCard({
   label,
@@ -32,57 +34,30 @@ export function GeofenceMapCard({
           ? "Location not found yet"
           : "Finding your location…";
   const statusColor =
-    distanceM == null ? colors.textMuted : within ? colors.success : colors.high;
+    distanceM == null ? colors.textMuted : within ? colors.focus : colors.warning;
 
   return (
-    <Card style={{ marginBottom: layout.stack }}>
-      <Text style={{ color: colors.textDim, ...type.caption }}>Your site</Text>
-      <Text style={{ color: colors.text, fontWeight: "800", fontSize: 18, marginTop: space.xs }}>
-        {label}
-      </Text>
-      <Text
-        style={{
-          color: statusColor,
-          marginTop: space.md,
-          fontWeight: "800",
-          fontSize: 17,
-        }}
-      >
-        {statusLabel}
-      </Text>
-      <Text style={{ color: colors.textMuted, marginTop: space.xs, ...type.subtitle }}>
-        {distanceM == null
+    <Card style={{ marginBottom: layout.stack, padding: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+        <IconTile><MapPin size={icon.control} color={colors.focus} strokeWidth={icon.stroke} /></IconTile>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text accessibilityLabel={`Your site: ${label}`} style={{ color: colors.text, fontWeight: "700", fontSize: 17, lineHeight: 23 }}>{label}</Text>
+          {distanceM == null ? <Text style={{ color: colors.textMuted, marginTop: 2, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>{statusLabel}</Text> : null}
+          <Text style={{ color: colors.textMuted, marginTop: 2, fontSize: 14, lineHeight: 20 }}>
+            {distanceM == null
           ? state === "no-zones"
             ? "You can still check in below. If the app asks for location, use your work password."
             : state === "unavailable"
               ? "Turn on GPS and wait a few seconds, or tap Check In and use your work password."
               : "Turn on GPS if this stays blank."
           : within
-            ? `${Math.round(distanceM)}m from the check-in zone — you’re good.`
+            ? `${Math.round(distanceM)}m from the check-in zone, you’re good.`
             : `${Math.round(distanceM)}m from ${label} (need to be within ${radiusM}m).`}
-      </Text>
-      <View
-        style={{
-          marginTop: space.md,
-          height: 8,
-          borderRadius: 999,
-          backgroundColor: colors.surfaceElevated,
-          overflow: "hidden",
-        }}
-      >
-        <View
-          style={{
-            width:
-              distanceM == null
-                ? "0%"
-                : `${Math.max(
-                    8,
-                    Math.min(100, 100 - (distanceM / (radiusM * 2)) * 100)
-                  )}%`,
-            height: "100%",
-            backgroundColor: within ? colors.primary : colors.high,
-          }}
-        />
+          </Text>
+        </View>
+        {distanceM != null ? <View style={{ flexShrink: 0, maxWidth: "36%", paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.full, backgroundColor: within ? colors.primarySoft : colors.warningBg }}>
+          <Text maxFontSizeMultiplier={1.25} style={{ color: statusColor, fontWeight: "700", fontSize: 13.5, lineHeight: 18, textAlign: "center" }}>{statusLabel}</Text>
+        </View> : null}
       </View>
     </Card>
   );

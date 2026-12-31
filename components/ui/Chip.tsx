@@ -17,6 +17,7 @@ export function Chip({
   icon: chipIcon,
   disabled,
   accessibilityLabel,
+  light,
 }: {
   label: string;
   selected?: boolean;
@@ -24,6 +25,8 @@ export function Chip({
   icon?: ReactNode;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** Selected turns white, with no tick: for filter rows. */
+  light?: boolean;
 }) {
   return (
     <PressableScale
@@ -36,8 +39,8 @@ export function Chip({
         paddingHorizontal: space.lg,
         borderRadius: control.chipRadius,
         borderWidth: 1.5,
-        borderColor: selected ? colors.primary : colors.border,
-        backgroundColor: selected ? colors.primary : colors.surface,
+        borderColor: selected ? (light ? colors.text : colors.primary) : colors.border,
+        backgroundColor: selected ? (light ? colors.text : colors.primary) : light ? "transparent" : colors.surface,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
@@ -45,7 +48,7 @@ export function Chip({
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      {selected ? (
+      {selected && !light ? (
         <Animated.View
           entering={ZoomIn.springify()
             .damping(motion.springPop.damping)
@@ -61,7 +64,7 @@ export function Chip({
       <Text
         maxFontSizeMultiplier={1.3}
         style={{
-          color: selected ? colors.onPrimary : colors.text,
+          color: selected ? (light ? colors.background : colors.onPrimary) : colors.text,
           fontSize: 14,
           lineHeight: 19,
           fontWeight: selected ? "800" : "600",

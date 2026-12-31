@@ -7,6 +7,7 @@ import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Briefcase, ChevronRight, HardHat, Package, Receipt } from "lucide-react-native";
 import { tasksToAccept, useMyProjects } from "@/components/projects/ProjectsHome";
+import { IconTile, SplitBar, tint } from "@/components/ui/Look";
 import { Card } from "@/components/ui/Card";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -26,7 +27,7 @@ import {
   retryPendingTelemetryStop,
   stopTelemetry,
 } from "@/services/telemetryService";
-import { colors, radius, space, tapMin, type, layout, icon, motion, depth } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon } from "@/constants/theme";
 import { calculateJobBilling, isTechnicianDoneStatus } from "@/lib/jobLineFormat";
 import { isFinished } from "@/lib/projectText";
 import { addPktDays, formatPktTime, pktDateKey, pktWeekStartKey } from "@/lib/pktTime";
@@ -170,39 +171,17 @@ function DashboardScreen() {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: space.lg,
-          paddingBottom: space.md,
+          marginBottom: space.xl,
           gap: space.md,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: radius.md,
-              flexShrink: 0,
-              backgroundColor: "#FFFFFF",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 4,
-              ...depth.card,
-            }}
-          >
-            <Image
-              source={require("@/assets/workman-logo.png")}
-              style={{ width: "100%", height: "100%", resizeMode: "contain" }}
-            />
+          <View style={{ width: 48, height: 48, borderRadius: radius.md, flexShrink: 0, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", padding: 4 }}>
+            <Image source={require("@/assets/workman-logo.png")} style={{ width: "100%", height: "100%", resizeMode: "contain" }} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", fontSize: 15, lineHeight: 20, letterSpacing: 0.5 }}>
-              WORKMAN SERVICES
-            </Text>
-            <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 17, fontWeight: "600" }}>
-              Field Operations
-            </Text>
+            <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 16, lineHeight: 22 }}>Workman Services</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 19 }}>Field Operations</Text>
           </View>
         </View>
 
@@ -211,14 +190,17 @@ function DashboardScreen() {
           style={alertButton}
           accessibilityLabel={`${unread} unread requests`}
         >
-          <Bell size={icon.control} color="#fff" strokeWidth={icon.stroke} />
+          <Bell size={icon.row} color={colors.text} strokeWidth={icon.stroke} />
           {unread > 0 ? (
-            <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>{unread}</Text>
+            <View style={{ minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: radius.full, backgroundColor: colors.urgent, alignItems: "center", justifyContent: "center" }}>
+              <Text maxFontSizeMultiplier={1.2} style={{ color: "#fff", fontWeight: "700", fontSize: 13, lineHeight: 17 }}>{unread}</Text>
+            </View>
           ) : null}
         </PressableScale>
       </View>
 
       <ScreenHeader
+        clean
         title={`Good day, ${firstName}`}
         subtitle="Here is your field work at a glance."
       />
@@ -347,15 +329,39 @@ function DashboardScreen() {
           )}
         </>
       ) : null}
+      {jobsQuery.isLoading ? null : (
+        <Card style={{ marginBottom: layout.stack }}>
+          <SplitBar
+            label={`${summary.newJobs} new and ${summary.accepted} accepted`}
+            parts={[{ value: summary.newJobs, color: tint.newJob }, { value: summary.accepted, color: colors.focus }]}
+          />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.md, marginTop: space.lg }}>
+            {([
+              ["New", summary.newJobs, tint.newJob],
+              ["Accepted", summary.accepted, colors.focus],
+              ["Today", summary.today, tint.today],
+              ["This week", summary.week, tint.week],
+            ] as const).map(([label, value, tone]) => (
+              <View key={label} accessible accessibilityLabel={`${label}: ${value}`}>
+                <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: space.xs }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+                  <Text maxFontSizeMultiplier={1.25} style={{ color: colors.textMuted, fontSize: 14, lineHeight: 19 }}>{label}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </Card>
+      )}
       {projectsQuery.data?.length ? (
         <PressableScale
           onPress={() => router.push("/projects" as never)}
           accessibilityLabel={projectTasksWaiting ? `Projects. ${tasksToAccept(projectTasksWaiting)}` : "Projects"}
           style={projectsLink}
         >
-          <HardHat size={icon.row} color={colors.focus} strokeWidth={icon.stroke} />
+          <IconTile><HardHat size={icon.row} color={colors.focus} strokeWidth={icon.stroke} /></IconTile>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ color: colors.text, ...type.heading }}>Projects</Text>
+            <Text style={{ color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: "700" }}>Projects</Text>
             <Text style={{ color: projectTasksWaiting ? colors.warning : colors.textMuted, ...type.bodySmall }}>
               {projectTasksWaiting
                 ? tasksToAccept(projectTasksWaiting)
@@ -369,44 +375,26 @@ function DashboardScreen() {
       ) : null}
       {jobsQuery.isLoading ? <LoadingCards label="Loading your field work…" count={3} /> : (
         <>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-            {[
-              ["New", summary.newJobs, colors.urgent],
-              ["Accepted", summary.accepted, colors.primary],
-              ["Today", summary.today, colors.high],
-              ["This week", summary.week, colors.success],
-            ].map(([label, value, tone], index) => (
-              <Card key={String(label)} entranceDelay={index * motion.stagger} style={{ flexGrow: 1, flexBasis: "46%", minWidth: 132, minHeight: 112, borderTopWidth: 3, borderTopColor: String(tone) }}>
-                <Text style={{ color: colors.textDim, ...type.label }}>{label}</Text>
-                <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 30, lineHeight: 36, fontWeight: "900", marginTop: space.sm, fontVariant: ["tabular-nums"] }}>{value}</Text>
-              </Card>
+          <SectionHeader title="Money & materials" small />
+          <Card style={{ gap: space.lg }}>
+            {([
+              [Package, "Issued job value", summary.inventoryValue],
+              [Receipt, "Payment target", summary.paymentTarget],
+            ] as const).map(([Icon, label, value]) => (
+              <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                <IconTile><Icon size={icon.control} color={colors.focus} strokeWidth={icon.stroke} /></IconTile>
+                <Text style={{ flex: 1, color: colors.textMuted, fontSize: 16, lineHeight: 22 }}>{label}</Text>
+                <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(value)}</Text>
+              </View>
             ))}
-          </View>
-
-          <SectionHeader title="Money & materials" />
-          <View style={{ flexDirection: "row", gap: space.md }}>
-            <View style={{ flex: 1 }}>
-              <Card entranceDelay={motion.stagger} style={{ minHeight: 128 }}>
-                <Package size={icon.row} color={colors.high} />
-                <Text style={{ color: colors.textDim, ...type.caption, marginTop: 10 }}>Issued job value</Text>
-                <Text style={{ color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "900", marginTop: space.xs, fontVariant: ["tabular-nums"] }}>{money(summary.inventoryValue)}</Text>
-              </Card>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Card entranceDelay={motion.stagger * 2} style={{ minHeight: 128 }}>
-                <Receipt size={icon.row} color={colors.success} />
-                <Text style={{ color: colors.textDim, ...type.caption, marginTop: 10 }}>Payment target</Text>
-                <Text style={{ color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "900", marginTop: space.xs, fontVariant: ["tabular-nums"] }}>{money(summary.paymentTarget)}</Text>
-              </Card>
-            </View>
-          </View>
-          <Text style={{ color: colors.textDim, fontSize: 12.5, lineHeight: 16, marginTop: 8 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 19 }}>Estimated amount to collect. The final amount appears when you finish the job.</Text>
+          </Card>
 
           <PressableScale onPress={() => router.push("/(tabs)")} style={primaryLink}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, flex: 1, minWidth: 0 }}>
               <Briefcase size={icon.row} color="#fff" strokeWidth={icon.stroke} />
               <View>
-                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>Open all jobs</Text>
+                <Text style={{ color: "#fff", fontWeight: "700", fontSize: 17 }}>Open all jobs</Text>
                 <Text style={{ color: "#D1FAE5", fontSize: 13, marginTop: 2 }}>{summary.active.length} active jobs</Text>
               </View>
             </View>
@@ -418,12 +406,12 @@ function DashboardScreen() {
   );
 }
 
-const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.urgent, flexDirection: "row" as const, gap: 6, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 12 };
+const alertButton = { minWidth: tapMin, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, flexDirection: "row" as const, gap: space.sm, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: 14 };
 // Action button sitting directly under an InlineBanner (which already
 // carries marginBottom) — pulled up so banner + action read as one unit.
 const bannerAction = { marginTop: -space.sm, marginBottom: space.lg, minHeight: tapMin, borderRadius: radius.md, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, alignItems: "center" as const, justifyContent: "center" as const, paddingHorizontal: space.lg };
 const bannerActionText = { color: colors.text, fontWeight: "800" as const, fontSize: 15, lineHeight: 20, textAlign: "center" as const, flexShrink: 1 };
-const projectsLink = { marginBottom: space.lg, minHeight: 76, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.borderCard, paddingHorizontal: space.lg, paddingVertical: space.md, flexDirection: "row" as const, alignItems: "center" as const };
+const projectsLink = { marginBottom: layout.stack, minHeight: 76, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.surfaceCard, borderWidth: 1, borderColor: colors.borderCard, paddingHorizontal: space.lg, paddingVertical: space.md, flexDirection: "row" as const, alignItems: "center" as const };
 const primaryLink = { marginTop: space.xl, minHeight: 80, gap: space.md, borderRadius: radius.lg, backgroundColor: colors.primary, paddingHorizontal: space.lg, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const };
 
 export default withErrorBoundary(DashboardScreen, "the home screen");

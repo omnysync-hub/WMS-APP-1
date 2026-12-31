@@ -9,12 +9,14 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { layout, motion, radius, space, type } from "@/constants/theme";
+import { colors, layout, motion, radius, space, type } from "@/constants/theme";
 
 type Props = {
   title: string;
   subtitle?: string;
   right?: ReactNode;
+  /** Plain heading on the page background, no banner. */
+  clean?: boolean;
 };
 
 /** Dot-grid texture, bottom-right — quiet brand pattern, zero assets. */
@@ -52,7 +54,25 @@ function DotGrid() {
  * only the surface got beautiful (Muhammad, 2026-12-13). Built from
  * plain views (no gradient library) so the OTA fingerprint is unchanged.
  */
-export function ScreenHeader({ title, subtitle, right }: Props) {
+export function ScreenHeader(props: Props) {
+  return props.clean ? <PlainHeader {...props} /> : <Banner {...props} />;
+}
+
+function PlainHeader({ title, subtitle, right }: Props) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md, marginBottom: space.lg + space.xs }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={1.25} numberOfLines={2} style={{ color: colors.text, ...type.hero, fontSize: 27, lineHeight: 34, fontWeight: "700" }}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={{ color: colors.textMuted, marginTop: space.xs, fontSize: 15, lineHeight: 22 }}>{subtitle}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+function Banner({ title, subtitle, right }: Props) {
   const reduced = useReducedMotion();
   const glow = useSharedValue(0);
 
