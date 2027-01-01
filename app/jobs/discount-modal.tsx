@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { Chip } from "@/components/ui/Chip";
+import { FieldLabel, SplitBar, ValueRow, tint } from "@/components/ui/Look";
 import { LoadingCards } from "@/components/ui/Skeleton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { TextField } from "@/components/ui/TextField";
@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { fetchJob, isQueuedOfflineResult, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
-import {  colors, input as inputToken, layout, icon, radius, space, type } from "@/constants/theme";
+import { colors, layout, radius, space, tapMin } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 
@@ -124,6 +124,9 @@ export default function DiscountModal() {
       ? calculateJobBilling({ ...(job ?? {}), discountAmount: existingDiscount + computed }).netTotal
       : amountDue;
 
+  const changed = computed > 0 && !limitError;
+  const shownDue = changed ? Math.max(0, dueAfter) : amountDue;
+
   const mutation = useMutation({
     mutationFn: () =>
       transitionJob(jobId!, {
@@ -165,7 +168,7 @@ export default function DiscountModal() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
     >
-      <ScreenHeader title="Ask for discount" subtitle="Request a percentage or fixed discount with a reason. The office approves it before the bill is closed." />
+      <ScreenHeader clean title="Ask for discount" subtitle="The office approves it before the bill is closed." />
 
       {jobQuery.isLoading ? (
         <LoadingCards label="Loading job bill…" count={2} />
@@ -176,58 +179,48 @@ export default function DiscountModal() {
         </View>
       ) : (
         <View style={{ gap: layout.stack }}>
-          {/* Amount due + request history */}
-          <Card style={{ gap: space.sm }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: colors.textMuted }}>Job total</Text>
-              <Text style={{ color: colors.text, fontWeight: "700" }}>{formatMoney(gross)}</Text>
+          {/* What the customer pays, live, then how that number is made */}
+          <Card>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{changed ? "Customer would pay" : "Customer pays"}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
+              <Text maxFontSizeMultiplier={1.2} style={{ color: colors.text, fontSize: 32, lineHeight: 40, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{formatMoney(shownDue)}</Text>
+              {changed ? <Text accessibilityLabel={`Before: ${formatMoney(amountDue)}`} style={{ color: colors.textDim, fontSize: 15, lineHeight: 21, textDecorationLine: "line-through" }}>{formatMoney(amountDue)}</Text> : null}
             </View>
-            {(job.discountAmount ?? 0) > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-                <Text style={{ color: "#FBBF24" }}>Approved discount</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "700" }}>- {formatMoney(Number(job.discountAmount))}</Text>
+            {changed ? (
+              <View style={{ marginTop: space.md }}>
+                <SplitBar label={`Discount ${formatMoney(computed)}`} parts={[{ value: shownDue, color: colors.focus }, { value: Math.max(0, amountDue - shownDue), color: colors.surfaceElevated }]} />
+                <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, marginTop: space.sm }}>Discount {formatMoney(computed)}</Text>
               </View>
             ) : null}
-            {taxAmount > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-                <Text style={{ color: colors.textMuted }}>Sales tax</Text>
-                <Text style={{ color: colors.text, fontWeight: "700" }}>+ {formatMoney(taxAmount)}</Text>
+            {taxAmount > 0 || existingDiscount > 0 ? (
+              <View style={{ marginTop: space.md, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                <ValueRow label="Job total" value={formatMoney(gross)} />
+                {existingDiscount > 0 ? <ValueRow label="Approved discount" value={`- ${formatMoney(existingDiscount)}`} tone={colors.high} /> : null}
+                {taxAmount > 0 ? <ValueRow label="Sales tax" value={`+ ${formatMoney(taxAmount)}`} /> : null}
+                <ValueRow label="Amount due now" value={formatMoney(amountDue)} />
               </View>
             ) : null}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: colors.text, fontWeight: "800" }}>Amount due</Text>
-              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "900", textAlign: "right", fontVariant: ["tabular-nums"] }}>{formatMoney(amountDue)}</Text>
-            </View>
           </Card>
 
           {requests.length > 0 ? (
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: colors.textDim, fontWeight: "700" }}>Your requests</Text>
-              {requests.map((r) => (
-                <View
-                  key={r.id}
-                  style={{ padding: layout.rowPadding, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
-                >
-                  <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-                    <Text style={{ color: colors.text, fontWeight: "700" }}>
-                      {r.discountType === "percent" ? `${r.discountValue}%` : formatMoney(r.discountValue)} ·{" "}
-                      {formatMoney(r.approvedAmount ?? r.requestedAmount)}
-                    </Text>
-                    <Text
-                      style={{
-                        fontWeight: "800",
-                        color: r.status === "approved" ? colors.success : r.status === "rejected" ? colors.danger : "#FBBF24",
-                      }}
-                    >
-                      {r.status === "pending" ? "Waiting for office" : r.status === "approved" ? "Approved" : r.status === "rejected" ? "Declined" : r.status}
-                    </Text>
+            <View>
+              <FieldLabel first>Your requests</FieldLabel>
+              <Card style={{ paddingVertical: space.xs }}>
+                {requests.map((r, i) => (
+                  <View key={r.id} style={{ paddingVertical: space.md, borderTopWidth: i ? 1 : 0, borderTopColor: colors.divider }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
+                      <Text style={{ color: colors.text, fontWeight: "600", fontSize: 15, lineHeight: 21, flex: 1 }}>
+                        {formatMoney(r.approvedAmount ?? r.requestedAmount)}{r.discountType === "percent" ? ` (${r.discountValue}%)` : ""}
+                      </Text>
+                      <Text style={{ fontWeight: "600", fontSize: 15, lineHeight: 21, color: r.status === "approved" ? colors.focus : r.status === "rejected" ? tint.newJob : colors.high }}>
+                        {r.status === "pending" ? "Waiting for office" : r.status === "approved" ? "Approved" : r.status === "rejected" ? "Declined" : r.status}
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{r.reason}</Text>
+                    {r.decisionNote ? <Text style={{ color: colors.textDim, fontSize: 14, lineHeight: 20 }}>Office: {r.decisionNote}</Text> : null}
                   </View>
-                  <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 4 }}>{r.reason}</Text>
-                  {r.decisionNote ? (
-                    <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>Office: {r.decisionNote}</Text>
-                  ) : null}
-                </View>
-              ))}
+                ))}
+              </Card>
             </View>
           ) : null}
 
@@ -244,85 +237,72 @@ export default function DiscountModal() {
           ) : null}
 
           {canRequest ? (
-            <View style={{ gap: space.sm }}>
-              <Text style={{ color: colors.textDim, ...type.label }}>Apply to</Text>
-              <View style={{ gap: 8 }}>
-                {[{ id: "", label: "Whole job", total: gross }, ...items.map((it) => ({ id: it.id, label: parseJobLine(it).title, total: lineGross(it) }))].map(
-                  (opt) => {
-                    const active = scopeItemId === opt.id;
-                    return (
-                      <PressableScale
-                        key={opt.id || "job"}
-                        onPress={() => {
-                          void haptic.select();
-                          setScopeItemId(opt.id);
-                        }}
-                        style={{
-                          minHeight: 54,
-                          alignItems: "center",
-                          padding: layout.rowPadding,
-                          borderRadius: radius.lg,
-                          backgroundColor: active ? colors.primaryMuted : colors.surface,
-                          borderWidth: 1.5,
-                          borderColor: active ? colors.primary : colors.border,
-                          flexDirection: "row",
-                          justifyContent: "space-between",
-                          gap: space.md,
-                        }}
-                      >
-                        <Text style={{ color: colors.text, fontWeight: "700", flex: 1, minWidth: 0, lineHeight: 21 }}>{active ? "✓ " : ""}{opt.label}</Text>
-                        <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", textAlign: "right", fontVariant: ["tabular-nums"] }}>{formatMoney(opt.total)}</Text>
-                      </PressableScale>
-                    );
-                  }
-                )}
-              </View>
-
-              <Text style={{ color: colors.textDim, fontWeight: "700" }}>Discount type</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-                {(["amount", "percent"] as DiscountType[]).map((t) => (
-                  <View key={t} style={{ flex: 1 }}>
-                    <Chip
-                      label={t === "amount" ? "Fixed (PKR)" : "Percent (%)"}
-                      selected={discountType === t}
+            <View>
+              <FieldLabel first>Apply to</FieldLabel>
+              <Card style={{ paddingVertical: space.xs }}>
+                {[{ id: "", label: "Whole job", total: gross }, ...items.map((it) => ({ id: it.id, label: parseJobLine(it).title, total: lineGross(it) }))].map((opt, i) => {
+                  const active = scopeItemId === opt.id;
+                  return (
+                    <PressableScale
+                      key={opt.id || "job"}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
                       onPress={() => {
                         void haptic.select();
-                        setDiscountType(t);
+                        setScopeItemId(opt.id);
                       }}
-                    />
-                  </View>
+                      style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm, borderTopWidth: i ? 1 : 0, borderTopColor: colors.divider }}
+                    >
+                      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: active ? 7 : 1.5, borderColor: active ? colors.focus : colors.textDim }} />
+                      <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, flex: 1, minWidth: 0 }}>{opt.label}</Text>
+                      <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: "600", textAlign: "right", fontVariant: ["tabular-nums"] }}>{formatMoney(opt.total)}</Text>
+                    </PressableScale>
+                  );
+                })}
+              </Card>
+
+              <FieldLabel>Discount</FieldLabel>
+              <View style={{ flexDirection: "row", padding: space.xs, gap: space.xs, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.surface, marginBottom: space.md }}>
+                {(["amount", "percent"] as DiscountType[]).map((t) => (
+                  <PressableScale
+                    key={t}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: discountType === t }}
+                    onPress={() => {
+                      void haptic.select();
+                      setDiscountType(t);
+                    }}
+                    style={{ flex: 1, minHeight: tapMin, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: discountType === t ? colors.border : "transparent" }}
+                  >
+                    <Text style={{ color: discountType === t ? colors.text : colors.textMuted, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>{t === "amount" ? "Fixed (PKR)" : "Percent (%)"}</Text>
+                  </PressableScale>
                 ))}
               </View>
-
               <TextField
+                accessibilityLabel={discountType === "percent" ? "Discount in percent" : "Discount in PKR"}
                 value={value}
                 onChangeText={setValue}
                 keyboardType="decimal-pad"
                 placeholder={discountType === "percent" ? "e.g. 10" : "e.g. 500"}
                 placeholderTextColor={colors.placeholder}
-                style={field}
                 error={limitError || undefined}
-                valid={!limitError && computed > 0}
               />
-              {!limitError && computed > 0 ? (
-                <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-                  Discount {formatMoney(computed)} · amount due would be {formatMoney(Math.max(0, dueAfter))}
-                </Text>
-              ) : null}
 
+              <FieldLabel>Reason</FieldLabel>
               <TextField
+                accessibilityLabel="Reason"
                 value={reason}
                 onChangeText={setReason}
-                placeholder="Reason (required) — e.g. customer loyalty, minor delay"
+                placeholder="e.g. customer loyalty, minor delay"
                 placeholderTextColor={colors.placeholder}
                 multiline
-                style={[field, { minHeight: 88, textAlignVertical: "top" }]}
+                style={{ minHeight: 80, textAlignVertical: "top" }}
               />
 
               <Button
                 title="Send request"
                 loading={mutation.isPending}
-                style={{ marginTop: 8 }}
+                style={{ marginTop: layout.rowPadding }}
                 onPress={() => {
                   if (!Number.isFinite(numericValue) || numericValue <= 0) {
                     Alert.alert("Enter a value", "Please enter a valid discount.");
@@ -350,5 +330,3 @@ export default function DiscountModal() {
     </ScrollView>
   );
 }
-
-const field = inputToken;

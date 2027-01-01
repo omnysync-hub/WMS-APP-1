@@ -5,7 +5,7 @@ import { InlineBanner } from "@/components/ui/InlineBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { LoadingCards } from "@/components/ui/Skeleton";
-import { PressableScale } from "@/components/ui/PressableScale";
+import { Card } from "@/components/ui/Card";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Plus } from "lucide-react-native";
@@ -15,7 +15,7 @@ import { LeaveRequestCard } from "@/components/leaves/LeaveRequestCard";
 import { LeaveCalendar } from "@/components/leaves/LeaveCalendar";
 import { fetchLeaves } from "@/services/leavesService";
 import { useAuthStore } from "@/store/authStore";
-import { colors, type, layout, icon, space, depth } from "@/constants/theme";
+import { colors, layout, icon, space } from "@/constants/theme";
 import type { LeaveRequest } from "@/types";
 
 export default function LeavesScreen() {
@@ -31,12 +31,11 @@ export default function LeavesScreen() {
   const balances = query.data?.balances ?? {};
   const requests: LeaveRequest[] = query.data?.requests ?? [];
   const holidays = query.data?.holidays ?? [];
-  const unpaidUsed = balances.unpaid?.used ?? 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
-        contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: 104 }}
+        contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.section }}
         refreshControl={
           <RefreshControl
             refreshing={query.isRefetching}
@@ -45,7 +44,7 @@ export default function LeavesScreen() {
           />
         }
       >
-        <ScreenHeader title="Leave Portal" subtitle="Balances, applications & holidays" />
+        <ScreenHeader clean title="Leave" subtitle="Your balance, requests and holidays." />
         <SyncStatusBanner />
 
         {query.isLoading ? (
@@ -57,68 +56,32 @@ export default function LeavesScreen() {
           </>
         ) : (
           <>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: layout.stack }}>
+            <Card style={{ flexDirection: "row", paddingHorizontal: space.sm }}>
               <LeaveBalanceCard title="Annual" balance={balances.annual} />
               <LeaveBalanceCard title="Casual" balance={balances.casual} />
               <LeaveBalanceCard title="Sick" balance={balances.sick} />
-              <LeaveBalanceCard
-                title="Unpaid / LWP"
-                balance={
-                  balances.unpaid ?? {
-                    leaveTypeId: "unpaid",
-                    name: "Unpaid",
-                    allocated: 0,
-                    used: unpaidUsed,
-                    remaining: 0,
-                  }
-                }
-              />
-            </View>
+              <LeaveBalanceCard title="Unpaid" balance={balances.unpaid} unpaid />
+            </Card>
 
-            <SectionHeader title="Requests" />
-            {/* QA D2: no duplicate full-width "Apply for leave" button
-                in the empty state — the floating + (which the message
-                names) sat on top of it. The + is always visible; the
-                button also fell below the fold under the hero banner. */}
+            <SectionHeader small title="Requests" />
             {requests.length === 0 ? (
-              <EmptyState icon={<CalendarDays size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No leave requests yet" message="Tap the + button to apply for leave." />
+              <EmptyState icon={<CalendarDays size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No leave requests yet" message="Tap Apply for leave below to ask for a day off." />
             ) : (
-              requests.map((r) => (
-                <LeaveRequestCard
-                  key={r.id}
-                  request={r}
-                  onPress={() => router.push(`/leaves/${r.id}`)}
-                />
-              ))
+              <Card style={{ paddingVertical: space.xs, paddingHorizontal: layout.rowPadding }}>
+                {requests.map((r, i) => (
+                  <LeaveRequestCard key={r.id} request={r} divided={i > 0} onPress={() => router.push(`/leaves/${r.id}`)} />
+                ))}
+              </Card>
             )}
 
-            <View style={{ marginTop: layout.section }}>
-              <LeaveCalendar holidays={holidays} />
-            </View>
+            <LeaveCalendar holidays={holidays} />
           </>
         )}
       </ScrollView>
 
-      <PressableScale
-        onPress={() => router.push("/leaves/apply")}
-        style={{
-          position: "absolute",
-          right: layout.screen,
-          bottom: 28,
-          backgroundColor: colors.primary,
-          width: 60,
-          height: 60,
-          borderRadius: 30,
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: 1,
-          borderColor: colors.highlight,
-          ...depth.primary,
-        }}
-        accessibilityLabel="Apply for leave"
-      >
-        <Plus color={colors.onPrimary} size={28} strokeWidth={2.6} />
-      </PressableScale>
+      <View style={{ paddingHorizontal: layout.screen, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.divider, backgroundColor: colors.background }}>
+        <Button title="Apply for leave" icon={<Plus color={colors.onPrimary} size={icon.control} strokeWidth={2.6} />} onPress={() => router.push("/leaves/apply")} />
+      </View>
     </View>
   );
 }

@@ -177,16 +177,16 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)/switch-tenant" options={{ title: "Connection settings" }} />
-            <Stack.Screen name="leaves/apply" options={{ title: "Apply for leave", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="leaves/apply" options={{ title: "Leave", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="leaves/[id]" options={{ title: "Leave detail" }} />
-            <Stack.Screen name="jobs/[id]" options={{ title: "Job details" }} />
+            <Stack.Screen name="jobs/[id]" options={{ title: "Jobs" }} />
             <Stack.Screen
               name="jobs/inventory-request"
               options={{ title: "Need parts", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }}
             />
-            <Stack.Screen name="jobs/pause-modal" options={{ title: "Pause for today", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="jobs/pause-modal" options={{ title: "Job", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="jobs/complete-modal" options={{ title: "Finish & payment", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
-            <Stack.Screen name="jobs/discount-modal" options={{ title: "Ask for discount", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="jobs/discount-modal" options={{ title: "Job", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="jobs/add-services" options={{ title: "Add services", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
             <Stack.Screen name="projects/[id]/index" options={{ title: "Project" }} />
@@ -199,7 +199,7 @@ export default function RootLayout() {
             <Stack.Screen name="projects/[id]/drawings" options={{ title: "Drawings" }} />
             <Stack.Screen name="projects/[id]/finish" options={{ title: "Finish the work" }} />
             <Stack.Screen name="enrollment/index" options={{ title: "Face setup" }} />
-            <Stack.Screen name="expenses/new" options={{ title: "Log expense", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
+            <Stack.Screen name="expenses/new" options={{ title: "Expenses", presentation: "modal", animation: "slide_from_bottom", gestureEnabled: true }} />
           </Stack>
           <ToastHost />
           <LocationEnforcementGate />

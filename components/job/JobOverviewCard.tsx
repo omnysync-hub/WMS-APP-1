@@ -1,131 +1,75 @@
 import { Linking, Text, View } from "react-native";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { MapPin, Phone, Wrench } from "lucide-react-native";
+import { Mail, MapPin, Phone, Users } from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { colors, space, icon, layout, radius, type } from "@/constants/theme";
-import { humanizeLabel, parseJobRemarks } from "@/lib/jobLineFormat";
+import { colors, space, icon, layout } from "@/constants/theme";
+import { parseJobRemarks } from "@/lib/jobLineFormat";
 import { haptic } from "@/lib/haptics";
 import type { Job } from "@/types";
 
-function Field({ label, value }: { label: string; value?: string | null }) {
-  if (!value?.trim()) return null;
-  return (
-    <View style={{ gap: 2 }}>
-      <Text
-        style={{
-          color: colors.textDim,
-          fontSize: 12.5, lineHeight: 17,
-          fontWeight: "800",
-          letterSpacing: 0.5,
-        }}
-      >
-        {label}
-      </Text>
-      <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>
-        {value.trim()}
-      </Text>
-    </View>
-  );
-}
-
-/** Customer + core job details — clean, technician-friendly. */
-export function JobOverviewCard({ job }: { job: Job }) {
-  const customer = job.customerName ?? job.customer?.name ?? "Customer";
+/** Where, who and what was asked for. The customer's name is the page title. */
+export function JobOverviewCard({ job, showTeam }: { job: Job; showTeam?: boolean }) {
   const phone = job.customerPhone ?? job.customer?.phone ?? null;
   const email = job.customer?.email ?? null;
-  const address =
-    job.address ?? job.customer?.addressText ?? job.customer?.address ?? null;
+  const address = job.address ?? job.customer?.addressText ?? job.customer?.address ?? null;
   const lat = job.lat ?? job.customer?.lat ?? null;
   const lng = job.lng ?? job.customer?.lng ?? null;
-  const type = humanizeLabel(job.jobType) || null;
   const remarkRows = parseJobRemarks(job.remarks || job.notes || null);
+  const team = showTeam ? (job.assignments ?? []) : [];
+
+  const line = (Icon: typeof Phone, text: string, key: string) => (
+    <View key={key} style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
+      <Icon size={icon.inline} strokeWidth={icon.stroke} color={colors.textDim} style={{ marginTop: 3 }} />
+      <Text style={{ color: colors.text, flex: 1, minWidth: 0, fontSize: 16, lineHeight: 23 }}>{text}</Text>
+    </View>
+  );
 
   return (
-    <Card style={{ marginBottom: layout.stack, gap: space.md }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: radius.md,
-            flexShrink: 0,
-            backgroundColor: colors.surfaceElevated,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Wrench size={icon.row} strokeWidth={icon.stroke} color={colors.focus} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: "800" }}>{customer}</Text>
-          {type ? (
-            <Text style={{ color: colors.focus, fontSize: 14, lineHeight: 20, fontWeight: "700", marginTop: 2 }}>
-              {type}
-            </Text>
+    <Card style={{ padding: layout.rowPadding, gap: space.sm }}>
+      {address ? line(MapPin, address, "address") : null}
+      {phone ? line(Phone, phone, "phone") : null}
+      {email ? line(Mail, email, "email") : null}
+      {team.map((a) => line(Users, [(a.technician && a.technician.name) || a.technicianId, a.role === "primary" ? "lead" : "assistant", a.status].filter(Boolean).join(", "), a.id))}
+
+      {phone || address ? (
+        <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>
+          {phone ? (
+            <View style={{ flex: 1 }}>
+              <Button title="Call" accessibilityLabel={`Call ${phone}`} variant="secondary" size="md" icon={<Phone size={icon.inline} strokeWidth={icon.stroke} color={colors.text} />} onPress={() => void Linking.openURL(`tel:${phone}`)} />
+            </View>
+          ) : null}
+          {address ? (
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Map"
+                accessibilityLabel="Open the address in maps"
+                variant="secondary"
+                size="md"
+                icon={<MapPin size={icon.inline} strokeWidth={icon.stroke} color={colors.text} />}
+                onPress={() => {
+                  void haptic.tap();
+                  const url =
+                    lat != null && lng != null
+                      ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+                      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+                  void Linking.openURL(url);
+                }}
+              />
+            </View>
           ) : null}
         </View>
-      </View>
-
-      {phone ? (
-        <PressableScale
-          onPress={() => {
-            void haptic.press();
-            void Linking.openURL(`tel:${phone}`);
-          }}
-          style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48 }}
-        >
-          <Phone size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
-          <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: "700", flex: 1 }}>{phone}</Text>
-        </PressableScale>
       ) : null}
 
-      {!!address && (
-        <PressableScale
-          onPress={() => {
-            void haptic.tap();
-            const url =
-              lat != null && lng != null
-                ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-            void Linking.openURL(url);
-          }}
-          style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start", minHeight: 48, paddingVertical: space.sm }}
-        >
-          <MapPin size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} style={{ marginTop: 2 }} />
-          <Text style={{ color: colors.textMuted, flex: 1, lineHeight: 20 }}>{address}</Text>
-        </PressableScale>
-      )}
-
-      <View style={{ gap: space.md, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: space.md }}>
-        <Field label="JOB TYPE" value={type} />
-
-        {remarkRows.length > 0 ? (
-          <View style={{ gap: space.sm }}>
-            <Text
-              style={{
-                color: colors.textDim,
-                fontSize: 12.5, lineHeight: 17,
-                fontWeight: "800",
-                letterSpacing: 0.5,
-              }}
-            >
-              JOB DETAILS
-            </Text>
-            {remarkRows.map((r) => (
-              <View key={`${r.label}-${r.value}`} style={{ gap: 2 }}>
-                <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: "700" }}>
-                  {r.label}
-                </Text>
-                <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>
-                  {r.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        {email ? <Field label="EMAIL" value={email} /> : null}
-      </View>
+      {remarkRows.length > 0 ? (
+        <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: colors.divider, marginTop: space.sm, paddingTop: space.md }}>
+          {remarkRows.map((r) => (
+            <View key={`${r.label}-${r.value}`}>
+              <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 18 }}>{r.label}</Text>
+              <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{r.value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </Card>
   );
 }

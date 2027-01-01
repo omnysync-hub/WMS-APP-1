@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/Button";
 import { applyLeave, fetchLeaves } from "@/services/leavesService";
 import { pktTodayKey } from "@/lib/pktTime";
 import { useAuthStore } from "@/store/authStore";
-import {  colors, input as inputToken, layout, space, type, radius, tapMin } from "@/constants/theme";
+import { CalendarDays } from "lucide-react-native";
+import { FieldLabel } from "@/components/ui/Look";
+import { MonthPick, dayText } from "@/components/ui/MonthPick";
+import { colors, icon, input as inputToken, layout, space, radius } from "@/constants/theme";
 
 const TYPES = [
   { key: "annual", label: "Annual" },
@@ -47,6 +50,7 @@ export default function ApplyLeaveScreen() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
+  const [picking, setPicking] = useState<"start" | "end" | null>(null);
 
   const leaves = useQuery({
     queryKey: ["leaves", employee?.id],
@@ -84,89 +88,101 @@ export default function ApplyLeaveScreen() {
     onError: (e: Error) => Alert.alert("Failed", e.message),
   });
 
+  const today = pktTodayKey();
+  const balance = leaves.data?.balances?.[leaveType];
+  const typeLabel = TYPES.find((t) => t.key === leaveType)?.label.toLowerCase() ?? "";
+  const after = balance && balance.allocated > 0 && dateRange ? balance.remaining - dateRange : null;
+
+  function pickDay(day: string) {
+    if (picking === "start") {
+      setStartDate(day);
+      if (!endDate || endDate < day) setEndDate(day);
+      setPicking("end");
+    } else {
+      setEndDate(day);
+      if (!startDate || startDate > day) setStartDate(day);
+      setPicking(null);
+    }
+  }
+
+  const dateField = (which: "start" | "end", label: string, value: string) => (
+    <View style={{ flex: 1 }}>
+      <FieldLabel>{label}</FieldLabel>
+      <PressableScale
+        accessibilityLabel={`${label}, ${value ? dayText(value) : "choose a day"}`}
+        accessibilityState={{ expanded: picking === which }}
+        onPress={() => setPicking((now) => (now === which ? null : which))}
+        style={[inputToken, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }, picking === which ? { borderColor: colors.focus } : null]}
+      >
+        <Text style={{ color: value ? colors.text : colors.placeholder, fontSize: 15, lineHeight: 21, fontWeight: value ? "600" : "400" }}>{value ? dayText(value) : "Choose"}</Text>
+        <CalendarDays size={icon.control} strokeWidth={icon.stroke} color={colors.textDim} />
+      </PressableScale>
+    </View>
+  );
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }} keyboardShouldPersistTaps="handled">
-      <ScreenHeader title="Apply for leave" subtitle="Choose the type and dates. Your manager approves the request." />
-      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Leave type</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.lg }}>
-        {TYPES.map((t) => (
-          <Chip key={t.key} label={t.label} selected={leaveType === t.key} onPress={() => setLeaveType(t.key)} />
-        ))}
+      <ScreenHeader clean title="Apply for leave" subtitle="Your manager approves the request." />
+      <FieldLabel first>Leave type</FieldLabel>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
+        {TYPES.map((t) => {
+          const left = leaves.data?.balances?.[t.key];
+          const on = leaveType === t.key;
+          return (
+            <PressableScale
+              key={t.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => setLeaveType(t.key)}
+              style={{ flexGrow: 1, flexBasis: "45%", minHeight: 68, justifyContent: "center", paddingHorizontal: layout.rowPadding, borderRadius: radius.lg, borderWidth: 1.5, borderColor: on ? colors.focus : colors.borderSubtle, backgroundColor: on ? colors.primarySoft : colors.surface }}
+            >
+              <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" }}>{t.label}</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{t.key === "unpaid" ? "No pay" : left ? `${left.remaining} left` : " "}</Text>
+            </PressableScale>
+          );
+        })}
       </View>
 
-      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Start date (YYYY-MM-DD)</Text>
-      <TextField
-        value={startDate}
-        onChangeText={(value) => setStartDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
-        keyboardType="numbers-and-punctuation"
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.placeholder}
-        style={field}
-      />
-
-      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
-        End date (YYYY-MM-DD)
-      </Text>
-      <TextField
-        value={endDate}
-        onChangeText={(value) => setEndDate(value.replace(/[^0-9-]/g, "").slice(0, 10))}
-        keyboardType="numbers-and-punctuation"
-        placeholder="YYYY-MM-DD"
-        placeholderTextColor={colors.placeholder}
-        style={field}
-        valid={!!dateRange}
-      />
+      <View style={{ flexDirection: "row", gap: space.md }}>
+        {dateField("start", "From", startDate)}
+        {dateField("end", "To", endDate)}
+      </View>
+      {picking ? <MonthPick key={picking} from={startDate} to={endDate} min={picking === "end" && startDate ? startDate : today} onPick={pickDay} /> : null}
 
       {dateRange ? (
-        <Text style={{ color: colors.textMuted, marginTop: 8 }}>
-          {dateRange} day{dateRange === 1 ? "" : "s"} of leave
+        <Text style={{ color: after != null && after < 0 ? colors.high : colors.focus, marginTop: space.md, fontSize: 15, lineHeight: 21 }}>
+          {dateRange} {dateRange === 1 ? "day" : "days"}
+          {after == null ? " of leave" : after < 0 ? `, but you have ${balance!.remaining} ${typeLabel} left` : `, ${after} ${typeLabel} left after this`}
         </Text>
       ) : null}
 
-      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>Reason</Text>
+      <FieldLabel>Reason</FieldLabel>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
+        {CHIPS.map((c) => <Chip key={c} light label={c} selected={reason === c} onPress={() => setReason(c)} />)}
+      </View>
       <TextField
+        accessibilityLabel="Reason"
         value={reason}
         onChangeText={setReason}
         multiline
         placeholder="Why do you need leave?"
         placeholderTextColor={colors.placeholder}
-        style={[field, { minHeight: 90, textAlignVertical: "top" }]}
+        style={{ minHeight: 80, textAlignVertical: "top" }}
       />
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md }}>
-        {CHIPS.map((c) => (
-          <PressableScale
-            key={c}
-            onPress={() => setReason(c)}
-            style={{
-              minHeight: tapMin,
-              justifyContent: "center",
-              paddingHorizontal: space.md,
-              paddingVertical: space.sm,
-              borderRadius: radius.full,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surfaceElevated,
-            }}
-          >
-            <Text style={{ color: colors.textMuted, fontSize: 13 }}>{c}</Text>
-          </PressableScale>
-        ))}
-      </View>
 
       <Button
         title="Submit leave request"
         loading={mutation.isPending}
-        style={{ marginTop: space.xl }}
+        style={{ marginTop: layout.rowPadding }}
         onPress={() => {
           if (!startDate || !endDate) {
-            Alert.alert("Dates required");
+            Alert.alert("Choose the dates", "Pick the first and the last day.");
             return;
           }
           const start = parseIsoDate(startDate);
           const end = parseIsoDate(endDate);
           if (!start || !end) {
-            Alert.alert("Check the dates", "Use a real date in YYYY-MM-DD format.");
+            Alert.alert("Check the dates", "Choose both days again.");
             return;
           }
           if (start < todayPkt()) {
@@ -183,5 +199,3 @@ export default function ApplyLeaveScreen() {
     </ScrollView>
   );
 }
-
-const field = inputToken;

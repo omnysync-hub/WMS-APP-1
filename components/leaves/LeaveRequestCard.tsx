@@ -1,9 +1,10 @@
 import { memo } from "react";
 import { Text, View } from "react-native";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Card } from "@/components/ui/Card";
+import { CalendarDays } from "lucide-react-native";
+import { IconTile } from "@/components/ui/Look";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors, layout, space, type } from "@/constants/theme";
+import { colors, icon, space } from "@/constants/theme";
 import { formatPktDate } from "@/lib/pktTime";
 import type { LeaveRequest } from "@/types";
 
@@ -23,32 +24,26 @@ function typeName(req: LeaveRequest) {
 // state change; cards now rebuild only when their own request changes.
 export const LeaveRequestCard = memo(function LeaveRequestCard({
   request,
+  divided,
   onPress,
 }: {
   request: LeaveRequest;
+  divided?: boolean;
   onPress?: () => void;
 }) {
   const start = dayLabel(request.startDate);
   const end = dayLabel(request.endDate);
+  const name = typeName(request);
+  const days = request.daysCount;
   return (
-    <PressableScale onPress={onPress}>
-      <Card style={{ marginBottom: layout.stack }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-          <Text style={{ color: colors.text, fontWeight: "800", flex: 1, minWidth: 0, fontSize: 16, lineHeight: 22 }}>
-            {typeName(request)}
-          </Text>
-          <StatusBadge label={request.status} />
-        </View>
-        <Text style={{ color: colors.textMuted, marginTop: space.sm, ...type.bodySmall }}>
-          {start} → {end}
-          {request.daysCount != null ? ` · ${request.daysCount}d` : ""}
-        </Text>
-        {!!request.reason && (
-          <Text style={{ color: colors.textDim, marginTop: space.sm, ...type.bodySmall }} numberOfLines={3}>
-            {request.reason}
-          </Text>
-        )}
-      </Card>
+    <PressableScale onPress={onPress} accessibilityLabel={`${name}, ${start}, ${request.status}`} style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, borderTopWidth: divided ? 1 : 0, borderTopColor: colors.divider }}>
+      <IconTile><CalendarDays size={icon.row} strokeWidth={icon.stroke} color={colors.focus} /></IconTile>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: colors.text, fontWeight: "600", fontSize: 16, lineHeight: 22 }}>{name}{days != null ? `, ${days} ${days === 1 ? "day" : "days"}` : ""}</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{start === end ? start : `${start} to ${end}`}</Text>
+        {request.reason ? <Text numberOfLines={2} style={{ color: colors.textDim, fontSize: 14, lineHeight: 20 }}>{request.reason}</Text> : null}
+      </View>
+      <StatusBadge label={request.status ? request.status[0].toUpperCase() + request.status.slice(1) : ""} />
     </PressableScale>
   );
 });

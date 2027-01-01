@@ -1,8 +1,9 @@
-import { Text, View } from "react-native";
 import { CalendarDays } from "lucide-react-native";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Card } from "@/components/ui/Card";
-import { colors, icon, layout, space, type } from "@/constants/theme";
+import { ValueRow } from "@/components/ui/Look";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { colors, icon, space } from "@/constants/theme";
 import { formatPktDate } from "@/lib/pktTime";
 
 /** A holiday's calendar day, rendered in Pakistan time ("28 Nov 2026"). */
@@ -29,28 +30,11 @@ export function LeaveCalendar({ holidays }: { holidays: Holiday[] }) {
   }
 
   return (
-    <Card>
-      <Text style={{ color: colors.text, ...type.heading, marginBottom: space.sm }}>
-        Company holidays
-      </Text>
-      {upcoming.map((h) => (
-        <View
-          key={h.id}
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            gap: space.md,
-            paddingVertical: space.md,
-            borderBottomWidth: 1,
-            borderBottomColor: colors.divider,
-          }}
-        >
-          <Text style={{ color: colors.textMuted, flex: 1, minWidth: 0, ...type.bodySmall }}>{h.name}</Text>
-          <Text style={{ color: colors.focus, ...type.bodySmall, fontWeight: "700", textAlign: "right" }}>
-            {dayLabel(h.date)}
-          </Text>
-        </View>
-      ))}
-    </Card>
+    <>
+      <SectionHeader small title="Company holidays" />
+      <Card style={{ paddingVertical: space.xs }}>
+        {upcoming.map((h, i) => <ValueRow key={h.id} label={h.name} value={dayLabel(h.date)} divided={i > 0} />)}
+      </Card>
+    </>
   );
 }

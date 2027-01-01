@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -14,6 +14,7 @@ import { LoadingCards } from "@/components/ui/Skeleton";
 import { Redirect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react-native";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { fetchRequests } from "@/services/requestsService";
@@ -91,10 +92,6 @@ export default function RequestsScreen() {
     },
   });
 
-  if (employee && !isTechnician) {
-    return <Redirect href="/(tabs)/attendance" />;
-  }
-
   async function act(
     id: string,
     actionStatus: "accepted" | "rejected" | "acknowledged"
@@ -113,26 +110,41 @@ export default function RequestsScreen() {
     }
   }
 
+  // What needs an answer comes first; the server's order is kept inside each part.
+  const { alerts, waiting } = useMemo(() => {
+    const all = query.data?.requests ?? [];
+    const needsAnswer = (item: DispatchRequest) => item.actionStatus === "pending" && item.actionRequired;
+    const first = all.filter(needsAnswer);
+    return { alerts: [...first, ...all.filter((item) => !needsAnswer(item))], waiting: first.length };
+  }, [query.data]);
+
   // Hardening B8: stable renderItem + memoised RequestCard — the inline
   // closure used to change identity every render, defeating FlatList's
   // windowing and re-rendering every visible card on each 20s poll.
   const renderRequest = useCallback(
-    ({ item }: { item: DispatchRequest }) => (
-      <RequestCard
-        request={item}
-        busy={busyId === item.id}
-        onAccept={() => void act(item.id, "accepted")}
-        onDecline={() => void act(item.id, "rejected")}
-        onAck={() => void act(item.id, "acknowledged")}
-      />
+    ({ item, index }: { item: DispatchRequest; index: number }) => (
+      <>
+        {index === waiting && index > 0 ? <SectionHeader small title="Earlier" /> : null}
+        <RequestCard
+          request={item}
+          busy={busyId === item.id}
+          onAccept={() => void act(item.id, "accepted")}
+          onDecline={() => void act(item.id, "rejected")}
+          onAck={() => void act(item.id, "acknowledged")}
+        />
+      </>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busyId, employee?.id]
+    [busyId, employee?.id, waiting]
   );
+
+  if (employee && !isTechnician) {
+    return <Redirect href="/(tabs)/attendance" />;
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: layout.screen, paddingTop: layout.screenTop }}>
-      <ScreenHeader title="Alerts" subtitle="New jobs, parts ready, and discount updates" />
+      <ScreenHeader clean title="Alerts" subtitle={waiting > 0 ? `${waiting} ${waiting === 1 ? "needs" : "need"} an answer.` : "New jobs, parts ready and discount updates."} />
       <SyncStatusBanner />
 
       {query.isLoading ? (
@@ -144,7 +156,7 @@ export default function RequestsScreen() {
         </>
       ) : (
         <FlatList
-          data={query.data?.requests ?? []}
+          data={alerts}
           keyExtractor={(item) => item.id}
           refreshControl={
             <RefreshControl

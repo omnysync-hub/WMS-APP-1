@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CheckCircle2, PauseCircle, Play, ThumbsUp, RotateCcw } from "lucide-react-native";
+import { Play, ThumbsUp, RotateCcw } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { colors, icon, layout, space } from "@/constants/theme";
 import type { JobStatus } from "@/types";
@@ -73,24 +73,14 @@ export function JobActionToolbar({
         />
       )}
       {status === "InProgress" && (
-        <>
-          <Button
-            testID="job-finish"
-            title="Finish & take payment"
-            size="lg"
-            loading={loading}
-            onPress={onComplete}
-            icon={<CheckCircle2 size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
-          />
-          <Button
-            testID="job-pause"
-            title="Pause for today"
-            variant="secondary"
-            loading={loading}
-            onPress={onPause}
-            icon={<PauseCircle size={icon.control} strokeWidth={icon.stroke} color={colors.text} />}
-          />
-        </>
+        <View style={{ flexDirection: "row", gap: space.sm }}>
+          <View style={{ flex: 1 }}>
+            <Button testID="job-pause" title="Pause" variant="outline" size="lg" loading={loading} onPress={onPause} />
+          </View>
+          <View style={{ flex: 2 }}>
+            <Button testID="job-finish" title="Finish job" size="lg" loading={loading} onPress={onComplete} />
+          </View>
+        </View>
       )}
     </View>
   );
