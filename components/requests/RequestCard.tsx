@@ -17,13 +17,14 @@ export const RequestCard = memo(function RequestCard({
   request,
   busy,
   onAccept,
-  onDecline,
   onAck,
 }: {
   request: DispatchRequest;
   busy?: boolean;
   onAccept: () => void;
-  onDecline: () => void;
+  // Kept in the props contract for older callers; technicians may not
+  // decline jobs (decision 2026-12-14), so no Decline button renders.
+  onDecline?: () => void;
   onAck: () => void;
 }) {
   const pending = request.actionStatus === "pending";
@@ -56,10 +57,7 @@ export const RequestCard = memo(function RequestCard({
       {pending && request.actionRequired ? (
         <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.lg }}>
           {request.type === "JOB_DISPATCH" ? (
-            <>
-              <View style={{ flex: 3 }}><Button title="Accept" loading={busy} onPress={onAccept} /></View>
-              <View style={{ flex: 2 }}><Button title="Decline" variant="decline" loading={busy} onPress={onDecline} /></View>
-            </>
+            <View style={{ flex: 1 }}><Button title="Accept job" loading={busy} onPress={onAccept} /></View>
           ) : (
             <View style={{ flex: 1 }}><Button title="Got it" variant="outline" loading={busy} onPress={onAck} icon={<Check size={icon.inline} strokeWidth={icon.stroke} color={colors.text} />} /></View>
           )}
