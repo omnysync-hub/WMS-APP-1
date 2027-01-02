@@ -16,17 +16,10 @@ import { TextField } from "@/components/ui/TextField";
 import { Redirect, useFocusEffect } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
-import {
-  Bike,
-  Camera,
-  CheckCircle2,
-  Image as ImageIcon,
-  Sun,
-  Sunset,
-  X,
-} from "lucide-react-native";
+import { ArrowRight, Bike, X } from "lucide-react-native";
+import { FieldLabel, IconTile, LinkRow, PhotoButtons, ValueRow } from "@/components/ui/Look";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -39,7 +32,7 @@ import {
   type MeterReading,
 } from "@/services/meterReadings";
 import { useAuthStore } from "@/store/authStore";
-import {  colors, radius, space, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
+import { colors, radius, space, layout, icon, motion } from "@/constants/theme";
 import { formatPktTime, pktServerTodayKey } from "@/lib/pktTime";
 import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 
@@ -136,6 +129,7 @@ export default function MeterScreen() {
   // server-anchored PKT day, not the device clock's.
   const date = pktServerTodayKey();
 
+  const [helpOpen, setHelpOpen] = useState(false);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const [bikeRegNo, setBikeRegNo] = useState("");
   const [busy, setBusy] = useState<MeterPeriod | null>(null);
@@ -299,12 +293,11 @@ export default function MeterScreen() {
 
   if (employee && !isTechnician) return <Redirect href="/(tabs)/attendance" />;
 
-  const renderPeriodCard = (period: MeterPeriod) => {
+  const eveningSubmitted = bike ? submittedFor("afternoon") : undefined;
+
+  const renderForm = (period: MeterPeriod) => {
     const isMorning = period === "morning";
-    const submitted = bike ? submittedFor(period) : undefined;
     const draft = drafts[period];
-    const Icon = isMorning ? Sun : Sunset;
-    const periodLabel = isMorning ? "Morning" : "Evening";
     // Live evening distance preview / guard, from today's automatic start
     // (yesterday's evening reading, or the first-day morning reading).
     const draftKm = draft.km.trim() === "" ? null : Number(draft.km);
@@ -314,164 +307,54 @@ export default function MeterScreen() {
         : null;
 
     return (
-      <Card key={period} entranceDelay={isMorning ? 0 : motion.stagger} style={{ marginBottom: layout.stack }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm }}>
-          <Icon color={colors.high} size={icon.row} strokeWidth={icon.stroke} />
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, lineHeight: 22, flex: 1 }}>
-            {isMorning
-              ? submitted
-                ? "Morning — Start of Day"
-                : isFirstDay
-                  ? "Morning — First Reading Only"
-                  : "Morning — Auto Start"
-              : "Evening — Return"}
-          </Text>
-        </View>
+      <View key={period}>
+        <FieldLabel>{isMorning ? "Morning odometer (km)" : "Evening odometer (km)"}</FieldLabel>
+        <TextField
+          accessibilityLabel={isMorning ? "Morning odometer in km" : "Evening odometer in km"}
+          placeholder={startKm != null ? `More than ${startKm.toLocaleString()}` : "The number on the meter"}
+          placeholderTextColor={colors.placeholder}
+          value={draft.km}
+          onChangeText={(v) => setDrafts((d) => ({ ...d, [period]: { ...d[period], km: v } }))}
+          keyboardType="numeric"
+        />
+        {eveningDistance != null && startKm != null ? (
+          eveningDistance < 0 ? (
+            <Text style={{ ...noteText, color: colors.high }}>Less than this morning ({startKm.toLocaleString()} km). Check the digits again.</Text>
+          ) : eveningDistance > EVENING_CONFIRM_DISTANCE_KM ? (
+            <Text style={{ ...noteText, color: colors.high }}>{eveningDistance.toLocaleString()} km today is a lot. Check the digits; you will be asked to confirm.</Text>
+          ) : (
+            <Text style={{ ...noteText, color: colors.focus }}>{eveningDistance.toLocaleString()} km today</Text>
+          )
+        ) : null}
 
-        {submitted ? (
+        <FieldLabel>Photo of the meter</FieldLabel>
+        {draft.photo ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-            {submitted.photo ? (
-              <PressableScale onPress={() => setViewingPhoto(submitted.photo)} accessibilityLabel={`View ${periodLabel.toLowerCase()} meter photo full size`}>
-                <Image
-                  source={{ uri: submitted.photo }}
-                  style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
-                />
-              </PressableScale>
-            ) : null}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <CheckCircle2 color={colors.success} size={icon.inline} strokeWidth={icon.stroke} />
-                <Text style={{ color: colors.success, ...type.caption }}>Submitted</Text>
-              </View>
-              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
-                {Number(submitted.odometerKm ?? 0).toLocaleString()} km
-              </Text>
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
-                {formatPktTime(submitted.createdAt)} · Wrong reading? Ask the accountant/manager to
-                reverse it in the ERP, then re-enter the corrected reading here.
-              </Text>
-            </View>
+            <Image source={{ uri: draft.photo }} style={{ width: 68, height: 68, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }} />
+            <Button title="Retake" variant="outline" size="md" onPress={() => setDrafts((d) => ({ ...d, [period]: { ...d[period], photo: null } }))} />
           </View>
-        ) : isMorning && carriedStart != null ? (
-          // Read-only auto start: yesterday's evening reading is today's
-          // first reading, so there is nothing to upload in the morning.
-          <View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-              <CheckCircle2 color={colors.success} size={icon.inline} strokeWidth={icon.stroke} />
-              <Text style={{ color: colors.success, ...type.caption }}>Auto start — no upload needed</Text>
-            </View>
-            <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, marginTop: 2 }}>
-              {Number(carriedStart).toLocaleString()} km
-            </Text>
-            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
-              Auto from yesterday&apos;s evening reading — this is today&apos;s starting reading. Just
-              upload the evening reading when you return; it will become tomorrow morning&apos;s
-              start automatically.
-            </Text>
-            <Text style={{ color: colors.textDim, fontSize: 13, marginTop: space.sm }}>
-              Wrong start? Ask the accountant/manager to reverse yesterday&apos;s evening reading in
-              the ERP, then re-enter the corrected reading here.
-            </Text>
-          </View>
-        ) : isMorning && !bike ? (
-          <Text style={{ color: colors.textDim, fontSize: 13 }}>
-            Enter the bike registration above — today&apos;s starting reading will appear here
-            automatically from yesterday&apos;s evening reading. No morning upload is needed.
-          </Text>
         ) : (
-          <>
-            {isMorning ? (
-              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.sm }}>
-                First reading only: no previous evening reading was found for this bike, so upload
-                today&apos;s morning reading once (photo + km). From tomorrow the morning start will
-                come automatically from the previous evening reading, and you will only upload the
-                evening reading.
-              </Text>
-            ) : startKm == null && bike ? (
-              <Text style={{ color: colors.textDim, fontSize: 13, marginBottom: space.sm }}>
-                No starting reading for today yet — submit the first morning reading above so
-                today&apos;s distance can be calculated. From tomorrow the start will be automatic.
-              </Text>
-            ) : null}
-            <TextField
-              placeholder="Odometer (km) *"
-              placeholderTextColor={colors.placeholder}
-              value={draft.km}
-              onChangeText={(v) => setDrafts((d) => ({ ...d, [period]: { ...d[period], km: v } }))}
-              keyboardType="numeric"
-              style={inputStyle}
-            />
-            {eveningDistance != null && startKm != null ? (
-              eveningDistance < 0 ? (
-                <Text style={{ color: colors.high, fontWeight: "700", fontSize: 13, marginTop: space.sm }}>
-                  Less than today&apos;s start ({startKm.toLocaleString()} km) — the evening reading
-                  cannot be lower than the starting reading. Please recheck the digits.
-                </Text>
-              ) : (
-                <>
-                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginTop: space.sm }}>
-                    Distance today: {eveningDistance.toLocaleString()} km (start{" "}
-                    {startKm.toLocaleString()} km → evening {Number(draftKm).toLocaleString()} km)
-                  </Text>
-                  {eveningDistance > EVENING_CONFIRM_DISTANCE_KM ? (
-                    <Text style={{ color: colors.high, fontWeight: "700", fontSize: 13, marginTop: space.xs }}>
-                      Over {EVENING_CONFIRM_DISTANCE_KM} km — please recheck the digits in the photo.
-                      You will be asked to confirm before submitting.
-                    </Text>
-                  ) : null}
-                </>
-              )
-            ) : null}
-            {draft.photo ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.md }}>
-                <Image
-                  source={{ uri: draft.photo }}
-                  style={{ width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.surfaceElevated }}
-                />
-                <PressableScale
-                  onPress={() => setDrafts((d) => ({ ...d, [period]: { ...d[period], photo: null } }))}
-                  style={retakeButton}
-                >
-                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>Retake</Text>
-                </PressableScale>
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Take Photo"
-                    variant="secondary"
-                    size="md"
-                    loading={capturing === period}
-                    icon={<Camera color={colors.text} size={icon.control} strokeWidth={icon.stroke} />}
-                    onPress={() => void takePhoto(period, true)}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button
-                    title="Gallery"
-                    variant="secondary"
-                    size="md"
-                    disabled={capturing === period}
-                    icon={<ImageIcon color={colors.text} size={icon.control} strokeWidth={icon.stroke} />}
-                    onPress={() => void takePhoto(period, false)}
-                  />
-                </View>
-              </View>
-            )}
-            <View style={{ marginTop: space.md }}>
-              <Button
-                title={isMorning ? "Submit First Morning Reading" : "Submit Evening Reading"}
-                loading={busy === period}
-                disabled={eveningDistance != null && eveningDistance < 0}
-                onPress={() => void submit(period)}
-              />
-            </View>
-          </>
+          <PhotoButtons busy={capturing === period} onCamera={() => void takePhoto(period, true)} onGallery={() => void takePhoto(period, false)} />
         )}
-      </Card>
+        <Button
+          title={isMorning ? "Submit First Morning Reading" : "Submit Evening Reading"}
+          loading={busy === period}
+          disabled={eveningDistance != null && eveningDistance < 0}
+          onPress={() => void submit(period)}
+          style={{ marginTop: layout.rowPadding }}
+        />
+      </View>
     );
   };
+
+  const reading = (label: string, km: number | null, note: string, tone: string) => (
+    <View style={{ flex: 1, alignItems: "center" }}>
+      <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.2} style={{ color: km != null ? colors.text : colors.textDim, fontSize: 25, lineHeight: 34, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{km != null ? km.toLocaleString() : "\u2013"}</Text>
+      <Text style={{ color: tone, fontSize: 14, lineHeight: 20, textAlign: "center" }}>{note}</Text>
+    </View>
+  );
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -481,45 +364,27 @@ export default function MeterScreen() {
       }
     >
       <ScreenHeader
+        clean
         title="Bike Meter"
-        subtitle="Only upload the evening reading when you return the bike (photo of the meter + odometer km, both required). The morning start is automatic from yesterday's evening reading."
+        subtitle={eveningSubmitted ? "Today is done." : isFirstDay && query.data ? "First day on this bike: send the morning and the evening reading." : "Only the evening reading is needed."}
       />
 
-      <Card style={{ marginBottom: space.md }}>
-        <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Bike Registration No *</Text>
-        <TextField
-          placeholder="e.g. LEA-1234"
-          placeholderTextColor={colors.placeholder}
-          value={bikeRegNo}
-          onChangeText={setBikeRegNo}
-          autoCapitalize="characters"
-          editable={!bikeLocked}
-          style={bikeLocked ? { ...inputStyle, opacity: 0.6 } : inputStyle}
-        />
-        {assignedBike ? (
-          <View style={{ marginTop: space.sm }}>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
-              Your bike: {assignedReg ?? assignedBike.name}
-              {assignedReg && assignedBike.name && assignedBike.name.toUpperCase() !== assignedReg
-                ? ` · ${assignedBike.name}`
-                : ""}
-            </Text>
-            {assignedReg ? (
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
-                Assigned to you by HR — your readings are recorded against this
-                bike. If this is not the bike you are using, ask HR to update
-                your assignment.
-              </Text>
-            ) : (
-              <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 2 }}>
-                HR has not recorded this bike&apos;s registration number yet, so type it
-                above — once HR adds it to the asset record it will be filled in
-                automatically.
-              </Text>
-            )}
+      {bikeLocked ? (
+        <Card style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: layout.rowPadding, marginBottom: layout.stack }}>
+          <IconTile><Bike size={icon.row} strokeWidth={icon.stroke} color={colors.focus} /></IconTile>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "700" }}>{assignedReg}</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Your bike{assignedBike?.name && assignedBike.name.toUpperCase() !== assignedReg ? `, ${assignedBike.name}` : ""}</Text>
           </View>
-        ) : null}
-      </Card>
+          <StatusBadge label="Set by HR" tone="low" />
+        </Card>
+      ) : (
+        <View style={{ marginBottom: layout.stack }}>
+          <FieldLabel first>Bike number</FieldLabel>
+          <TextField accessibilityLabel="Bike number" placeholder="e.g. LEA-1234" placeholderTextColor={colors.placeholder} value={bikeRegNo} onChangeText={setBikeRegNo} autoCapitalize="characters" />
+          {assignedBike ? <Text style={noteText}>Your bike: {assignedBike.name}. HR has not saved its number yet, so type it here.</Text> : null}
+        </View>
+      )}
 
       {query.isLoading ? (
         <LoadingCards label="Loading meter readings…" count={2} />
@@ -534,32 +399,44 @@ export default function MeterScreen() {
         </View>
       ) : (
         <>
-          {renderPeriodCard("morning")}
-          {renderPeriodCard("afternoon")}
+          <Card style={{ flexDirection: "row", alignItems: "center", padding: layout.rowPadding }}>
+            {morningSubmitted
+              ? reading("Morning", startKm, "Submitted", colors.focus)
+              : reading("Morning", startKm, startKm != null ? "Filled by itself" : bike ? "Waiting for you" : "Type the bike number", startKm != null ? colors.focus : colors.high)}
+            <ArrowRight size={icon.control} color={colors.textDim} />
+            {reading("Evening", eveningSubmitted ? Number(eveningSubmitted.odometerKm ?? 0) : null, eveningSubmitted ? "Submitted" : "Waiting for you", eveningSubmitted ? colors.focus : colors.high)}
+          </Card>
+
+          {isFirstDay ? renderForm("morning") : null}
+          {eveningSubmitted ? null : renderForm("afternoon")}
 
           {bikeDay && (bikeDay.distanceKm != null || bikeDay.petrolAmount != null) ? (
-            <Card style={{ marginBottom: layout.stack }}>
-              <Text style={{ color: colors.text, ...type.label, marginBottom: space.sm }}>Today — {bike}</Text>
-              {bikeDay.distanceKm != null ? (
-                <Text style={{ color: colors.textMuted, ...type.subtitle }}>
-                  Distance: {Number(bikeDay.distanceKm ?? 0).toLocaleString()} km
-                  {bikeDay.carriedStartKm != null && !bikeDay.morning
-                    ? ` (start auto from yesterday's evening reading: ${Number(bikeDay.carriedStartKm ?? 0).toLocaleString()} km)`
-                    : ""}
-                </Text>
-              ) : null}
+            <Card style={{ marginTop: layout.stack, paddingVertical: space.xs }}>
+              {bikeDay.distanceKm != null ? <ValueRow label="Distance today" value={`${Number(bikeDay.distanceKm).toLocaleString()} km`} /> : null}
               {bikeDay.petrolAmount != null ? (
-                <Text style={{ color: colors.text, fontWeight: "800", marginTop: space.xs }}>
-                  Auto petrol expense: PKR {Number(bikeDay.petrolAmount ?? 0).toLocaleString()}
-                  {bikeDay.petrolRatePerKm != null ? ` (${bikeDay.distanceKm} km × Rs ${bikeDay.petrolRatePerKm}/km)` : ""}
-                </Text>
+                <ValueRow
+                  divided={bikeDay.distanceKm != null}
+                  label={bikeDay.petrolRatePerKm != null ? `Petrol money (${bikeDay.distanceKm} km \u00d7 PKR ${bikeDay.petrolRatePerKm})` : "Petrol money"}
+                  value={`PKR ${Number(bikeDay.petrolAmount).toLocaleString()}`}
+                />
               ) : null}
             </Card>
           ) : null}
 
-          <SectionHeader title="Today's readings" />
+          <Card style={{ marginTop: layout.stack, paddingVertical: space.xs }}>
+            <LinkRow title="Wrong start or wrong bike?" open={helpOpen} onPress={() => setHelpOpen((v) => !v)} />
+            {helpOpen ? (
+              <View style={{ gap: space.sm, paddingBottom: space.md }}>
+                <Text style={helpText}>Each evening reading becomes the next morning&apos;s start, so the morning needs no upload. Only the first day on a bike needs both.</Text>
+                <Text style={helpText}>Wrong reading or start: ask the accountant or manager to reverse it in the software, then enter the right one here.</Text>
+                <Text style={helpText}>Wrong bike: ask HR to change the bike set for you.</Text>
+              </View>
+            ) : null}
+          </Card>
+
+          <SectionHeader small title="Today's readings" />
           {readings.length === 0 ? (
-            <EmptyState icon={<Bike size={icon.empty} color={colors.primary} strokeWidth={icon.stroke} />} title="No readings yet today" message="Your submitted meter readings will appear here." />
+            <Text style={{ color: colors.textDim, fontSize: 15, lineHeight: 21 }}>No readings yet today</Text>
           ) : (
             readings.map((r, index) => (
               <Card key={r.id} entranceDelay={Math.min(index, 5) * motion.stagger} style={{ marginBottom: layout.stack, flexDirection: "row", alignItems: "center", gap: space.md, padding: layout.rowPadding }}>
@@ -602,15 +479,5 @@ export default function MeterScreen() {
   );
 }
 
-const inputStyle = inputToken;
-
-const retakeButton = {
-  minHeight: 48,
-  justifyContent: "center",
-  backgroundColor: colors.surfaceElevated,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: radius.md,
-  paddingHorizontal: space.md,
-  paddingVertical: space.sm,
-} as const;
+const noteText = { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginTop: space.sm } as const;
+const helpText = { color: colors.textMuted, fontSize: 14, lineHeight: 20 } as const;

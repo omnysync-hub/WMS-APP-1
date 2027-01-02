@@ -12,11 +12,14 @@ export function SectionHeader({
   subtitle,
   action,
   first = false,
+  small = false,
 }: {
   title: string;
   subtitle?: string;
   action?: ReactNode;
   first?: boolean;
+  /** Quiet label size, for short groups inside a page. */
+  small?: boolean;
 }) {
   return (
     <View
@@ -30,7 +33,7 @@ export function SectionHeader({
       }}
     >
       <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.text, ...type.title }}>{title}</Text>
+        <Text style={{ color: colors.text, ...(small ? type.body : type.title), ...(small ? { color: colors.textMuted, fontWeight: "600" as const } : null) }}>{title}</Text>
         {subtitle ? (
           <Text style={{ color: colors.textMuted, marginTop: space.xs, ...type.subtitle }}>
             {subtitle}

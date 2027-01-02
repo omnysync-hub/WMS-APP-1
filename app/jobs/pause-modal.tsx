@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { isQueuedOfflineResult, newIdempotencyKey, transitionJob } from "@/services/jobsService";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
-import {  colors, input as inputToken, layout, space, type } from "@/constants/theme";
+import { Card } from "@/components/ui/Card";
+import { FieldLabel, SplitBar, Stepper } from "@/components/ui/Look";
+import { colors, layout, space } from "@/constants/theme";
 
 export default function PauseModal() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
@@ -46,56 +48,55 @@ export default function PauseModal() {
     onError: (e: Error) => Alert.alert("Failed", e.message),
   });
 
+  const done = Number(doneToday) || 0;
+  const left = Number(remaining) || 0;
+  const step = (value: string, set: (v: string) => void) => (delta: number) => set(String(Math.max(0, (Number(value) || 0) + delta)));
+  const digits = (set: (v: string) => void) => (text: string) => set(text.replace(/[^0-9]/g, ""));
+
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }} keyboardShouldPersistTaps="handled">
-      <ScreenHeader title="Pause job" subtitle="Note what is done, what remains, and when you will resume." />
-      <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>Units fitted today</Text>
-      <TextField
-        value={doneToday}
-        onChangeText={setDoneToday}
-        keyboardType="number-pad"
-        placeholder="e.g. 3"
-        placeholderTextColor={colors.placeholder}
-        style={field}
-      />
+      <ScreenHeader clean title="Pause job" subtitle="Say what is done and when you will be back." />
+      <Card style={{ padding: layout.rowPadding }}>
+        <SplitBar label={`${done} fitted, ${left} left`} parts={[{ value: done, color: colors.focus }, { value: left, color: colors.high }]} />
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md, marginTop: space.sm }}>
+          <Text style={{ color: colors.textMuted, fontSize: 15, lineHeight: 21 }}>{done + left > 0 ? `${done} of ${done + left} units fitted` : "Set the units below"}</Text>
+          {left > 0 ? <Text style={{ color: colors.high, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>{left} left</Text> : null}
+        </View>
+      </Card>
 
-      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
-        Units remaining tomorrow
-      </Text>
-      <TextField
-        value={remaining}
-        onChangeText={setRemaining}
-        keyboardType="number-pad"
-        placeholder="e.g. 2"
-        placeholderTextColor={colors.placeholder}
-        style={field}
-      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space.md }}>
+        <View style={{ flexGrow: 1, flexBasis: 150 }}>
+          <FieldLabel>Fitted today</FieldLabel>
+          <Stepper label="units fitted today" value={doneToday} placeholder="0" onText={digits(setDoneToday)} onStep={step(doneToday, setDoneToday)} />
+        </View>
+        <View style={{ flexGrow: 1, flexBasis: 150 }}>
+          <FieldLabel>Left for tomorrow</FieldLabel>
+          <Stepper label="units left for tomorrow" value={remaining} placeholder="0" onText={digits(setRemaining)} onStep={step(remaining, setRemaining)} />
+        </View>
+      </View>
 
-      <Text style={{ color: colors.textDim, marginTop: space.lg, marginBottom: space.xs, ...type.label }}>
-        Reason & scheduled resume
-      </Text>
+      <FieldLabel>Reason and when you resume</FieldLabel>
       <TextField
+        accessibilityLabel="Reason and when you resume"
         value={reason}
         onChangeText={setReason}
         multiline
-        placeholder="e.g. Daylight ended; resume 8am tomorrow"
+        placeholder="e.g. Daylight ended, resume 8am tomorrow"
         placeholderTextColor={colors.placeholder}
-        style={[field, { minHeight: 100, textAlignVertical: "top" }]}
+        style={{ minHeight: 84, textAlignVertical: "top" }}
       />
 
-      <Text style={{ color: colors.textDim, marginTop: space.lg, ...type.bodySmall }}>
-        Optional tips · not required to resume later: stock usually stays with you on site.
-        Returning parts to the storekeeper is rare. You may visit the accountant for partial
-        hisaab if useful — Resume will still work without it.
+      <Text style={{ color: colors.textMuted, marginTop: space.md, fontSize: 14, lineHeight: 20 }}>
+        Parts can stay with you on site, and you can resume any time. You may see the accountant for part payment, but it is not needed.
       </Text>
 
       <Button
         title="Pause job"
         loading={mutation.isPending}
-        style={{ marginTop: space.xl }}
+        style={{ marginTop: layout.section }}
         onPress={() => {
           if (!reason.trim()) {
-            Alert.alert("Reason required");
+            Alert.alert("Reason required", "Say why you are pausing and when you will resume.");
             return;
           }
           mutation.mutate();
@@ -104,5 +105,3 @@ export default function PauseModal() {
     </ScrollView>
   );
 }
-
-const field = inputToken;

@@ -14,7 +14,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MeterReadingsApi } from "@/services/meterReadings";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { Camera, Check, ChevronDown, ImagePlus, X } from "lucide-react-native";
+import { Bus, Ellipsis, Fuel, Plus, Utensils, X } from "lucide-react-native";
+import { Chip } from "@/components/ui/Chip";
+import { FieldLabel, PhotoButtons, tint } from "@/components/ui/Look";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { api } from "@/services/api";
@@ -22,7 +24,7 @@ import { isQueuedOfflineResult, newIdempotencyKey } from "@/services/jobsService
 import { pktServerTodayKey } from "@/lib/pktTime";
 import { downscaleJpegDataUrl } from "@/lib/photoDownscale";
 import { useAuthStore } from "@/store/authStore";
-import {  colors, radius, space, tapMin, type, input as inputToken, layout, icon, motion } from "@/constants/theme";
+import { colors, radius, space, tapMin, type, layout, icon, motion } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 
@@ -38,15 +40,13 @@ type Draft = {
 const CATEGORIES = ["Food", "Fuel", "Commission", "Parking & Tolls", "Transport", "Materials", "Lodging", "Communication", "Other"] as const;
 type ExpenseCategory = (typeof CATEGORIES)[number];
 
-/**
- * Display label for a category value. The stored/sent value stays "Fuel"
- * (the ERP category, GL 52101); technicians and the Expenses tab call it
- * petrol, so the picker shows "Petrol (Fuel)" — same wording pattern as
- * the tab's "Petrol (auto)" label for auto petrol claims.
- */
-function categoryLabel(category: ExpenseCategory): string {
-  return category === "Fuel" ? "Petrol (Fuel)" : category;
-}
+/** The kinds used most, one tap away. "Fuel" is the value the ERP stores (GL 52101); technicians call it petrol. */
+const COMMON = [
+  { value: "Food", label: "Food", icon: Utensils },
+  { value: "Fuel", label: "Petrol", icon: Fuel },
+  { value: "Transport", label: "Transport", icon: Bus },
+] as const;
+const MORE = { value: "more", label: "More", icon: Ellipsis } as const;
 
 function blankDraft(): Draft {
   return { key: `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, amount: "", note: "", category: "Food", receiptPhotos: [] };
@@ -381,6 +381,8 @@ export default function NewExpenseScreen() {
     await attachReceiptPhotos(key, uris);
   }
 
+  const sum = rows.reduce((all, r) => all + (Number(r.amount.trim()) || 0), 0);
+  const total = sum > 0 ? `, PKR ${sum.toLocaleString()}` : "";
   const filledCount = rows.filter((r) => r.amount.trim() || r.note.trim()).length;
 
   return (
@@ -389,10 +391,7 @@ export default function NewExpenseScreen() {
       contentContainerStyle={{ padding: layout.screen, paddingTop: layout.screenTop, paddingBottom: layout.screenBottom }}
       keyboardShouldPersistTaps="handled"
     >
-      <ScreenHeader
-        title="Log expenses"
-        subtitle="Add one or many. Each cost is divided equally across the jobs you handled that day."
-      />
+      <ScreenHeader clean title="Log expenses" subtitle="Divided over the jobs you did that day." />
 
       {rows.map((row, index) => (
         <Card
@@ -400,129 +399,94 @@ export default function NewExpenseScreen() {
           entranceDelay={Math.min(index, 5) * motion.stagger}
           style={{ marginBottom: layout.stack }}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: space.md,
-              marginBottom: space.md,
-            }}
-          >
-            <Text style={{ color: colors.text, ...type.heading }}>
-              Expense {index + 1}
-            </Text>
-            {rows.length > 1 ? (
-              <PressableScale
-                onPress={() => removeRow(row.key)}
-                style={{ minHeight: tapMin, minWidth: tapMin, justifyContent: "center", alignItems: "center", paddingHorizontal: space.sm }}
-              >
-                <Text style={{ color: colors.danger, fontWeight: "700" }}>Remove</Text>
+          {rows.length > 1 ? (
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
+              <Text style={{ color: colors.text, ...type.heading }}>Expense {index + 1}</Text>
+              <PressableScale accessibilityLabel={`Remove expense ${index + 1}`} onPress={() => removeRow(row.key)} style={{ minHeight: tapMin, minWidth: tapMin, justifyContent: "center", alignItems: "flex-end" }}>
+                <Text style={{ color: tint.newJob, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>Remove</Text>
               </PressableScale>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
-          <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>
-            Category
-          </Text>
-          <PressableScale
-            testID="expense-category"
-            accessibilityRole="button"
-            accessibilityLabel={`Expense category, ${categoryLabel(row.category)}`}
-            onPress={() => setOpenCategoryKey((current) => current === row.key ? null : row.key)}
-            style={[field, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: openCategoryKey === row.key ? 0 : space.md }]}
-          >
-            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, flex: 1 }}>{categoryLabel(row.category)}</Text>
-            <ChevronDown size={icon.control} strokeWidth={icon.stroke} color={colors.textMuted} />
-          </PressableScale>
-          {openCategoryKey === row.key ? (
-            <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: colors.border, borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md, overflow: "hidden", marginBottom: space.md }}>
-              {CATEGORIES.map((category) => (
+          <FieldLabel first>What was it for?</FieldLabel>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            {[...COMMON, MORE].map((tile) => {
+              const isMore = tile.value === "more";
+              const other = !COMMON.some((c) => c.value === row.category);
+              const on = isMore ? other : row.category === tile.value;
+              const Icon = tile.icon;
+              const label = isMore ? (other ? row.category : "More") : tile.label;
+              return (
                 <PressableScale
+                  key={tile.value}
+                  testID={isMore ? "expense-category" : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel={isMore ? `More kinds${other ? `, ${row.category} chosen` : ""}` : tile.label}
+                  accessibilityState={{ selected: on, ...(isMore ? { expanded: openCategoryKey === row.key } : null) }}
+                  onPress={() => {
+                    void haptic.select();
+                    if (isMore) setOpenCategoryKey((current) => (current === row.key ? null : row.key));
+                    else {
+                      updateRow(row.key, { category: tile.value as ExpenseCategory });
+                      setOpenCategoryKey(null);
+                    }
+                  }}
+                  style={{ flex: 1, minHeight: 76, alignItems: "center", justifyContent: "center", gap: space.xs, paddingHorizontal: 2, borderRadius: radius.md, borderWidth: 1.5, borderColor: on ? colors.focus : colors.borderSubtle, backgroundColor: on ? colors.primarySoft : "transparent" }}
+                >
+                  <Icon size={icon.row} strokeWidth={icon.stroke} color={on ? colors.focus : colors.text} />
+                  <Text maxFontSizeMultiplier={1.15} numberOfLines={2} style={{ color: on ? colors.focus : colors.textMuted, fontSize: 13, lineHeight: 17, fontWeight: "600", textAlign: "center" }}>{label}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+          {openCategoryKey === row.key ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md }}>
+              {CATEGORIES.filter((category) => !COMMON.some((c) => c.value === category)).map((category) => (
+                <Chip
                   key={category}
+                  light
+                  label={category}
+                  selected={row.category === category}
                   onPress={() => {
                     updateRow(row.key, { category });
                     setOpenCategoryKey(null);
                   }}
-                  style={{ minHeight: tapMin, paddingHorizontal: space.md, backgroundColor: row.category === category ? colors.primaryMuted : colors.surfaceElevated, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: category === CATEGORIES[0] ? 0 : 1, borderTopColor: colors.divider }}
-                >
-                  <Text style={{ color: colors.text, fontWeight: row.category === category ? "800" : "600" }}>{categoryLabel(category)}</Text>
-                  {row.category === category ? <Check size={icon.control} strokeWidth={2.6} color={colors.focus} /> : null}
-                </PressableScale>
+                />
               ))}
             </View>
           ) : null}
 
           {row.category === "Fuel" && assignedBike ? (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: space.sm,
-                marginBottom: space.md,
-                paddingHorizontal: space.sm,
-                paddingVertical: space.sm,
-                borderRadius: radius.md,
-                backgroundColor: colors.primarySoft,
-                borderWidth: 1,
-                borderColor: colors.primary,
-              }}
-            >
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
-                Your bike: {assignedBike.registration ?? assignedBike.name}
-                {assignedBike.registration && assignedBike.name && assignedBike.name.toUpperCase() !== assignedBike.registration.toUpperCase()
-                  ? ` · ${assignedBike.name}`
-                  : ""}
-              </Text>
-            </View>
+            <Text style={{ color: colors.focus, fontSize: 14, lineHeight: 20, marginTop: space.md }}>
+              Your bike: {assignedBike.registration ?? assignedBike.name}
+              {assignedBike.registration && assignedBike.name && assignedBike.name.toUpperCase() !== assignedBike.registration.toUpperCase() ? `, ${assignedBike.name}` : ""}
+            </Text>
           ) : null}
 
-          <Text style={{ color: colors.textDim, marginBottom: space.xs, ...type.label }}>
-            Amount (PKR)
-          </Text>
+          <FieldLabel>Amount (PKR)</FieldLabel>
           <TextField
             testID="expense-amount"
             value={row.amount}
             onChangeText={(t) => updateRow(row.key, { amount: t })}
             keyboardType="decimal-pad"
+            accessibilityLabel="Amount in PKR"
             placeholder="e.g. 1200"
             placeholderTextColor={colors.placeholder}
-            style={field}
+            style={{ minHeight: 64, fontSize: 24, lineHeight: 30, fontWeight: "700" }}
           />
 
-          <Text
-            style={{
-              color: colors.textDim,
-              marginTop: space.md,
-              marginBottom: space.xs,
-              ...type.label,
-            }}
-          >
-            What for?
-          </Text>
+          <FieldLabel>Note</FieldLabel>
           <TextField
             testID="expense-note"
+            accessibilityLabel="Note"
             value={row.note}
             onChangeText={(t) => updateRow(row.key, { note: t })}
             maxLength={180}
             placeholder={row.category === "Food" ? "e.g. Lunch during site visit" : row.category === "Fuel" ? "e.g. Fuel for job travel" : "What was this expense for?"}
             placeholderTextColor={colors.placeholder}
-            style={field}
           />
 
-          <View
-            style={{
-              marginTop: space.md,
-              marginBottom: space.xs,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Text style={{ color: colors.textDim, ...type.label }}>
-              Receipt photos {row.receiptPhotos.length > 0 ? `(${row.receiptPhotos.length}/${MAX_PHOTOS_PER_ROW})` : "(optional)"}
-            </Text>
-          </View>
+          <FieldLabel>Receipt photos {row.receiptPhotos.length > 0 ? `(${row.receiptPhotos.length} of ${MAX_PHOTOS_PER_ROW})` : "(optional)"}</FieldLabel>
 
           {row.receiptPhotos.length > 0 ? (
             <ScrollView
@@ -571,38 +535,19 @@ export default function NewExpenseScreen() {
           ) : null}
 
           {row.receiptPhotos.length < MAX_PHOTOS_PER_ROW ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-              <PressableScale
-                onPress={() => void addReceiptFromCamera(row.key)}
-                style={[receiptButton, { flexGrow: 1, flexBasis: 120 }]}
-              >
-                <Camera size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
-                <Text style={{ color: colors.text, fontWeight: "700" }}>
-                  {row.receiptPhotos.length === 0 ? "Camera" : "+ Camera"}
-                </Text>
-              </PressableScale>
-              <PressableScale
-                onPress={() => void addReceiptFromLibrary(row.key)}
-                style={[receiptButton, { flexGrow: 1, flexBasis: 120 }]}
-              >
-                <ImagePlus size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
-                <Text style={{ color: colors.text, fontWeight: "700" }}>
-                  {row.receiptPhotos.length === 0 ? "Gallery" : "+ Gallery"}
-                </Text>
-              </PressableScale>
-            </View>
+            <PhotoButtons onCamera={() => void addReceiptFromCamera(row.key)} onGallery={() => void addReceiptFromLibrary(row.key)} />
           ) : null}
         </Card>
       ))}
 
-      <Button title="Add another expense" variant="secondary" onPress={addRow} />
+      <Button title="Add another expense" variant="outline" icon={<Plus size={icon.control} strokeWidth={icon.stroke} color={colors.text} />} onPress={addRow} />
 
       <Button
         testID="expense-save"
         title={
           filledCount <= 1
-            ? "Save expense"
-            : `Save ${filledCount} expenses`
+            ? `Save expense${total}`
+            : `Save ${filledCount} expenses${total}`
         }
         loading={mutation.isPending}
         style={{ marginTop: space.md }}
@@ -611,18 +556,3 @@ export default function NewExpenseScreen() {
     </ScrollView>
   );
 }
-
-const field = inputToken;
-
-const receiptButton = {
-  minHeight: tapMin,
-  flexDirection: "row" as const,
-  alignItems: "center" as const,
-  justifyContent: "center" as const,
-  gap: 8,
-  backgroundColor: colors.surfaceElevated,
-  borderColor: colors.border,
-  borderWidth: 1,
-  borderRadius: radius.md,
-  paddingHorizontal: space.md,
-};

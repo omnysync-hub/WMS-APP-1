@@ -1,10 +1,11 @@
 import { memo } from "react";
 import { Text, View } from "react-native";
-import { Bell, Check, X } from "lucide-react-native";
+import { BadgePercent, Bell, Briefcase, Check, PackageCheck } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { colors, icon, layout, radius, space } from "@/constants/theme";
+import { IconTile } from "@/components/ui/Look";
+import { colors, icon, layout, space } from "@/constants/theme";
 import { friendlyDispatchCopy, friendlyPriority } from "@/lib/friendlyDispatch";
 import { formatPktDateTime } from "@/lib/pktTime";
 import type { DispatchRequest } from "@/types";
@@ -35,80 +36,35 @@ export const RequestCard = memo(function RequestCard({
         ? "Accounts"
         : request.senderName ?? "Office";
 
+  const Icon = request.type === "JOB_DISPATCH" ? Briefcase : /part|stock|inventory/i.test(`${request.type} ${copy.title}`) ? PackageCheck : /discount/i.test(`${request.type} ${copy.title}`) ? BadgePercent : Bell;
+  const priority = friendlyPriority(request.priority);
+
   return (
-    <Card
-      style={{
-        marginBottom: layout.stack,
-        borderRadius: radius.lg,
-        borderColor: urgent ? colors.urgent : colors.border,
-        borderWidth: urgent ? 1.5 : 1,
-      }}
-    >
+    <Card style={{ marginBottom: layout.stack, padding: layout.rowPadding }}>
       <View style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: radius.md,
-            flexShrink: 0,
-            backgroundColor: urgent ? colors.urgent : colors.surfaceElevated,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Bell size={icon.row} strokeWidth={icon.stroke} color="#fff" />
-        </View>
+        <IconTile><Icon size={icon.row} strokeWidth={icon.stroke} color={colors.focus} /></IconTile>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm, flexWrap: "wrap" }}>
-            <Text style={{ color: colors.text, fontWeight: "800", flex: 1, minWidth: 140, fontSize: 17, lineHeight: 22 }}>
-              {copy.title}
-            </Text>
-            <StatusBadge label={friendlyPriority(request.priority)} tone={request.priority} />
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
+            <Text style={{ color: colors.text, fontWeight: "700", flex: 1, minWidth: 0, fontSize: 16, lineHeight: 22 }}>{copy.title}</Text>
+            {!pending ? <StatusBadge label={request.actionStatus} friendly /> : priority !== "Normal" ? <StatusBadge label={priority} tone={urgent ? "newJob" : "low"} /> : null}
           </View>
-          <Text style={{ color: colors.textMuted, marginTop: 8, fontSize: 14, lineHeight: 19 }}>
-            {copy.body}
-          </Text>
-          <Text style={{ color: colors.textDim, marginTop: 8, fontSize: 12 }}>
-            {sender} · {formatPktDateTime(request.createdAt)}
-          </Text>
+          <Text style={{ color: colors.textMuted, marginTop: 2, fontSize: 15, lineHeight: 21 }}>{copy.body}</Text>
+          <Text style={{ color: colors.textDim, marginTop: space.sm, fontSize: 13, lineHeight: 18 }}>{sender}, {formatPktDateTime(request.createdAt)}</Text>
         </View>
       </View>
 
-      {pending && request.actionRequired && (
+      {pending && request.actionRequired ? (
         <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.lg }}>
           {request.type === "JOB_DISPATCH" ? (
             <>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Accept"
-                  loading={busy}
-                  onPress={onAccept}
-                  icon={<Check size={icon.inline} strokeWidth={2.6} color="#fff" />}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Decline"
-                  variant="danger"
-                  loading={busy}
-                  onPress={onDecline}
-                  icon={<X size={icon.inline} strokeWidth={2.6} color="#fff" />}
-                />
-              </View>
+              <View style={{ flex: 3 }}><Button title="Accept" loading={busy} onPress={onAccept} /></View>
+              <View style={{ flex: 2 }}><Button title="Decline" variant="decline" loading={busy} onPress={onDecline} /></View>
             </>
           ) : (
-            <View style={{ flex: 1 }}>
-              <Button title="Got it" loading={busy} onPress={onAck} />
-            </View>
+            <View style={{ flex: 1 }}><Button title="Got it" variant="outline" loading={busy} onPress={onAck} icon={<Check size={icon.inline} strokeWidth={icon.stroke} color={colors.text} />} /></View>
           )}
         </View>
-      )}
-
-      {!pending && (
-        <View style={{ marginTop: 12 }}>
-          <StatusBadge label={request.actionStatus} friendly />
-        </View>
-      )}
+      ) : null}
     </Card>
   );
 });

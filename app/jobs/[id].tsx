@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Linking,
   ScrollView,
   Text,
   View,
@@ -13,17 +12,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { fixWireFields, getPinpointFix } from "@/services/pinpointLocation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Banknote,
-  Check,
-  Package,
-  Wrench,
-} from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
+import { ValueRow } from "@/components/ui/Look";
 import { InventoryList, ServicesList } from "@/components/job/JobItemList";
 import { CallStorekeeperButton } from "@/components/job/CallStorekeeperButton";
 import { JobOverviewCard } from "@/components/job/JobOverviewCard";
 import { JobInventorySections } from "@/components/job/JobInventorySections";
-import { calculateJobBilling, formatMoney, isTechnicianDoneStatus, parseJobLine, technicianJobStatus } from "@/lib/jobLineFormat";
+import { calculateJobBilling, formatMoney, humanizeLabel, isTechnicianDoneStatus, parseJobLine, technicianJobStatus } from "@/lib/jobLineFormat";
 import { noCollectionCopy, technicianCollects } from "@/lib/jobCollection";
 import { InlineBanner } from "@/components/ui/InlineBanner";
 import { JobActionToolbar } from "@/components/job/JobActionToolbar";
@@ -39,10 +34,41 @@ import {
   silenceRingForAcceptAttempt,
 } from "@/services/jobAssignmentAlert";
 import { useAuthStore } from "@/store/authStore";
-import { colors, layout, icon, radius, space, type } from "@/constants/theme";
+import { colors, layout, icon, radius, space, tapMin } from "@/constants/theme";
 import { toast } from "@/store/toastStore";
 import { haptic } from "@/lib/haptics";
 import type { JobItem } from "@/types";
+
+/** Accepted, Working, Finish, Done as one line. `done` is how many are behind us. */
+function StageLine({ done }: { done: number }) {
+  const names = ["Accepted", "Working", "Finish", "Done"];
+  const now = done === 0 ? -1 : done - 1;
+  return (
+    <View accessible accessibilityLabel={`Stage: ${now < 0 ? "not accepted yet" : names[now]}`} style={{ flexDirection: "row", gap: 6, marginBottom: layout.rowPadding }}>
+      {names.map((name, i) => (
+        <View key={name} style={{ flex: 1 }}>
+          <View style={{ height: 6, borderRadius: radius.full, backgroundColor: i < done ? colors.focus : colors.surfaceElevated }} />
+          <Text maxFontSizeMultiplier={1.15} style={{ color: i === now ? colors.text : colors.textDim, fontSize: 13, lineHeight: 18, fontWeight: i === now ? "700" : "500", marginTop: 6 }}>{name}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Card heading with one quiet action on the right. */
+function CardTitle({ title, action, onPress }: { title: string; action?: string; onPress: () => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, minHeight: action ? tapMin : 28 }}>
+      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600", flexShrink: 1 }}>{title}</Text>
+      {action ? (
+        <PressableScale accessibilityRole="button" accessibilityLabel={action} onPress={onPress} style={{ minHeight: tapMin, flexDirection: "row", alignItems: "center", gap: space.xs, paddingLeft: space.sm }}>
+          <Plus size={icon.inline} strokeWidth={2.6} color={colors.focus} />
+          <Text style={{ color: colors.focus, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>{action}</Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
 
 function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -288,6 +314,8 @@ function JobDetailScreen() {
   const successor = (job.childJobs && job.childJobs[0]) || null;
   const statusView = technicianJobStatus(String(job.status));
   const showTeam = (job.assignments?.length || 0) > 1 && !isReassigned;
+  // How many of the four stages are finished; null when the job left the normal line.
+  const stage = isTechnicianDoneStatus(String(job.status)) ? 4 : job.status === "Paused" || job.status === "InProgress" ? 2 : job.status === "Accepted" ? 1 : job.status === "Assigned" ? 0 : null;
   const billing = calculateJobBilling(job, items);
   const collects = technicianCollects(job);
   const discountRequests = job.discountRequests ?? [];
@@ -322,27 +350,18 @@ function JobDetailScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ paddingHorizontal: layout.screen, paddingTop: space.md, paddingBottom: space.sm }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" }}>
-          <View style={{ flex: 1, minWidth: 160 }}>
-            <Text maxFontSizeMultiplier={1.3} style={{ color: colors.text, fontSize: 22, lineHeight: 28, fontWeight: "900" }}>
-              {job.jobNumber}
-            </Text>
-            {statusView.label === "Done" ? (
-              <Text style={{ color: colors.textMuted, marginTop: 4, fontSize: 14 }}>
-                Finished on your side
-              </Text>
-            ) : null}
-          </View>
-          {statusView.showBadge ? (
-            <StatusBadge label={statusView.label} friendly />
-          ) : statusView.label === "Done" ? (
-            <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>Done</Text>
-          ) : null}
+      <ScrollView contentContainerStyle={{ paddingHorizontal: layout.screen, paddingTop: space.sm, paddingBottom: 140 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.25} style={{ flex: 1, minWidth: 0, color: colors.text, fontSize: 25, lineHeight: 32, fontWeight: "700", letterSpacing: -0.4 }}>
+            {job.customerName ?? job.customer?.name ?? "Customer"}
+          </Text>
+          {stage === null || job.status === "Paused" ? <StatusBadge label={statusView.label} friendly /> : null}
         </View>
-      </View>
+        <Text style={{ color: colors.textMuted, fontSize: 15, lineHeight: 21, marginTop: space.xs, marginBottom: layout.rowPadding }}>
+          {[humanizeLabel(job.jobType), job.jobNumber].filter(Boolean).join(", ")}
+        </Text>
+        {stage !== null ? <StageLine done={stage} /> : null}
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: layout.screen, paddingBottom: 190 }}>
         {isReassigned ? (
           <Card style={{ marginBottom: layout.stack, gap: space.sm, backgroundColor: colors.surfaceElevated }}>
             <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>
@@ -366,29 +385,7 @@ function JobDetailScreen() {
           </Card>
         ) : null}
 
-        {showTeam ? (
-          <Card style={{ marginBottom: layout.stack, gap: space.sm }}>
-            <Text
-              style={{
-                color: colors.textDim,
-                fontSize: 12.5, lineHeight: 17,
-                fontWeight: "800",
-                letterSpacing: 0.6,
-              }}
-            >
-              ASSIGNED TECHNICIANS
-            </Text>
-            {job.assignments!.map((a) => (
-              <Text key={a.id} style={{ color: colors.text, fontSize: 14 }}>
-                {(a.technician && a.technician.name) || a.technicianId}
-                {a.role === "primary" ? " · lead" : " · assistant"}
-                {a.status ? ` · ${a.status}` : ""}
-              </Text>
-            ))}
-          </Card>
-        ) : null}
-
-        <JobOverviewCard job={job} />
+        <JobOverviewCard job={job} showTeam={showTeam} />
 
         {feedbackGatePending ? (
           <View style={{ marginTop: layout.stack }}>
@@ -401,37 +398,12 @@ function JobDetailScreen() {
 
 
         {/* Services & Equipment Section */}
-        <Card style={{ marginTop: layout.section, gap: space.md }}>
-          <View style={{ gap: 4 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: radius.sm,
-                  flexShrink: 0,
-                  backgroundColor: "#2563EB20",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Wrench size={icon.control} strokeWidth={icon.stroke} color="#60A5FA" />
-              </View>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontWeight: "900",
-                  fontSize: 16,
-                  letterSpacing: 0.8,
-                }}
-              >
-                SERVICES
-              </Text>
-            </View>
-            <Text style={{ color: colors.textDim, fontSize: 13, lineHeight: 18 }}>
-              Billable services, tasks, and labor on this job.
-            </Text>
-          </View>
+        <Card style={{ marginTop: layout.stack, padding: layout.rowPadding }}>
+          <CardTitle
+            title="Services"
+            action={job.status === "InProgress" ? "Add service" : undefined}
+            onPress={() => router.push({ pathname: "/jobs/add-services", params: { jobId: id, jobNumber: job.jobNumber } })}
+          />
 
           <ServicesList
             items={items}
@@ -455,55 +427,16 @@ function JobDetailScreen() {
 
           />
 
-          {job.status === "InProgress" && (
-            <Button
-              title="Add service"
-              size="md"
-              icon={<Wrench size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
-              onPress={() =>
-                router.push({
-                  pathname: "/jobs/add-services",
-                  params: { jobId: id, jobNumber: job.jobNumber },
-                })
-              }
-              style={{ backgroundColor: "#2563EB", marginTop: 4 }}
-            />
-          )}
         </Card>
 
         {/* Inventory Section — hidden until the job has started */}
         {jobStarted && (
-        <Card style={{ marginTop: layout.section, gap: space.md }}>
-          <View style={{ gap: 4 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: radius.sm,
-                  flexShrink: 0,
-                  backgroundColor: colors.primaryMuted,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Package size={icon.control} strokeWidth={icon.stroke} color={colors.focus} />
-              </View>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontWeight: "900",
-                  fontSize: 16,
-                  letterSpacing: 0.8,
-                }}
-              >
-                PARTS & MATERIALS
-              </Text>
-            </View>
-            <Text style={{ color: colors.textDim, fontSize: 13, lineHeight: 18 }}>
-              Stock items and materials. Set how much you used and track line prices.
-            </Text>
-          </View>
+        <Card style={{ marginTop: layout.stack, padding: layout.rowPadding }}>
+          <CardTitle
+            title="Parts"
+            action="Request inventory"
+            onPress={() => router.push({ pathname: "/jobs/inventory-request", params: { jobId: id, jobNumber: job.jobNumber } })}
+          />
 
           <InventoryList
             items={items}
@@ -516,130 +449,26 @@ function JobDetailScreen() {
             }}
           />
 
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm }}>
-            {(job.status === "InProgress" || job.status === "Accepted") && (
-              <View style={{ flexGrow: 1, flexBasis: 150 }}>
-                <Button
-                  title="Save inventory"
-                  size="md"
-                  loading={savingInventory}
-                  icon={<Check size={icon.control} strokeWidth={2.6} color="#fff" />}
-                  onPress={handleSaveInventory}
-                  style={{
-                    backgroundColor: colors.success,
-                  }}
-                />
-              </View>
-            )}
-            {(job.status === "InProgress" || job.status === "Paused") && (
-              <View style={{ flexGrow: 1, flexBasis: 150 }}>
-                <Button
-                  title="Request inventory"
-                  size="md"
-                  icon={<Package size={icon.control} strokeWidth={icon.stroke} color="#fff" />}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/jobs/inventory-request",
-                      params: { jobId: id, jobNumber: job.jobNumber },
-                    })
-                  }
-                  style={{
-                    backgroundColor: colors.surfaceElevated,
-                    borderWidth: 1.5,
-                    borderColor: colors.border,
-                  }}
-                />
-              </View>
-            )}
+          <View style={{ gap: space.sm, marginTop: space.md }}>
+            {job.status === "InProgress" ? <Button title="Save inventory" size="md" variant="secondary" loading={savingInventory} icon={<Check size={icon.control} strokeWidth={2.6} color="#fff" />} onPress={handleSaveInventory} /> : null}
+            <CallStorekeeperButton />
           </View>
-
-          <CallStorekeeperButton />
         </Card>
         )}
 
         {/* Job Billing & Total Summary Card */}
-        <Card style={{ marginTop: layout.section, gap: space.md }}>
-          {/* Header: Title + Big Net Amount */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: radius.md,
-                flexShrink: 0,
-                backgroundColor: "rgba(16, 185, 129, 0.15)",
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: "rgba(16, 185, 129, 0.3)",
-              }}
-            >
-              <Banknote size={icon.row} strokeWidth={icon.stroke} color={colors.success} />
+        <Card style={{ marginTop: layout.stack, padding: layout.rowPadding, gap: space.md }}>
+          <View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md }}>
+              <Text style={{ color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" }}>Job total</Text>
+              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontSize: 24, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{formatMoney(billing.netTotal)}</Text>
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text
-                style={{
-                  color: colors.textDim,
-                  fontWeight: "800",
-                  fontSize: 12.5, lineHeight: 17,
-                  letterSpacing: 0.8,
-                  textTransform: "uppercase",
-                }}
-              >
-                Job Billing & Total
-              </Text>
-              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 24, lineHeight: 30, marginTop: 2, fontVariant: ["tabular-nums"] }}>
-                {formatMoney(billing.netTotal)}
-              </Text>
-            </View>
-          </View>
-
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderRadius: radius.md,
-              padding: space.md,
-              gap: space.sm,
-              borderWidth: 1,
-              borderColor: colors.border,
-            }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Services & Labor</Text>
-              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-                {formatMoney(billing.servicesTotal)}
-              </Text>
-            </View>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20, flex: 1 }}>Parts & Materials</Text>
-              <Text maxFontSizeMultiplier={1.25} style={{ color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 20, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-                {formatMoney(billing.materialsTotal)}
-              </Text>
-            </View>
-            {billing.totalDiscount > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
-                <Text style={{ color: "#FBBF24", fontSize: 14, fontWeight: "700" }}>Approved Discount</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "800", fontSize: 14 }}>
-                  - {formatMoney(billing.totalDiscount)}
-                </Text>
-              </View>
-            ) : null}
-            {billing.taxAmount > 0 ? (
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
-                <Text style={{ color: colors.textMuted, fontSize: 14, fontWeight: "700" }}>{billing.taxLabel}</Text>
-                <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
-                  {billing.taxInclusive ? "" : "+ "}{formatMoney(billing.taxAmount)}
-                </Text>
-              </View>
-            ) : null}
-            <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: space.xs }} />
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.md }}>
-              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
-                {collects ? "Total to Collect" : "You collect"}
-              </Text>
-              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>
-                {formatMoney(collects ? billing.netTotal : 0)}
-              </Text>
+            <View style={{ marginTop: space.sm }}>
+              <ValueRow divided label="Services and labor" value={formatMoney(billing.servicesTotal)} />
+              <ValueRow divided label="Parts and materials" value={formatMoney(billing.materialsTotal)} />
+              {billing.totalDiscount > 0 ? <ValueRow divided tone={colors.high} label="Approved discount" value={`- ${formatMoney(billing.totalDiscount)}`} /> : null}
+              {billing.taxAmount > 0 ? <ValueRow divided label={billing.taxLabel ?? "Tax"} value={`${billing.taxInclusive ? "" : "+ "}${formatMoney(billing.taxAmount)}`} /> : null}
+              <ValueRow divided label={collects ? "You collect" : "You collect nothing"} value={formatMoney(collects ? billing.netTotal : 0)} />
             </View>
           </View>
 

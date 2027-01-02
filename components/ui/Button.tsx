@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics";
 
 type Props = Omit<PressableProps, "children"> & {
   title: string;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "danger" | "ghost" | "outline" | "decline";
   loading?: boolean;
   icon?: ReactNode;
   /** Default lg — field technicians need big primary taps. */
@@ -66,7 +66,7 @@ export function Button({
           // Crafted edge: filled buttons get a faint top highlight,
           // outlined buttons a quiet hairline — same geometry either way.
           borderColor:
-            variant === "ghost" || variant === "secondary"
+            variant === "ghost" || variant === "secondary" || variant === "outline" || variant === "decline"
               ? colors.border
               : unavailable
                 ? "transparent"
@@ -91,7 +91,7 @@ export function Button({
       <Text
         maxFontSizeMultiplier={1.3}
         style={{
-          color: unavailable ? colors.textDim : colors.onPrimary,
+          color: unavailable ? colors.textDim : variant === "decline" ? "#FDA4AF" : colors.onPrimary,
           fontWeight: "800",
           letterSpacing: 0.2,
           fontSize: isLg ? 18 : 16,
